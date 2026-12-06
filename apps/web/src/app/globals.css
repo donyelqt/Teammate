@@ -66,6 +66,41 @@ body {
   }
 }
 
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: 0;
+  z-index: 50;
+  transform: translateY(-150%);
+  border: 2px solid var(--color-border);
+  border-radius: 0.5rem;
+  background-color: var(--color-surface);
+  color: var(--color-surface-foreground);
+  padding: 0.5rem 0.75rem;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: var(--shadow-brutal-sm);
+  transition: transform 150ms ease-out;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0.5rem);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  scroll-margin-top: 4rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-link {
+    transition: none;
+  }
+}
 /* Workspace switcher — cartoon editorial.
    Trigger is a chunky pill, dropdown is a bordered card with hard shadow.
    Items use a hover lift rather than a color wash. */
@@ -73,9 +108,6 @@ body {
   position: relative;
 }
 
-.workspace-switcher:focus-visible {
-  outline: none;
-}
 
 .workspace-switcher-trigger {
   display: inline-flex;
