@@ -530,7 +530,7 @@ useEffect(() => {
           {notice}
         </p>
       ) : null}
-      <main className="flex-1 overflow-x-auto">
+      <main id="main" className="flex-1 overflow-x-auto">
         <div className="flex gap-4 p-4">
           {lists.map((list) => {
             const cards = cardState.cards.filter(
