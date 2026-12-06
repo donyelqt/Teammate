@@ -35,14 +35,14 @@ const FEATURES = [
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <main id="main" className="min-h-screen bg-background text-foreground">
       {/* Hero */}
       <section className="relative overflow-hidden border-b-4 border-border bg-primary px-6 py-24 text-primary-foreground">
         <div className="mx-auto max-w-5xl">
           <p className="mb-4 text-sm font-bold uppercase tracking-widest opacity-80">
             Real-time collaborative kanban
           </p>
-          <h1 className="text-5xl font-extrabold leading-tight tracking-tight sm:text-7xl">
+          <h1 className="text-5xl font-extrabold leading-tight tracking-tight sm:text-7xl text-balance">
             Teammate
           </h1>
           <p className="mt-6 max-w-2xl text-xl font-medium opacity-90">
@@ -52,13 +52,13 @@ export default function Home() {
           <div className="mt-10 flex flex-wrap gap-4">
             <Link
               href="/sign-in"
-              className="inline-flex items-center rounded-xl border-2 border-border bg-background px-6 py-3 text-sm font-extrabold text-foreground shadow-brutal transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
+              className="inline-flex items-center rounded-xl border-2 border-border bg-background px-6 py-3 text-sm font-extrabold text-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
             >
               Get started
             </Link>
             <Link
               href="/sign-in"
-              className="inline-flex items-center rounded-xl border-2 border-border bg-surface px-6 py-3 text-sm font-extrabold text-surface-foreground shadow-brutal transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
+              className="inline-flex items-center rounded-xl border-2 border-border bg-surface px-6 py-3 text-sm font-extrabold text-surface-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
             >
               View demo
             </Link>
@@ -72,7 +72,7 @@ export default function Home() {
       {/* Features */}
       <section className="px-6 py-20">
         <div className="mx-auto max-w-5xl">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <h2 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
             Everything your team needs
           </h2>
           <p className="mt-4 max-w-2xl text-lg text-muted">
@@ -82,7 +82,7 @@ export default function Home() {
             {FEATURES.map((feature) => (
               <div
                 key={feature.title}
-                className="group rounded-xl border-2 border-border bg-surface p-6 shadow-brutal transition-all hover:-translate-y-1 hover:shadow-brutal-sm"
+                className="group rounded-xl border-2 border-border bg-surface p-6 shadow-brutal transition-[transform,box-shadow] hover:-translate-y-1 hover:shadow-brutal-sm"
               >
                 <h3 className="text-lg font-extrabold tracking-tight text-surface-foreground">
                   {feature.title}
@@ -97,7 +97,7 @@ export default function Home() {
       {/* CTA */}
       <section className="border-t-4 border-border bg-surface px-6 py-20 text-center">
         <div className="mx-auto max-w-3xl">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <h2 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
             Start collaborating today
           </h2>
           <p className="mt-4 text-lg text-muted">
@@ -105,7 +105,7 @@ export default function Home() {
           </p>
           <Link
             href="/sign-in"
-            className="mt-8 inline-flex items-center rounded-xl border-2 border-border bg-primary px-8 py-4 text-base font-extrabold text-primary-foreground shadow-brutal transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
+            className="mt-8 inline-flex items-center rounded-xl border-2 border-border bg-primary px-8 py-4 text-base font-extrabold text-primary-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
           >
             Create your first board
           </Link>
