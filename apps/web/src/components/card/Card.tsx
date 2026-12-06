@@ -78,7 +78,7 @@ export function CardItem({
       onDrop={() => {
         onDrop(card.id, card.id);
       }}
-      className={`group relative rounded-lg border-2 border-border bg-surface p-3 shadow-brutal transition-all duration-150 hover:-translate-y-0.5 hover:shadow-brutal-sm ${
+      className={`group relative rounded-lg border-2 border-border bg-surface p-3 shadow-brutal transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-brutal-sm ${
         isDraggingOver ? "ring-2 ring-accent ring-offset-2" : ""
       } ${isPending ? "opacity-60" : ""}`}
     >
@@ -92,7 +92,7 @@ export function CardItem({
             if (e.key === "Enter") onEditSave();
             if (e.key === "Escape") onEditCancel();
           }}
-          className="w-full rounded-md border-2 border-border bg-background px-2 py-1 text-sm font-bold outline-none focus:border-accent"
+          className="w-full rounded-md border-2 border-border bg-background px-2 py-1 text-sm font-bold outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
           autoFocus
         />
       ) : (
@@ -316,7 +316,7 @@ export function AddCard({
         onBlur={onAddSubmit}
         placeholder="Enter a card title…"
         autoFocus
-        className="w-full rounded-md border-2 border-border bg-background px-2 py-1 text-sm font-bold outline-none focus:border-accent"
+        className="w-full rounded-md border-2 border-border bg-background px-2 py-1 text-sm font-bold outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
       />
       <div className="flex justify-end gap-2">
         <button
