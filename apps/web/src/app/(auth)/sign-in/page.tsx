@@ -25,13 +25,13 @@ const LABEL =
   "text-sm font-extrabold uppercase tracking-widest text-[var(--color-surface-foreground)]";
 
 const INPUT =
-  "rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3 text-base font-medium text-[var(--color-foreground)] outline-none transition-shadow duration-150 ease-out focus-visible:shadow-[var(--shadow-brutal-sm)]";
+  "rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3 text-base font-medium text-[var(--color-foreground)] outline-none transition-shadow duration-150 ease-out focus-visible:shadow-[var(--shadow-brutal-sm)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2";
 
 const PRIMARY =
-  "inline-flex items-center justify-center rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-primary)] px-6 py-3 text-sm font-extrabold text-[var(--color-primary-foreground)] shadow-[var(--shadow-brutal)] transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[var(--shadow-brutal-sm)] active:translate-y-0.5 active:shadow-none disabled:opacity-60";
+  "inline-flex items-center justify-center rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-primary)] px-6 py-3 text-sm font-extrabold text-[var(--color-primary-foreground)] shadow-[var(--shadow-brutal)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[var(--shadow-brutal-sm)] active:translate-y-0.5 active:shadow-none disabled:opacity-60 motion-reduce:transition-none";
 
 const SECONDARY =
-  "inline-flex items-center justify-center rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-6 py-3 text-sm font-extrabold text-[var(--color-foreground)] shadow-[var(--shadow-brutal-sm)] transition-all duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none";
+  "inline-flex items-center justify-center rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-6 py-3 text-sm font-extrabold text-[var(--color-foreground)] shadow-[var(--shadow-brutal-sm)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none motion-reduce:transition-none";
 
 export default function SignInPage() {
   const searchParams = useSearchParams();
@@ -69,7 +69,7 @@ export default function SignInPage() {
 
   if (phase.kind === "sent") {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6 py-16">
+      <main id="main" className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6 py-16">
         <div className={CARD}>
           <h1 className={HEADING}>Check your email</h1>
           <p className={BODY}>
@@ -89,19 +89,19 @@ export default function SignInPage() {
   }
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6 py-16">
+    <main id="main" className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6 py-16">
       <div className={CARD}>
         <h1 className={HEADING}>Sign in to Teammate</h1>
         <p className={BODY}>We email you a link that signs you in.</p>
 
         {linkError && (
-          <p role="alert" className={ALERT}>
+          <p role="alert" aria-live="assertive" className={ALERT}>
             That sign-in link did not work. Request a new one.
           </p>
         )}
 
         {phase.kind === "error" && (
-          <p role="alert" className={ALERT}>
+          <p role="alert" aria-live="assertive" className={ALERT}>
             {phase.message}
           </p>
         )}
@@ -117,7 +117,7 @@ export default function SignInPage() {
             autoComplete="email"
             required
             autoFocus
-            placeholder="you@example.com"
+            spellCheck={false}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className={INPUT}
@@ -127,7 +127,7 @@ export default function SignInPage() {
             disabled={pending}
             className={`${PRIMARY} mt-3`}
           >
-            {pending ? "Sending" : "Send sign-in link"}
+            {pending ? "Sending…" : "Send sign-in link"}
           </button>
         </form>
       </div>
