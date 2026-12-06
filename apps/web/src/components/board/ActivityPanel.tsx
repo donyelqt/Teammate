@@ -92,7 +92,7 @@ export function ActivityPanel({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="rounded-md border-2 border-border bg-surface px-2 py-1 text-xs font-bold text-surface-foreground transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0 active:shadow-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="rounded-md border-2 border-border bg-surface px-2 py-1 text-xs font-bold text-surface-foreground transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0 active:shadow-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           {loading ? "Refreshing…" : "Refresh"}
         </button>
