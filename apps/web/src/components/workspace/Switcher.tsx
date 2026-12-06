@@ -142,6 +142,7 @@ export function WorkspaceSwitcher({
     <li key={ws.id}>
       <button
         type="button"
+        onClick={() => handleSelect(ws.id)}
         className={`workspace-switcher-item ${
           idx === focusedIndex ? "focused" : ""
         } ${ws.id === currentWorkspaceId ? "active" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded`}
@@ -160,6 +161,10 @@ export function WorkspaceSwitcher({
       onKeyDown={handleKeyDown}
     >
       <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
         aria-label={`Switch to ${currentWorkspace ? currentWorkspace.name : "select workspace"}`}
         className="workspace-switcher-trigger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded"
       >
