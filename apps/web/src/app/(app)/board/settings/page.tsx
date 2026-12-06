@@ -117,27 +117,47 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
 
   if (loading) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center px-6">
-        <p className="text-zinc-400">Loading…</p>
+      <main
+        id="main"
+        className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6"
+      >
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs font-extrabold uppercase tracking-widest text-[var(--color-muted)]"
+        >
+          Loading
+        </p>
       </main>
     );
   }
 
   if (error) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center px-6">
-        <p className="text-red-400">{error}</p>
+      <main
+        id="main"
+        className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6"
+      >
+        <p
+          role="alert"
+          className="max-w-md rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-5 text-sm font-bold text-[var(--color-error)] shadow-[var(--shadow-brutal-sm)]"
+        >
+          {error}
+        </p>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="mb-6 text-2xl font-semibold text-zinc-100">
+    <main
+      id="main"
+      className="mx-auto min-h-[100dvh] max-w-2xl bg-[var(--color-background)] px-6 py-10"
+    >
+      <h1 className="text-3xl font-extrabold tracking-tight text-[var(--color-foreground)]">
         Workspace settings
       </h1>
 
-      <div className="flex flex-col gap-6">
+      <div className="mt-8 flex flex-col gap-6">
         <InviteBySlug slug={slug} onInvite={handleInvite} />
 
         {currentRole !== "viewer" && (
