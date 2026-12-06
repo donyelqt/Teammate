@@ -51,13 +51,13 @@ export default function Home() {
           </p>
           <div className="mt-10 flex flex-wrap gap-4">
             <Link
-              href="/auth/sign-in"
+              href="/sign-in"
               className="inline-flex items-center rounded-xl border-2 border-border bg-background px-6 py-3 text-sm font-extrabold text-foreground shadow-brutal transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
             >
               Get started
             </Link>
             <Link
-              href="/auth/sign-in"
+              href="/sign-in"
               className="inline-flex items-center rounded-xl border-2 border-border bg-surface px-6 py-3 text-sm font-extrabold text-surface-foreground shadow-brutal transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
             >
               View demo
@@ -104,7 +104,7 @@ export default function Home() {
             Free to start. No credit card required.
           </p>
           <Link
-            href="/auth/sign-in"
+            href="/sign-in"
             className="mt-8 inline-flex items-center rounded-xl border-2 border-border bg-primary px-8 py-4 text-base font-extrabold text-primary-foreground shadow-brutal transition-all hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
           >
             Create your first board
