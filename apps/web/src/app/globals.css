@@ -19,8 +19,8 @@
   --color-success: #16a34a;
   --color-border: #292524;
 
-  --font-sans: "Space Grotesk", var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --shadow-brutal: 4px 4px 0px 0px #292524;
   --shadow-brutal-sm: 2px 2px 0px 0px #292524;
