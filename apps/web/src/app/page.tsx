@@ -35,87 +35,91 @@ const FEATURES = [
 
 export default function Home() {
   return (
-    <main id="main" className="min-h-screen bg-background text-foreground">
-      {/* Hero */}
-      <section className="relative overflow-hidden border-b-4 border-border bg-primary px-6 py-24 text-primary-foreground">
-        <div className="mx-auto max-w-5xl">
-          <p className="mb-4 text-sm font-bold uppercase tracking-widest opacity-80">
-            Real-time collaborative kanban
-          </p>
-          <h1 className="text-5xl font-extrabold leading-tight tracking-tight sm:text-7xl text-balance">
+    <main
+      id="main"
+      className="min-h-screen bg-[var(--color-background)] text-[var(--color-foreground)]"
+    >
+      <header className="border-b border-[var(--color-border)]">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
+          <span className="text-lg font-extrabold tracking-tight">
             Teammate
+          </span>
+          <Link
+            href="/sign-in"
+            className="text-sm font-medium text-[var(--color-muted)] underline decoration-[var(--color-muted)] decoration-1 underline-offset-4 transition-colors duration-150 ease-out hover:text-[var(--color-foreground)] hover:decoration-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            Sign in
+          </Link>
+        </div>
+      </header>
+
+      <section className="border-b border-[var(--color-border)]">
+        <div className="mx-auto max-w-5xl px-6 pt-16 pb-14 sm:pt-24 sm:pb-20">
+          <h1 className="max-w-3xl text-5xl font-extrabold leading-[1.05] tracking-tight text-balance sm:text-7xl">
+            The board your team already works on.
           </h1>
-          <p className="mt-6 max-w-2xl text-xl font-medium opacity-90">
-            A polished workspace where engineering teams plan, track, and ship
-            together. Built for speed. Designed for collaboration.
+          <p className="mt-6 max-w-2xl text-xl font-medium text-[var(--color-muted)]">
+            The kanban workspace for teams who need every card current right now.
           </p>
-          <div className="mt-10 flex flex-wrap gap-4">
+          <div className="mt-10 flex flex-wrap items-center gap-4">
             <Link
               href="/sign-in"
-              className="inline-flex items-center rounded-xl border-2 border-border bg-background px-6 py-3 text-sm font-extrabold text-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
+              className="inline-flex items-center rounded bg-[var(--color-primary)] px-6 py-3 text-sm font-bold text-[var(--color-primary-foreground)] transition-[opacity] duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
-              Get started
+              Start free
             </Link>
-            <Link
-              href="/sign-in"
-              className="inline-flex items-center rounded-xl border-2 border-border bg-surface px-6 py-3 text-sm font-extrabold text-surface-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
-            >
-              View demo
-            </Link>
+            <p className="text-sm text-[var(--color-muted)]">
+              No ticket, no card, no ask required.
+            </p>
           </div>
         </div>
-        {/* Decorative shapes */}
-        <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rotate-12 rounded-3xl border-4 border-border bg-accent opacity-20" />
-        <div className="pointer-events-none absolute -bottom-16 -left-16 h-48 w-48 -rotate-6 rounded-3xl border-4 border-border bg-surface opacity-30" />
       </section>
 
-      {/* Features */}
-      <section className="px-6 py-20">
-        <div className="mx-auto max-w-5xl">
+      <section className="border-b border-[var(--color-border)]">
+        <div className="mx-auto max-w-5xl px-6 py-14 sm:py-16">
           <h2 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
             Everything your team needs
           </h2>
-          <p className="mt-4 max-w-2xl text-lg text-muted">
-            Built for engineering teams who ship fast and collaborate hard.
-          </p>
-          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-10">
             {FEATURES.map((feature) => (
               <div
                 key={feature.title}
-                className="group rounded-xl border-2 border-border bg-surface p-6 shadow-brutal transition-[transform,box-shadow] hover:-translate-y-1 hover:shadow-brutal-sm"
+                className="grid grid-cols-1 gap-1 border-t border-[var(--color-border)] py-5 first:border-t-0 sm:grid-cols-[1fr_2fr] sm:gap-8"
               >
-                <h3 className="text-lg font-extrabold tracking-tight text-surface-foreground">
+                <h3 className="text-base font-bold tracking-tight text-[var(--color-foreground)]">
                   {feature.title}
                 </h3>
-                <p className="mt-2 text-sm text-muted">{feature.description}</p>
+                <p className="text-base text-[var(--color-muted)]">
+                  {feature.description}
+                </p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="border-t-4 border-border bg-surface px-6 py-20 text-center">
-        <div className="mx-auto max-w-3xl">
+      <section className="bg-[var(--color-surface-2)]">
+        <div className="mx-auto max-w-5xl px-6 py-16 sm:py-20">
           <h2 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
-            Start collaborating today
+            Put the board to work
           </h2>
-          <p className="mt-4 text-lg text-muted">
-            Free to start. No credit card required.
+          <p className="mt-4 max-w-2xl text-lg text-[var(--color-muted)]">
+            Teammate is ready for the work your team is doing today.
           </p>
           <Link
             href="/sign-in"
-            className="mt-8 inline-flex items-center rounded-xl border-2 border-border bg-primary px-8 py-4 text-base font-extrabold text-primary-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0.5 active:shadow-none"
+            className="mt-8 inline-flex items-center rounded bg-[var(--color-primary)] px-8 py-4 text-base font-bold text-[var(--color-primary-foreground)] transition-[opacity] duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
           >
             Create your first board
           </Link>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t-4 border-border px-6 py-8">
-        <div className="mx-auto max-w-5xl text-center text-sm text-muted">
-          <p>Teammate — Real-time collaborative kanban for engineering teams</p>
+      <footer className="border-t border-[var(--color-border)]">
+        <div className="mx-auto max-w-5xl px-6 py-8">
+          <p className="text-sm text-[var(--color-muted)]">
+            Teammate. Real-time collaborative kanban for engineering teams.
+          </p>
         </div>
       </footer>
     </main>
