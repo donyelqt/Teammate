@@ -1,46 +1,47 @@
 @import "tailwindcss";
 
-/* Design tokens — cartoon editorial theme.
-   Bold, vibrant, high-contrast. Hard shadows, thick borders.
+/* Design tokens — ink on paper, one red.
+   Editorial: hairlines over borders, one signal colour set twice
+   (primary and accent are both the red, so nothing else competes).
    Kept semantic so both themes resolve from one set of variables. */
 @theme {
-  --color-primary: #f97316;
+  --color-primary: #b3261e;
   --color-primary-foreground: #ffffff;
-  --color-accent: #0ea5e9;
+  --color-accent: #b3261e;
   --color-accent-foreground: #ffffff;
-  --color-surface: #fefce8;
-  --color-surface-foreground: #1c1917;
-  --color-surface-2: #fef9c3;
-  --color-background: #fffbeb;
-  --color-foreground: #1c1917;
-  --color-muted: #78716c;
-  --color-error: #dc2626;
-  --color-warning: #d97706;
-  --color-success: #16a34a;
-  --color-border: #292524;
+  --color-surface: #ffffff;
+  --color-surface-foreground: #1a1917;
+  --color-surface-2: #f7f6f3;
+  --color-background: #ffffff;
+  --color-foreground: #1a1917;
+  --color-muted: #6b6862;
+  --color-error: #b3261e;
+  --color-warning: #8a6a00;
+  --color-success: #1f6b3a;
+  --color-border: #1a1917;
 
   --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --shadow-brutal: 4px 4px 0px 0px #292524;
-  --shadow-brutal-sm: 2px 2px 0px 0px #292524;
+  --shadow-brutal: 0 1px 2px 0 rgb(26 25 23 / 0.06), 0 1px 1px 0 rgb(26 25 23 / 0.04);
+  --shadow-brutal-sm: 0 1px 1px 0 rgb(26 25 23 / 0.04);
 }
 
 @theme dark {
-  --color-primary: #fb923c;
-  --color-primary-foreground: #1c1917;
-  --color-accent: #38bdf8;
-  --color-accent-foreground: #1c1917;
-  --color-surface: #1c1917;
-  --color-surface-foreground: #fafaf9;
-  --color-surface-2: #292524;
+  --color-primary: #cf3a28;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #cf3a28;
+  --color-accent-foreground: #ffffff;
+  --color-surface: #131210;
+  --color-surface-foreground: #f7f6f3;
+  --color-surface-2: #201d18;
   --color-background: #0c0a09;
-  --color-foreground: #fafaf9;
-  --color-muted: #a8a29e;
-  --color-error: #f87171;
-  --color-warning: #fbbf24;
-  --color-success: #4ade80;
-  --color-border: #fafaf9;
+  --color-foreground: #f7f6f3;
+  --color-muted: #a29e96;
+  --color-error: #e5503f;
+  --color-warning: #c9a227;
+  --color-success: #5ec26a;
+  --color-border: #f7f6f3;
 }
 
 :root {
@@ -72,15 +73,15 @@ body {
   top: 0;
   z-index: 50;
   transform: translateY(-150%);
-  border: 2px solid var(--color-border);
-  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
   background-color: var(--color-surface);
   color: var(--color-surface-foreground);
   padding: 0.5rem 0.75rem;
-  font-weight: 800;
+  font-weight: 600;
   text-decoration: none;
   box-shadow: var(--shadow-brutal-sm);
-  transition: transform 150ms ease-out;
+  transition: transform 150ms ease-out, background-color 150ms ease-out;
 }
 
 .skip-link:focus-visible {
@@ -101,9 +102,9 @@ h3 {
     transition: none;
   }
 }
-/* Workspace switcher — cartoon editorial.
-   Trigger is a chunky pill, dropdown is a bordered card with hard shadow.
-   Items use a hover lift rather than a color wash. */
+/* Workspace switcher — ink on paper.
+   Trigger is a quiet labelled pill, dropdown is a hairline card.
+   Item highlight is a wash, not a lift, to match the editorial register. */
 .workspace-switcher {
   position: relative;
 }
@@ -113,20 +114,20 @@ h3 {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  border-radius: 0.375rem;
-  border: 2px solid var(--color-border);
+  border-radius: 0.25rem;
+  border: 1px solid var(--color-border);
   background-color: var(--color-surface);
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--color-surface-foreground);
   box-shadow: var(--shadow-brutal-sm);
-  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+  transition: background-color 150ms ease-out, box-shadow 150ms ease-out;
 }
 
 .workspace-switcher-trigger:hover {
-  transform: translateY(-2px);
+  background-color: var(--color-surface-2);
   box-shadow: var(--shadow-brutal);
 }
 
@@ -160,8 +161,8 @@ h3 {
   margin-top: 0.5rem;
   width: 16rem;
   overflow: hidden;
-  border-radius: 0.5rem;
-  border: 2px solid var(--color-border);
+  border-radius: 0.25rem;
+  border: 1px solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-brutal);
 }
@@ -210,7 +211,7 @@ h3 {
 
 .workspace-switcher-role {
   flex-shrink: 0;
-  border-radius: 9999px;
+  border-radius: 0.25rem;
   border: 1px solid var(--color-border);
   padding: 0.125rem 0.375rem;
   font-size: 0.625rem;
@@ -237,7 +238,7 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  border-top: 2px solid var(--color-border);
+  border-top: 1px solid var(--color-border);
   padding: 0.75rem;
 }
 
