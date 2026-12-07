@@ -181,14 +181,29 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
-      # Tests only read Postgres. Skipping the rest avoids the GitHub
-      # registry pull rate limit and the 54324 host port binding.
+      # mailpit is the only excluded service. It binds host port 54324, which
+      # is what collided on the runner, and no contract in this repo reads it.
       - name: Start local Supabase
-        run: supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        run: supabase start --exclude mailpit
       - name: Run policy tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/policies.sql
+      # The workspace switcher embeds `workspaces` into its `workspace_members`
+      # query. PostgREST resolves that embed through the foreign key, so this
+      # asserts the relationship the UI depends on actually exists, which the
+      # string-matching unit guard cannot prove. The malformed spelling must
+      # 400 with PGRST200 while the correct one returns 200.
+      - name: Assert workspace embed resolves through the foreign key
+        run: |
+          eval "$(supabase status -o env | grep -E '^(ANON_KEY|API_URL)=')"
+          base="$API_URL/rest/v1/workspace_members"
+          fixed=$(curl -sS -o /dev/null -w '%{http_code}' "$base?select=workspaces(id,name,slug),role" -H "apikey: $ANON_KEY")
+          broken=$(curl -sS -o /dev/null -w '%{http_code}' "$base?select=workspaces:id(id,name,slug),role" -H "apikey: $ANON_KEY")
+          if [ "$fixed" != "200" ] || [ "$broken" != "400" ]; then
+            echo "workspace embed check failed: fixed=$fixed broken=$broken" >&2
+            exit 1
+          fi
 
   secrets-scan:
     name: Secret scan
