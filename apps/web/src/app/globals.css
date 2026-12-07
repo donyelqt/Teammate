@@ -27,21 +27,26 @@
   --shadow-brutal-sm: 0 1px 1px 0 rgb(26 25 23 / 0.04);
 }
 
-@theme dark {
-  --color-primary: #cf3a28;
-  --color-primary-foreground: #ffffff;
-  --color-accent: #cf3a28;
-  --color-accent-foreground: #ffffff;
-  --color-surface: #131210;
-  --color-surface-foreground: #f7f6f3;
-  --color-surface-2: #201d18;
-  --color-background: #0c0a09;
-  --color-foreground: #f7f6f3;
-  --color-muted: #a29e96;
-  --color-error: #e5503f;
-  --color-warning: #c9a227;
-  --color-success: #5ec26a;
-  --color-border: #f7f6f3;
+/* Dark values are plain variables scoped by color scheme. Theme variables
+   must stay top level, so a second @theme block would merge into the same
+   :root and override the light values above at every preference. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: #cf3a28;
+    --color-primary-foreground: #ffffff;
+    --color-accent: #cf3a28;
+    --color-accent-foreground: #ffffff;
+    --color-surface: #131210;
+    --color-surface-foreground: #f7f6f3;
+    --color-surface-2: #201d18;
+    --color-background: #0c0a09;
+    --color-foreground: #f7f6f3;
+    --color-muted: #a29e96;
+    --color-error: #e5503f;
+    --color-warning: #c9a227;
+    --color-success: #5ec26a;
+    --color-border: #f7f6f3;
+  }
 }
 
 :root {
