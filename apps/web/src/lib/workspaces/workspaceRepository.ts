@@ -42,7 +42,7 @@ export function createWorkspaceRepository(
         .from("workspace_members")
         .select(
           `
-          workspaces:id (
+          workspaces (
             id,
             name,
             slug
