@@ -18,12 +18,10 @@ export const metadata = {
 export const viewport: Viewport = {
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fffbeb" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#0c0a09" },
   ],
 };
-
-import WorkspaceSwitcherClient from "@/components/workspace/WorkspaceSwitcherClient";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -32,7 +30,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        <WorkspaceSwitcherClient />
         {children}
       </body>
     </html>
