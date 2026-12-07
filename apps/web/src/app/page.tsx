@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 /* The landing page is specified light (white, ink, one red) regardless of the
    app theme, so pin the semantic tokens for this subtree to their light
-   values. The compiled global theme currently resolves to the dark set. */
+   values. The app follows the operating system color scheme. The landing
+   page does not. */
 const LANDING_LIGHT_TOKENS = {
   "--color-primary": "#b3261e",
   "--color-primary-foreground": "#ffffff",
