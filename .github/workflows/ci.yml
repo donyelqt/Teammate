@@ -108,10 +108,12 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
 
+      # Tests only read Postgres. Skipping the rest avoids the GitHub
+      # registry pull rate limit and the 54324 host port binding.
       - name: Start local Supabase
-        run: supabase start
+        run: supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Run tests
         working-directory: apps/api
@@ -148,11 +150,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
       # Migrations reference the auth schema, which only exists inside Supabase.
       # Applying them against a plain Postgres fails on the first foreign key.
       - name: Start local Supabase
-        run: supabase start
+        run: supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       # `supabase db reset` drops the local database and rebuilds it from the
       # migrations directory, which is exactly the deploy path this job exists to
       # verify. It takes no --db-url; it reads the config written by `supabase
@@ -174,25 +176,15 @@ jobs:
   policy-tests:
     name: RLS policy tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: supabase/postgres:15.1.0.117
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
+      # Tests only read Postgres. Skipping the rest avoids the GitHub
+      # registry pull rate limit and the 54324 host port binding.
       - name: Start local Supabase
-        run: supabase start
+        run: supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - name: Run policy tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
