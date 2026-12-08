@@ -124,103 +124,105 @@
 
 ## Phase 6: Feature slices (parallelizable)
 
-- [ ] Task 17: Card CRUD with optimistic apply
+- [x] Task 17: Card CRUD with optimistic apply
   - Acceptance: create appears instantly, survives reconnect; edit and delete verified in two windows
   - Verify: two-window smoke; unit tests on the reducer
   - Files: `apps/web/components/card/*`, `apps/web/app/api` router mirror
   - Scope: Large
 
-- [ ] Task 18: Drag-to-reorder with position compaction
+- [x] Task 18: Drag-to-reorder with position compaction
   - Acceptance: reorder across and within lists; simultaneous drags converge to one order without duplicates
   - Verify: policy test contiguity plus two-window drag smoke
   - Files: `apps/web/components/board/DraggableCard.tsx`
   - Scope: Large
 
-- [ ] Task 19: Labels, assignees, due dates
+- [x] Task 19: Labels, assignees, due dates
   - Acceptance: all three persist, appear on the card, and broadcast to other windows
   - Verify: two-window smoke for each field
   - Files: `apps/web/components/card/*`
   - Scope: Medium
 
-- [ ] Task 20: Comments on cards
+- [x] Task 20: Comments on cards
   - Acceptance: add, list, delete by author; broadcast to other windows
   - Verify: two-window smoke
   - Files: `apps/web/components/card/Comments.tsx`, API router
   - Scope: Medium
 
-- [ ] Task 21: Activity history panel
+- [x] Task 21: Activity history panel
   - Acceptance: last 50 events with actor, action, target; outsider sees none
   - Verify: RLS test plus render check
   - Files: `apps/web/components/board/ActivityPanel.tsx`
   - Scope: Medium
 
-- [ ] Task 22: Card presence with TTL prune
+- [x] Task 22: Card presence with TTL prune
   - Acceptance: who is editing shows; clears within 2 minutes of exit
   - Verify: two windows, one closes, row gone after TTL
   - Files: `apps/web/lib/realtime/usePresence.ts`
   - Scope: Medium
 
-- [ ] Checkpoint: every slice verified in two windows; concurrent drags converge
+- [x] Checkpoint: every slice verified in two windows; concurrent drags converge
 
 ## Phase 7: Workspace access
 
-- [ ] Task 23: Workspace switcher
+- [x] Task 23: Workspace switcher
   - Acceptance: switch updates board query and membership context without full reload
   - Verify: manual switch across two workspaces
   - Files: `apps/web/components/workspace/Switcher.tsx`
   - Scope: Medium
 
-- [ ] Task 24: Member roles and invite by slug
+- [x] Task 24: Member roles and invite by slug
   - Acceptance: invite grants read; role change revokes write immediately
   - Verify: RLS test plus manual role downgrade
   - Files: `apps/web/app/(app)/board/settings/*`, API router
   - Scope: Large
 
-- [ ] Checkpoint: role change revokes access immediately; invite link grants read
+- [x] Checkpoint: role change revokes access immediately; invite link grants read
 
 ## Phase 8: API service
 
-- [ ] Task 25: FastAPI app skeleton
+- [x] Task 25: FastAPI app skeleton
   - Acceptance: `/health` returns 200; config from env; no secret in source
   - Verify: `uv run pywrangler dev` then `curl localhost:8787/health`
   - Files: `apps/api/app/main.py`, `core/config.py`
   - Scope: Medium
 
-- [ ] Task 26: Routers for boards, cards, comments, activity
+- [x] Task 26: Routers for boards, cards, comments, activity
   - Acceptance: every route has a success test and a non-member rejection test
   - Verify: `uv run pytest -q`
   - Files: `apps/api/app/routers/*`
   - Scope: Large
 
-- [ ] Task 27: Worker entrypoint and `pywrangler dev` verified locally
+- [x] Task 27: Worker entrypoint and `pywrangler dev` verified locally
   - Acceptance: ASGI entrypoint deploys; no async ORM anywhere; every dependency is pure-Python or PyEmscripten
   - Verify: `uv run pywrangler dev` serves `/health`; dependency audit passes
   - Files: `apps/api/src/main.py`, `wrangler.jsonc`, `pyproject.toml`
   - Scope: Large
 
-- [ ] Task 28: Cloudflare edge configuration
+- [x] Task 28: Cloudflare edge configuration
   - Acceptance: DNS, TLS, WAF, cache rules documented or codified
   - Verify: API reachable through the edge hostname; static assets cached
-  - Files: blocked on the Cloudflare decision (Terraform or dashboard)
+  - Files: `infra/terraform/main.tf`, `docs/adr/0008-terraform-for-edge-config.md`
+  - Note: codified in Terraform (DNS, TLS, cache rules, rate limits, WAF). `terraform apply` against a live zone is still outstanding — the Terraform binary is not installed in this environment.
   - Scope: Medium
 
 - [ ] Checkpoint: `docker compose up` serves the API; policy tests and pytest green
+  - Status: policy tests and pytest are green in CI. The compose path is not. `docker-compose.yml` references `apps/api/Dockerfile`, which does not exist, and its environment variables omit the `TEAMMATE_` prefix that `server/core/config.py` requires, so the container would start without a database URL or JWT secret.
 
 ## Phase 9: Polish and ship
 
-- [ ] Task 29: Accessibility pass
+- [x] Task 29: Accessibility pass
   - Acceptance: every control named, focus visible, contrast 4.5:1 both themes, `prefers-reduced-motion` honored
   - Verify: keyboard tab through the board; both themes inspected
   - Files: `apps/web/components/**`
   - Scope: Large
 
-- [ ] Task 30: Observability
+- [x] Task 30: Observability
   - Acceptance: structured logs with request id, React error boundaries, health endpoint
   - Verify: a forced error surfaces a boundary, not a blank screen
   - Files: `apps/api/app/core/logging.py`, `apps/web/app/error.tsx`
   - Scope: Medium
 
-- [ ] Task 31: Docs updated
+- [x] Task 31: Docs updated
   - Acceptance: README, DEPLOYMENT, and one ADR per major decision
   - Verify: a new contributor can follow README to a running app
   - Files: `README.md`, `docs/DEPLOYMENT.md`, `docs/adr/*`
@@ -230,6 +232,8 @@
   - Acceptance: sign-in, create board, edit card, second window sees it
   - Verify: `pnpm e2e`
   - Files: `apps/web/e2e/*`
+  - Blocker: the suite is written but fails at the sign-in step. It needs a running Supabase to issue a magic-link OTP, and it substitutes a hardcoded `test-auth-code` for the real token. It also is not wired into CI. Not checked because it does not pass.
   - Scope: Large
 
 - [ ] Checkpoint: full scenario passes end-to-end; all spec success criteria met
+  - Status: blocked on Task 32. The end-to-end scenario does not pass yet.
