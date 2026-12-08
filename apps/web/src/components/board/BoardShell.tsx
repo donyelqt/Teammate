@@ -93,7 +93,8 @@ export function BoardShell({ boardId }: { boardId: string }) {
           userIdRef.current = sub;
         }
       } catch {
-        // ignore malformed token; inserts will surface the RLS error
+        // A malformed token leaves userIdRef unset, so writes fail with the
+        // RLS error rather than being attributed to a stale identity.
       }
     }
 
@@ -167,7 +168,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
       const comments = await repo.list(cardId);
       setCommentsByCard((prev) => ({ ...prev, [cardId]: comments }));
     } catch {
-      // ignore; realtime will reconcile
+      // A failed read is retried by the realtime comment subscription.
     }
   }, []);
 
