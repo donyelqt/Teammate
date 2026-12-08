@@ -36,9 +36,7 @@ export default function WorkspaceSwitcherClient() {
         setWorkspaces((prev) => [...prev, created]);
         setCurrentWorkspaceId(created.id);
       })
-      .catch(() => {
-        // Silently ignore
-      });
+      .catch(() => {});
   }
 
   return (
