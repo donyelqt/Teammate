@@ -36,3 +36,7 @@ apps/web/scripts/
 
 # prototype scratch space (algorithmic art builds, screenshots)
 .scratch/
+
+# Playwright run artifacts
+apps/web/test-results/
+apps/web/playwright-report/
