@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { HeroField } from "@/components/landing/HeroField";
+
 /* The landing page is specified light (white, ink, one red) regardless of the
    app theme, so pin the semantic tokens for this subtree to their light
    values. The app follows the operating system color scheme. The landing
@@ -522,8 +524,9 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section className="border-b border-[var(--color-border)]">
-          <div className="mx-auto grid w-full max-w-[1240px] gap-12 px-5 pt-12 pb-12 sm:px-8 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
+        <section className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
+          <HeroField />
+          <div className="relative mx-auto grid w-full max-w-[1240px] gap-12 px-5 pt-12 pb-12 sm:px-8 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
             <div>
               <h1 className="max-w-[14ch] text-[clamp(3rem,5.2vw,4.75rem)] leading-[0.99] font-bold tracking-[-0.052em] text-balance">
                 Change a card. It is already there.
