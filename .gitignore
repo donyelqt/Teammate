@@ -33,3 +33,6 @@ Thumbs.db
 
 # test scripts (contain local dev tokens)
 apps/web/scripts/
+
+# prototype scratch space (algorithmic art builds, screenshots)
+.scratch/
