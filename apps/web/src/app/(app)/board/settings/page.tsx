@@ -93,7 +93,6 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     const supabase = createClient();
     const repo = createMemberRepository(supabase);
 
-    // Optimistic update
     setMembers((prev) =>
       prev.map((m) => (m.userId === userId ? { ...m, role } : m)),
     );
@@ -101,7 +100,6 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     try {
       await repo.updateRole(wsId, userId, role);
     } catch (err) {
-      // Revert on failure
       setMembers((prev) =>
         prev.map((m) => (m.userId === userId ? { ...m, role: m.role } : m)),
       );
