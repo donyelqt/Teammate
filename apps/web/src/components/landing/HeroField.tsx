@@ -74,7 +74,11 @@ float flowField(vec2 p, float seed, float drift) {
 void main() {
   vec2 frag = gl_FragCoord.xy;
   vec2 uv = frag / uResolution;
-  vec2 p = (frag - 0.5 * uResolution) / uResolution.y;
+
+  float aspect = uResolution.x / uResolution.y;
+  float narrow = clamp(1.0 - (aspect - 0.55) / 0.75, 0.0, 1.0);
+  float base = min(uResolution.x, uResolution.y);
+  vec2 p = (frag - 0.5 * uResolution) / base;
 
   float seed = uSeed * 3.17;
   float drift = uTime * 0.035;
@@ -95,11 +99,17 @@ void main() {
   float bandPhase = fract(band * 0.61803398875 + seed * 0.0001);
   float isAccent = step(bandPhase, 0.18);
 
-  float quietMask = mix(0.12, 1.0, smoothstep(uQuiet - 0.22, uQuiet + 0.14, uv.x));
+  float quietMask = mix(0.04, 1.0, smoothstep(uQuiet - 0.18, uQuiet + 0.26, uv.x));
+  quietMask = mix(quietMask, 1.0, narrow);
 
   vec3 color = uPaper;
   color = mix(color, uInk, smoothstep(0.04, 0.28, line * quietMask));
   color = mix(color, uAccent, smoothstep(0.02, 0.22, line * isAccent * quietMask));
+
+  float presence = mix(1.0, 0.20, narrow);
+  float fromTop = 1.0 - uv.y;
+  float topFade = mix(1.0, smoothstep(0.04, 0.36, fromTop), narrow);
+  color = mix(uPaper, color, presence * topFade);
 
   float edgeFade = smoothstep(0.0, 0.035, uv.x) * smoothstep(0.0, 0.035, 1.0 - uv.x);
   color = mix(uPaper, color, edgeFade);
@@ -245,7 +255,7 @@ export function HeroField() {
       gl.uniform1f(locations.time, elapsed);
       gl.uniform1f(locations.density, 0.48);
       gl.uniform1f(locations.scale, 9);
-      gl.uniform1f(locations.quiet, 0.46);
+      gl.uniform1f(locations.quiet, 0.56);
       gl.uniform3fv(locations.paper, paper);
       gl.uniform3fv(locations.ink, ink);
       gl.uniform3fv(locations.accent, accent);
