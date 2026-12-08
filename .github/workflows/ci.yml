@@ -110,6 +110,12 @@ jobs:
         with:
           version: 3.5.0
 
+      # A cancelled run can leave its Supabase containers alive on the runner.
+      # The next run then fails to bind host port 54322. Clearing any stale
+      # containers first makes this step idempotent across retries.
+      - name: Clear stale Supabase containers
+        run: docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
+
       # Tests only read Postgres. Skipping the rest avoids the GitHub
       # registry pull rate limit and the 54324 host port binding.
       - name: Start local Supabase
@@ -151,6 +157,11 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
+      # A cancelled run can leave its Supabase containers alive on the runner.
+      # The next run then fails to bind host port 54322.
+      - name: Clear stale Supabase containers
+        run: docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
+
       # Migrations reference the auth schema, which only exists inside Supabase.
       # Applying them against a plain Postgres fails on the first foreign key.
       - name: Start local Supabase
@@ -181,6 +192,11 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
+      # A cancelled run can leave its Supabase containers alive on the runner.
+      # The next run then fails to bind host port 54322.
+      - name: Clear stale Supabase containers
+        run: docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
+
       # mailpit is the only excluded service. It binds host port 54324, which
       # is what collided on the runner, and no contract in this repo reads it.
       - name: Start local Supabase
