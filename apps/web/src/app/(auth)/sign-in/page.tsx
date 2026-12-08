@@ -11,27 +11,28 @@ type Phase =
   | { readonly kind: "error"; readonly message: string };
 
 const CARD =
-  "w-full max-w-md rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] p-8 shadow-[var(--shadow-brutal)]";
+  "w-full max-w-[400px] rounded-[6px] border border-[var(--color-border)]/15 bg-[var(--color-surface)] p-6 sm:p-8";
 
 const HEADING =
-  "text-3xl font-extrabold leading-tight tracking-tight text-[var(--color-surface-foreground)]";
+  "text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.1] font-bold tracking-[-0.03em] text-[var(--color-surface-foreground)]";
 
-const BODY = "mt-3 text-base font-medium text-[var(--color-muted)]";
+const BODY =
+  "mt-3 text-[15px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]";
 
 const ALERT =
-  "mt-5 rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-3 text-sm font-bold text-[var(--color-error)]";
+  "mt-5 flex items-baseline gap-2 rounded-[3px] border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 px-3 py-2 text-[13px] leading-[1.5] font-medium text-[var(--color-error)]";
 
 const LABEL =
-  "text-sm font-extrabold uppercase tracking-widest text-[var(--color-surface-foreground)]";
+  "text-[13px] font-medium text-[var(--color-surface-foreground)]";
 
 const INPUT =
-  "rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3 text-base font-medium text-[var(--color-foreground)] outline-none transition-shadow duration-150 ease-out focus-visible:shadow-[var(--shadow-brutal-sm)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2";
+  "mt-2 w-full rounded-[4px] border border-[var(--color-border)]/15 bg-[var(--color-background)] px-3 py-2.5 text-[15px] text-[var(--color-foreground)] outline-none transition-colors duration-150 ease-out placeholder:text-[var(--color-muted)] focus-visible:border-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
 
 const PRIMARY =
-  "inline-flex items-center justify-center rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-primary)] px-6 py-3 text-sm font-extrabold text-[var(--color-primary-foreground)] shadow-[var(--shadow-brutal)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[var(--shadow-brutal-sm)] active:translate-y-0.5 active:shadow-none disabled:opacity-60 motion-reduce:transition-none";
+  "inline-flex min-h-11 items-center justify-center rounded-[4px] bg-[var(--color-primary)] px-5 text-[14px] font-medium tracking-[-0.14px] text-[var(--color-primary-foreground)] transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-60";
 
 const SECONDARY =
-  "inline-flex items-center justify-center rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-6 py-3 text-sm font-extrabold text-[var(--color-foreground)] shadow-[var(--shadow-brutal-sm)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none motion-reduce:transition-none";
+  "inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--color-border)]/15 bg-[var(--color-background)] px-5 text-[14px] font-medium tracking-[-0.14px] text-[var(--color-foreground)] transition-colors duration-150 ease-out hover:border-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
 
 export default function SignInPage() {
   const searchParams = useSearchParams();
@@ -69,7 +70,7 @@ export default function SignInPage() {
 
   if (phase.kind === "sent") {
     return (
-      <main id="main" className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6 py-16">
+      <main id="main" className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-5 py-16 sm:px-8">
         <div className={CARD}>
           <h1 className={HEADING}>Check your email</h1>
           <p className={BODY}>
@@ -89,7 +90,7 @@ export default function SignInPage() {
   }
 
   return (
-    <main id="main" className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-6 py-16">
+    <main id="main" className="flex min-h-[100dvh] items-center justify-center bg-[var(--color-background)] px-5 py-16 sm:px-8">
       <div className={CARD}>
         <h1 className={HEADING}>Sign in to Teammate</h1>
         <p className={BODY}>We email you a link that signs you in.</p>
@@ -106,7 +107,7 @@ export default function SignInPage() {
           </p>
         )}
 
-        <form onSubmit={sendLink} className="mt-8 grid gap-3">
+        <form onSubmit={sendLink} className="mt-7">
           <label htmlFor="email" className={LABEL}>
             Email
           </label>
@@ -125,7 +126,7 @@ export default function SignInPage() {
           <button
             type="submit"
             disabled={pending}
-            className={`${PRIMARY} mt-3`}
+            className={`${PRIMARY} mt-5 w-full sm:w-auto`}
           >
             {pending ? "Sending…" : "Send sign-in link"}
           </button>
