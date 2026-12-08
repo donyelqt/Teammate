@@ -8,7 +8,6 @@ interface ErrorBoundaryProps {
 
 export default function ErrorBoundary({ error, reset }: ErrorBoundaryProps) {
   useEffect(() => {
-    // Log the error to your observability provider here.
     console.error("Unhandled error:", error);
   }, [error]);
 
