@@ -21,55 +21,65 @@ const LANDING_LIGHT_TOKENS = {
   "--color-foreground": "#1a1917",
   "--color-muted": "#6b6862",
   "--color-border": "#1a1917",
+  "--color-rule": "#e6e2da",
+  "--color-rule-strong": "#c9c4bb",
+  "--color-faint": "#8f8b84",
+  "--color-wash": "#faf9f6",
+  "--color-red-wash": "#fbf1ef",
+  "--color-red-soft": "#edcec9",
   colorScheme: "light",
 } as CSSProperties;
 
 const PRIMARY_BUTTON =
-  "inline-flex min-h-12 items-center justify-center rounded-sm bg-[var(--color-primary)] px-6 text-[15px] font-medium text-[var(--color-primary-foreground)] transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
+  "inline-flex min-h-11 items-center justify-center rounded-[4px] bg-[var(--color-primary)] px-5 text-[14px] font-medium tracking-[-0.14px] text-[var(--color-primary-foreground)] transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
 
 const SYNC_STEPS = [
   {
     time: "00:00",
     title: "The connection drops",
     body: "Keep typing. The board does not wait for the server.",
-    progress: "88%",
+    width: "22%",
+    accent: false,
   },
   {
     time: "00:07",
     title: "The queue grows",
     body: "Twenty edits sit in the local queue, in the order you made them.",
-    progress: "76%",
+    width: "64%",
+    accent: true,
   },
   {
     time: "01:00",
     title: "The connection returns",
     body: "The queue drains with backoff. Echoes are dropped by id.",
-    progress: "64%",
+    width: "64%",
+    accent: true,
   },
   {
     time: "01:00",
     title: "The board is current",
-    body: "Twenty edits delivered. No duplicates, no lost work.",
-    progress: "100%",
+    body: "Twenty edits delivered. No duplicate rows, no lost work.",
+    width: "100%",
+    accent: false,
   },
 ] as const;
 
 const CARD_FACTS = [
   {
     title: "Labels, owners, and dates",
-    body: "Free-form labels, one assignee, and a due date live on the row.",
+    body: "Free-form labels, one assignee, and a due date live on the row. Drag the card and the record moves with it.",
   },
   {
     title: "Comments stay with the card",
-    body: "Threads open inside the card, next to the change they explain.",
+    body: "Threads open inside the card, so the reason for a change sits next to the change. No separate document to keep in step.",
   },
   {
     title: "Presence has a short memory",
-    body: "See who is inside a card while they edit. The mark clears within two minutes after they leave.",
+    body: "See who is inside a card while they edit. The mark clears two minutes after they leave, so stale hands do not linger.",
   },
   {
     title: "Activity keeps the receipts",
-    body: "The last 50 events, with actor, action, and target.",
+    body: "The panel holds the last 50 events with the actor, the action, and the target. Reconstruct a decision without asking around.",
   },
 ] as const;
 
@@ -98,9 +108,9 @@ function CalendarIcon() {
     <svg
       viewBox="0 0 16 16"
       aria-hidden="true"
-      className="size-3 stroke-current"
+      className="size-2.5 stroke-current"
       fill="none"
-      strokeWidth="1.5"
+      strokeWidth="1.6"
     >
       <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
       <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
@@ -113,9 +123,9 @@ function CommentIcon() {
     <svg
       viewBox="0 0 16 16"
       aria-hidden="true"
-      className="size-3 stroke-current"
+      className="size-2.5 stroke-current"
       fill="none"
-      strokeWidth="1.5"
+      strokeWidth="1.6"
     >
       <path d="M3 3.5h10v9H3z" />
       <path d="M5.5 6.5h5M5.5 9h3" />
@@ -126,9 +136,11 @@ function CommentIcon() {
 function Avatar({
   initials,
   tone = "ink",
+  size = "sm",
 }: {
   initials: string;
   tone?: "ink" | "light" | "red";
+  size?: "xs" | "sm" | "md";
 }) {
   const tones = {
     ink: "bg-[var(--color-foreground)] text-[var(--color-background)]",
@@ -136,11 +148,16 @@ function Avatar({
       "bg-[var(--color-surface-2)] text-[var(--color-foreground)] border-[var(--color-border)]/15",
     red: "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]",
   } as const;
+  const sizes = {
+    xs: "size-[17px] border-[1.5px] text-[6.5px]",
+    sm: "size-5 border-[1.5px] text-[7px]",
+    md: "size-6 border-2 text-[8px]",
+  } as const;
 
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex size-5 items-center justify-center rounded-full border-[1.5px] border-[var(--color-background)] text-[7px] font-medium ${tones[tone]}`}
+      className={`inline-flex items-center justify-center rounded-full border-[var(--color-background)] font-medium ${sizes[size]} ${tones[tone]}`}
     >
       {initials}
     </span>
@@ -152,180 +169,193 @@ function BoardPreview() {
     <div
       role="img"
       aria-label="Example Teammate board with three lists, labels, assignees, due dates, comments, and a live editing mark on one card."
-      className="overflow-hidden rounded border border-[var(--color-border)] bg-[var(--color-background)]"
+      className="overflow-hidden rounded-[8px] border border-[var(--color-rule-strong)] bg-[var(--color-background)] shadow-[0_1px_0_rgba(23,22,20,0.04)]"
     >
-      <div className="flex min-h-11 items-center gap-2 border-b border-[var(--color-border)] px-3 text-[11px] font-medium">
+      <div className="flex h-[46px] items-center gap-2.5 border-b border-[var(--color-rule)] px-3.5 text-[12px] font-medium tracking-[-0.005em]">
+        <span
+          aria-hidden="true"
+          className="hidden min-[700px]:grid size-4 content-center justify-center gap-[2px] rounded-[3px] border border-[var(--color-rule-strong)] [grid-template-columns:repeat(3,3px)]"
+        >
+          <span aria-hidden="true" className="block h-2 w-[3px] rounded-[1px] bg-[var(--color-rule-strong)]" />
+          <span aria-hidden="true" className="block h-2 w-[3px] rounded-[1px] bg-[var(--color-rule-strong)]" />
+          <span aria-hidden="true" className="block h-2 w-[3px] rounded-[1px] bg-[var(--color-rule-strong)]" />
+        </span>
         <span>Launch</span>
-        <span aria-hidden="true" className="text-[var(--color-muted)]">
+        <span aria-hidden="true" className="text-[var(--color-rule-strong)]">
           /
         </span>
-        <span className="text-[var(--color-muted)]">Product</span>
-        <div className="ml-auto flex items-center gap-2">
+        <span className="text-[var(--color-faint)]">Product</span>
+        <div className="ml-auto flex items-center gap-2.5">
           <span className="flex">
             <Avatar initials="ar" />
-            <span className="-ml-1">
+            <span className="-ml-1.5">
               <Avatar initials="km" tone="light" />
             </span>
-            <span className="-ml-1">
+            <span className="-ml-1.5">
               <Avatar initials="jd" tone="red" />
             </span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[10px] whitespace-nowrap text-[var(--color-primary)]">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-[var(--color-primary)]">
             <span aria-hidden="true" className="size-1 rounded-full bg-current" />
             2 editing
           </span>
         </div>
       </div>
 
-      <div className="grid gap-2.5 bg-[var(--color-surface-2)] p-2.5 min-[680px]:grid-cols-3">
-        <section
-          aria-label="Now"
-          className="min-w-0 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2"
-        >
-          <div className="flex items-center justify-between gap-1.5 pb-2">
-            <h3 className="text-[11px] font-bold">Now</h3>
-            <span className="font-mono text-[9px] text-[var(--color-muted)]">
+      <div className="grid gap-2.5 bg-[var(--color-wash)] p-3 min-[680px]:grid-cols-3">
+        <section aria-label="Now" className="min-w-0">
+          <div className="flex items-center justify-between gap-1.5 px-0.5 pb-2">
+            <h3 className="text-[11.5px] font-bold tracking-[-0.005em]">Now</h3>
+            <span className="font-mono text-[9px] font-normal text-[var(--color-faint)]">
               2
             </span>
           </div>
-          <article className="rounded-sm border border-[var(--color-primary)] bg-[var(--color-background)] p-2 ring-1 ring-[var(--color-primary)]">
+          <article className="rounded border border-[var(--color-primary)] bg-[var(--color-background)] p-[9px] shadow-[0_0_0_1px_var(--color-primary),0_1px_1px_rgba(23,22,20,0.03)]">
             <div className="mb-1.5 flex flex-wrap gap-1">
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 text-[9px] leading-none font-medium text-[var(--color-primary)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-primary)]">
                 sync
               </span>
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-1.5 text-[9px] leading-none font-medium text-[var(--color-muted)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-rule)] bg-[var(--color-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-muted)]">
                 backend
               </span>
             </div>
-            <h4 className="text-[12px] leading-[1.35] font-medium">
+            <h4 className="text-[12px] leading-[1.35] font-medium tracking-[-0.008em]">
               Drain the offline queue on reconnect
             </h4>
-            <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-[var(--color-primary)]">
-              <span
-                aria-hidden="true"
-                className="size-1 rounded-full bg-current"
-              />
+            <span className="mt-[7px] inline-flex items-center gap-1 text-[9px] tracking-[-0.005em] text-[var(--color-primary)]">
+              <span aria-hidden="true" className="size-1 rounded-full bg-current" />
               ar is editing
             </span>
-            <div className="mt-2 flex items-center gap-2 text-[10px] text-[var(--color-muted)]">
-              <span className="inline-flex items-center gap-1">
+            <div className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
+              <span className="inline-flex items-center gap-[3px] whitespace-nowrap text-[var(--color-muted)]">
                 <CalendarIcon />
                 Today
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-[3px]">
                 <CommentIcon />4
               </span>
               <span className="ml-auto">
-                <Avatar initials="ar" />
+                <Avatar initials="ar" size="xs" />
               </span>
             </div>
           </article>
-          <article className="mt-1.5 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="mt-[7px] rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px] shadow-[0_1px_1px_rgba(23,22,20,0.03)]">
             <div className="mb-1.5 flex flex-wrap gap-1">
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-1.5 text-[9px] leading-none font-medium text-[var(--color-muted)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-rule)] bg-[var(--color-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-muted)]">
                 board
               </span>
             </div>
-            <h4 className="text-[12px] leading-[1.35] font-medium">
+            <h4 className="text-[12px] leading-[1.35] font-medium tracking-[-0.008em]">
               Add a WIP limit per list
             </h4>
-            <div className="mt-2 flex items-center gap-2 text-[10px] text-[var(--color-muted)]">
-              <span>Sep 18</span>
+            <div className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
+              <span className="text-[var(--color-muted)]">Sep 18</span>
               <span className="ml-auto">
-                <Avatar initials="km" tone="light" />
+                <Avatar initials="km" tone="light" size="xs" />
               </span>
             </div>
           </article>
         </section>
 
-        <section
-          aria-label="Next"
-          className="min-w-0 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2"
-        >
-          <div className="flex items-center justify-between gap-1.5 pb-2">
-            <h3 className="text-[11px] font-bold">Next</h3>
-            <span className="font-mono text-[9px] text-[var(--color-muted)]">
+        <section aria-label="Next" className="min-w-0">
+          <div className="flex items-center justify-between gap-1.5 px-0.5 pb-2">
+            <h3 className="text-[11.5px] font-bold tracking-[-0.005em]">Next</h3>
+            <span className="font-mono text-[9px] font-normal text-[var(--color-faint)]">
               2
             </span>
           </div>
-          <article className="rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px] shadow-[0_1px_1px_rgba(23,22,20,0.03)]">
             <div className="mb-1.5 flex flex-wrap gap-1">
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-1.5 text-[9px] leading-none font-medium text-[var(--color-muted)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-rule)] bg-[var(--color-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-muted)]">
                 presence
               </span>
             </div>
-            <h4 className="text-[12px] leading-[1.35] font-medium">
-              Presence clears after exit
+            <h4 className="text-[12px] leading-[1.35] font-medium tracking-[-0.008em]">
+              Presence clears two minutes after exit
             </h4>
-            <div className="mt-2 flex items-center gap-2 text-[10px] text-[var(--color-muted)]">
-              <span>2 comments</span>
+            <div className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
+              <span className="inline-flex items-center gap-[3px]">
+                <CommentIcon />2
+              </span>
               <span className="ml-auto">
-                <Avatar initials="jd" tone="red" />
+                <Avatar initials="jd" tone="red" size="xs" />
               </span>
             </div>
           </article>
-          <article className="mt-1.5 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="mt-[7px] rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px] shadow-[0_1px_1px_rgba(23,22,20,0.03)]">
             <div className="mb-1.5 flex flex-wrap gap-1">
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 text-[9px] leading-none font-medium text-[var(--color-primary)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-primary)]">
                 sync
               </span>
             </div>
-            <h4 className="text-[12px] leading-[1.35] font-medium">
+            <h4 className="text-[12px] leading-[1.35] font-medium tracking-[-0.008em]">
               Show the saving badge during a write
             </h4>
             <div className="mt-2 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 py-0.5 text-[9px] font-medium text-[var(--color-primary)]">
-                <span
-                  aria-hidden="true"
-                  className="size-1 rounded-full bg-current"
-                />
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--color-primary)]">
+                <span aria-hidden="true" className="size-1 rounded-full bg-current" />
                 Saving 1
               </span>
               <span className="ml-auto">
-                <Avatar initials="ar" />
+                <Avatar initials="ar" size="xs" />
               </span>
             </div>
           </article>
         </section>
 
-        <section
-          aria-label="Done"
-          className="min-w-0 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2"
-        >
-          <div className="flex items-center justify-between gap-1.5 pb-2">
-            <h3 className="text-[11px] font-bold">Done</h3>
-            <span className="font-mono text-[9px] text-[var(--color-muted)]">
+        <section aria-label="Done" className="min-w-0">
+          <div className="flex items-center justify-between gap-1.5 px-0.5 pb-2">
+            <h3 className="text-[11.5px] font-bold tracking-[-0.005em]">Done</h3>
+            <span className="font-mono text-[9px] font-normal text-[var(--color-faint)]">
               2
             </span>
           </div>
-          <article className="rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
-            <h4 className="text-[12px] leading-[1.35] font-medium text-[var(--color-muted)]">
+          <article className="rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px] shadow-[0_1px_1px_rgba(23,22,20,0.03)]">
+            <h4 className="text-[12px] leading-[1.35] font-medium tracking-[-0.008em] text-[var(--color-muted)]">
               Write the reconnect test
             </h4>
-            <div className="mt-2 flex items-center gap-2 text-[10px] text-[var(--color-muted)]">
-              <span>Done</span>
+            <div className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="size-2.5 text-[var(--color-muted)]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <path d="M3.5 8.5l3 3 6-7" />
+              </svg>
               <span className="ml-auto">
-                <Avatar initials="km" tone="light" />
+                <Avatar initials="km" tone="light" size="xs" />
               </span>
             </div>
           </article>
-          <article className="mt-1.5 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
-            <h4 className="text-[12px] leading-[1.35] font-medium text-[var(--color-muted)]">
+          <article className="mt-[7px] rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px] shadow-[0_1px_1px_rgba(23,22,20,0.03)]">
+            <h4 className="text-[12px] leading-[1.35] font-medium tracking-[-0.008em] text-[var(--color-muted)]">
               Keyboard shortcut for quick add
             </h4>
-            <div className="mt-2 flex items-center gap-2 text-[10px] text-[var(--color-muted)]">
-              <span>Done</span>
+            <div className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="size-2.5 text-[var(--color-muted)]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <path d="M3.5 8.5l3 3 6-7" />
+              </svg>
               <span className="ml-auto">
-                <Avatar initials="ar" />
+                <Avatar initials="ar" size="xs" />
               </span>
             </div>
           </article>
         </section>
       </div>
 
-      <div className="flex min-h-8 items-center gap-3 border-t border-[var(--color-border)]/15 px-3 font-mono text-[9px] text-[var(--color-muted)]">
+      <div className="flex h-[34px] items-center gap-3 border-t border-[var(--color-rule)] px-3.5 text-[9.5px] tracking-[-0.005em] text-[var(--color-faint)]">
         <span className="inline-flex items-center gap-1 text-[var(--color-muted)]">
-          <span aria-hidden="true" className="size-1 rounded-full bg-current" />
+          <span aria-hidden="true" className="size-[5px] rounded-full bg-[var(--color-muted)]" />
           Synced
         </span>
         <span>2 online</span>
@@ -347,37 +377,34 @@ function DemoWindow({
   return (
     <article
       aria-label={`${label} demo`}
-      className="overflow-hidden rounded border border-[var(--color-border)]/20 bg-[var(--color-background)]"
+      className="overflow-hidden rounded-md border border-[var(--color-rule-strong)] bg-[var(--color-background)]"
     >
-      <div className="flex min-h-11 items-center gap-3 border-b border-[var(--color-border)]/15 px-3">
-        <span className="text-[13px] font-medium">{label}</span>
-        <span className="text-[11px] text-[var(--color-muted)]">Launch</span>
+      <div className="flex h-[42px] items-center gap-2.5 border-b border-[var(--color-rule)] px-3.5">
+        <span className="text-[12.5px] font-medium">{label}</span>
+        <span className="text-[11px] text-[var(--color-faint)]">Launch</span>
         <span
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[11px] leading-none font-medium ${
+          className={`ml-auto inline-flex items-center gap-[5px] rounded-[3px] border px-[7px] py-1 text-[10.5px] leading-none font-medium ${
             saving
-              ? "border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
-              : "border-[var(--color-border)]/15 bg-[var(--color-surface-2)] text-[var(--color-muted)]"
+              ? "border-[var(--color-red-soft)] bg-[var(--color-red-wash)] text-[var(--color-primary)]"
+              : "border-[var(--color-rule)] bg-[var(--color-wash)] text-[var(--color-muted)]"
           }`}
         >
-          <span aria-hidden="true" className="size-1 rounded-full bg-current" />
+          <span aria-hidden="true" className="size-[5px] rounded-full bg-current" />
           {saving ? "Saving 1" : "Synced"}
         </span>
       </div>
 
-      <div className="grid min-h-60 grid-cols-[1.28fr_0.72fr] content-start gap-3 bg-[var(--color-surface-2)] p-3.5">
-        <section
-          aria-label={`In progress in ${label}`}
-          className="min-w-0 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2.5"
-        >
-          <div className="flex items-center justify-between gap-1.5 pb-2">
+      <div className="grid content-start grid-cols-[1.28fr_0.72fr] gap-3 bg-[var(--color-wash)] p-3.5">
+        <section aria-label={`In progress in ${label}`} className="min-w-0">
+          <div className="flex items-center justify-between gap-1.5 px-0.5 pb-2">
             <span className="text-[11px] font-bold">In progress</span>
-            <span className="font-mono text-[9px] text-[var(--color-muted)]">
+            <span className="font-mono text-[9px] font-normal text-[var(--color-faint)]">
               {moved ? "2" : "3"}
             </span>
           </div>
-          <article className="rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px]">
             <div className="mb-1.5 flex flex-wrap gap-1">
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-1.5 text-[9px] leading-none font-medium text-[var(--color-muted)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-rule)] bg-[var(--color-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-muted)]">
                 board
               </span>
             </div>
@@ -385,9 +412,9 @@ function DemoWindow({
               Add a WIP limit per list
             </h3>
           </article>
-          <article className="mt-1.5 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="mt-[7px] rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px]">
             <div className="mb-1.5 flex flex-wrap gap-1">
-              <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 text-[9px] leading-none font-medium text-[var(--color-primary)]">
+              <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-primary)]">
                 sync
               </span>
             </div>
@@ -396,53 +423,50 @@ function DemoWindow({
             </h3>
           </article>
           {!moved ? (
-            <article className="mt-1.5 rounded-sm border border-[var(--color-primary)] bg-[var(--color-background)] p-2">
+            <article className="mt-[7px] rounded border border-[var(--color-primary)] bg-[var(--color-background)] p-[9px]">
               <div className="mb-1.5 flex flex-wrap gap-1">
-                <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 text-[9px] leading-none font-medium text-[var(--color-primary)]">
+                <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-primary)]">
                   sync
                 </span>
               </div>
               <h3 className="text-[12px] leading-[1.35] font-medium">
                 Drain the offline queue
               </h3>
-              <p className="mt-1 text-[10px] text-[var(--color-primary)]">
+              <p className="mt-1.5 text-[9.5px] leading-[1.4] text-[var(--color-faint)]">
                 ar is editing
               </p>
             </article>
           ) : null}
         </section>
 
-        <section
-          aria-label={`Done in ${label}`}
-          className="min-w-0 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2.5"
-        >
-          <div className="flex items-center justify-between gap-1.5 pb-2">
+        <section aria-label={`Done in ${label}`} className="min-w-0">
+          <div className="flex items-center justify-between gap-1.5 px-0.5 pb-2">
             <span className="text-[11px] font-bold">Done</span>
-            <span className="font-mono text-[9px] text-[var(--color-muted)]">
+            <span className="font-mono text-[9px] font-normal text-[var(--color-faint)]">
               {moved ? "3" : "2"}
             </span>
           </div>
-          <article className="rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px]">
             <h3 className="text-[12px] leading-[1.35] font-medium">
               Write the reconnect test
             </h3>
           </article>
-          <article className="mt-1.5 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+          <article className="mt-[7px] rounded border border-[var(--color-rule)] bg-[var(--color-background)] p-[9px]">
             <h3 className="text-[12px] leading-[1.35] font-medium">
               Keyboard shortcut for quick add
             </h3>
           </article>
           {moved ? (
-            <article className="mt-1.5 rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-background)] p-2">
+            <article className="mt-[7px] rounded border border-[var(--color-primary)] bg-[var(--color-background)] p-[9px]">
               <div className="mb-1.5 flex flex-wrap gap-1">
-                <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 text-[9px] leading-none font-medium text-[var(--color-primary)]">
+                <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-primary)]">
                   sync
                 </span>
               </div>
               <h3 className="text-[12px] leading-[1.35] font-medium">
                 Drain the offline queue
               </h3>
-              <p className="mt-1 text-[10px] text-[var(--color-muted)]">
+              <p className="mt-1.5 text-[9.5px] leading-[1.4] text-[var(--color-faint)]">
                 ar is editing
               </p>
             </article>
@@ -480,7 +504,7 @@ export default function Home() {
       className="min-h-screen bg-[var(--color-background)] font-normal text-[var(--color-foreground)]"
     >
       <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-background)]">
-        <div className="mx-auto flex h-[68px] w-full max-w-[1240px] items-center gap-5 px-5 sm:px-8">
+        <div className="mx-auto flex h-[68px] w-[min(1240px,calc(100%-64px))] items-center gap-5">
           <Link
             href="/"
             className="inline-flex items-baseline text-xl font-bold tracking-[-0.04em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
@@ -526,7 +550,7 @@ export default function Home() {
       <main id="main">
         <section className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
           <HeroField />
-          <div className="relative mx-auto grid w-full max-w-[1240px] gap-12 px-5 pt-12 pb-12 sm:px-8 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
+          <div className="relative mx-auto grid w-[min(1240px,calc(100%-64px))] gap-12 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
             <div>
               <h1 className="max-w-[14ch] text-[clamp(3rem,5.2vw,4.75rem)] leading-[0.99] font-bold tracking-[-0.052em] text-balance">
                 Change a card. It is already there.
@@ -556,25 +580,25 @@ export default function Home() {
 
         <section
           id="sync"
-          className="border-b border-[var(--color-border)] bg-[var(--color-surface-2)]"
+          className="border-b border-[var(--color-foreground)] bg-[var(--color-wash)]"
         >
-          <div className="mx-auto w-full max-w-[1240px] px-5 py-14 sm:px-8 sm:py-16">
-            <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-14">
-              <h2 className="max-w-[17ch] text-[clamp(2.25rem,3.4vw,2.875rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance">
+          <div className="mx-auto w-[min(1240px,calc(100%-64px))] py-[88px]">
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
+              <h2 className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
                 Two windows. One move.
               </h2>
-              <p className="max-w-[46ch] text-[15.5px] leading-[1.6] text-[var(--color-muted)]">
+              <p className="max-w-[50ch] text-[17px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]">
                 Press the button. The card moves in both windows, and the badge
                 reports the write.
               </p>
             </div>
 
-            <div className="mt-8 grid gap-3 lg:grid-cols-2">
+            <div className="mt-10 grid gap-5 lg:grid-cols-2">
               <DemoWindow label="Your window" moved={moved} saving={saving} />
               <DemoWindow label="Their window" moved={moved} saving={saving} />
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-4">
+            <div className="mt-7 flex flex-wrap items-center gap-4">
               <button
                 type="button"
                 onClick={moveCard}
@@ -583,10 +607,10 @@ export default function Home() {
               >
                 {moved ? "Move it back" : "Move the card"}
               </button>
-              <span className="text-[13px] text-[var(--color-muted)]">
+<span className="text-[13px] text-[var(--color-faint)]">
                 {moved
-                  ? "The card moves back to In progress in both windows."
-                  : "The card moves to Done in both windows."}
+                  ? "The card is in Done in both windows."
+                  : "The card is back in progress in both windows."}
               </span>
             </div>
             <p className="sr-only" role="status" aria-live="polite">
@@ -598,19 +622,23 @@ export default function Home() {
                   ? "Synced. The card is in Done in both windows."
                   : "Synced. The card is in In progress in both windows."}
             </p>
-            <p className="mt-3 text-xs text-[var(--color-muted)]">
+            <p className="mt-[18px] flex items-center gap-2.5 text-[12px] text-[var(--color-faint)]">
+              <span
+                aria-hidden="true"
+                className="inline-block h-px w-[18px] bg-[var(--color-rule-strong)]"
+              />
               A simulation of the sync loop, not a live connection.
             </p>
           </div>
         </section>
 
-        <section className="border-b border-[var(--color-border)]">
-          <div className="mx-auto w-full max-w-[1240px] px-5 py-14 sm:px-8 sm:py-16">
-            <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-14">
-              <h2 className="max-w-[17ch] text-[clamp(2.25rem,3.4vw,2.875rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance">
+        <section className="border-b border-[var(--color-foreground)]">
+          <div className="mx-auto w-[min(1240px,calc(100%-64px))] py-[88px]">
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
+              <h2 className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
                 The queue holds what the network drops.
               </h2>
-              <p className="max-w-[46ch] text-[15.5px] leading-[1.6] text-[var(--color-muted)]">
+              <p className="max-w-[50ch] text-[17px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]">
                 Edits queue in the browser while the connection is gone. When it
                 returns, the queue drains in order and the server sees each edit
                 once. A 60 second outage with 20 queued edits ends the same way:
@@ -621,81 +649,86 @@ export default function Home() {
             <div
               role="img"
               aria-label="Timeline. At zero seconds the connection drops while you keep editing. At seven seconds twenty edits sit in the local queue. At one minute the connection returns. The queue drains and each edit is delivered once."
-              className="mt-10 grid grid-cols-2 border-t border-[var(--color-border)] lg:grid-cols-4"
+              className="mt-14 grid grid-cols-2 border-t border-[var(--color-foreground)] lg:grid-cols-4"
             >
               {SYNC_STEPS.map((step) => (
                 <div
                   key={step.time + step.title}
-                  className="border-[var(--color-border)]/15 py-4 pr-4 not-last:border-b not-last:border-r lg:border-r lg:border-b-0 lg:px-5 lg:first:pl-0"
+                  className="py-[22px] pr-6 not-last:border-b not-last:border-r not-last:border-[var(--color-rule)] lg:border-r lg:border-[var(--color-rule)] lg:border-b-0"
                 >
-                  <span className="font-mono text-[10px] tracking-normal text-[var(--color-primary)]">
+                  <span className="block font-mono text-[12px] tracking-normal text-[var(--color-primary)] [font-variant-numeric:tabular-nums]">
                     {step.time}
                   </span>
-                  <h3 className="mt-2 text-sm font-bold">{step.title}</h3>
-                  <p className="mt-1.5 max-w-[32ch] text-sm leading-[1.5] text-[var(--color-muted)]">
+                  <h3 className="mt-[30px] text-base font-bold tracking-[-0.02em]">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 max-w-[26ch] text-sm leading-[1.5] text-[var(--color-muted)]">
                     {step.body}
                   </p>
                   <span
                     aria-hidden="true"
-                    className="mt-5 block h-0.5 bg-[var(--color-border)]/15"
+                    className="mt-[22px] block h-[3px] bg-[var(--color-rule)]"
                   >
                     <span
-                      className="block h-0.5 bg-[var(--color-foreground)]"
-                      style={{ width: step.progress }}
+                      className={`block h-[3px] ${step.accent ? "bg-[var(--color-primary)]" : "bg-[var(--color-foreground)]"}`}
+                      style={{ width: step.width }}
                     />
                   </span>
                 </div>
               ))}
             </div>
 
-            <p className="mt-4 text-xs text-[var(--color-muted)]">
-              What you see is the queue’s report. Saving, offline, and conflict
-              are states the badge names, not guesses the UI makes.
+            <p className="mt-10 flex items-baseline gap-2.5 text-sm text-[var(--color-muted)]">
+              <span className="font-medium text-[var(--color-foreground)]">
+                What you see is the queue’s report.
+              </span>
+              Saving, offline, and conflict are states the badge names, not
+              guesses the UI makes.
             </p>
           </div>
         </section>
 
-        <section id="board" className="border-b border-[var(--color-border)]">
-          <div className="mx-auto w-full max-w-[1240px] px-5 py-14 sm:px-8 sm:py-16">
-            <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-14">
-              <h2 className="max-w-[17ch] text-[clamp(2.25rem,3.4vw,2.875rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance">
+        <section id="board" className="border-b border-[var(--color-foreground)]">
+          <div className="mx-auto w-[min(1240px,calc(100%-64px))] py-[88px]">
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
+              <h2 className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
                 A card is a small, complete record.
               </h2>
-              <p className="max-w-[46ch] text-[15.5px] leading-[1.6] text-[var(--color-muted)]">
+              <p className="max-w-[50ch] text-[17px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]">
                 The title is the least of it. Every card carries the label, the
                 owner, the date, the conversation, and the person inside it.
               </p>
             </div>
 
-            <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
-              <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-background)] p-4">
-                <div className="mb-3 flex flex-wrap gap-1">
-                  <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/10 px-1.5 text-[9px] leading-none font-medium text-[var(--color-primary)]">
+            <div className="mt-14 grid items-start gap-[72px] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+              <div className="rounded-[6px] border border-[var(--color-foreground)] bg-[var(--color-background)] p-5 shadow-[10px_10px_0_0_var(--color-wash),10px_10px_0_1px_var(--color-rule)]">
+                <div className="mb-2.5 flex flex-wrap gap-1">
+                  <span className="inline-flex h-5 items-center rounded-[3px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-[7px] text-[10px] leading-none font-medium text-[var(--color-primary)]">
                     sync
                   </span>
-                  <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-1.5 text-[9px] leading-none font-medium text-[var(--color-muted)]">
+                  <span className="inline-flex h-5 items-center rounded-[3px] border border-[var(--color-rule)] bg-[var(--color-wash)] px-[7px] text-[10px] leading-none font-medium text-[var(--color-muted)]">
                     backend
                   </span>
-                  <span className="inline-flex h-4 items-center rounded-sm border border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-1.5 text-[9px] leading-none font-medium text-[var(--color-muted)]">
+                  <span className="inline-flex h-5 items-center rounded-[3px] border border-[var(--color-rule)] bg-[var(--color-wash)] px-[7px] text-[10px] leading-none font-medium text-[var(--color-muted)]">
                     priority
                   </span>
                 </div>
-                <h3 className="text-xl leading-[1.25] font-bold tracking-[-0.025em]">
+                <h3 className="max-w-[20ch] text-[22px] leading-[1.2] font-bold tracking-[-0.03em]">
                   Drain the offline queue on reconnect
                 </h3>
-                <p className="mt-2 max-w-[42ch] text-[13px] leading-[1.5] text-[var(--color-muted)]">
+                <p className="mt-2.5 max-w-[40ch] text-sm leading-[1.5] text-[var(--color-muted)]">
                   Replay queued mutations in order, drop the echoes, and keep the
                   badge truthful while the request is in flight.
                 </p>
-                <span className="mt-3 inline-flex items-center gap-1 text-[10px] text-[var(--color-primary)]">
+                <span className="mt-3.5 inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-2 py-[5px] text-[10.5px] text-[var(--color-primary)]">
                   <span
                     aria-hidden="true"
-                    className="size-1 rounded-full bg-current"
+                    className="size-[5px] rounded-full bg-current"
                   />
                   ar is editing
                 </span>
-                <div className="mt-4 flex items-center gap-3 border-t border-[var(--color-border)]/15 pt-3 text-[10px] text-[var(--color-muted)]">
-                  <Avatar initials="ar" tone="red" />
+                <div className="mt-[22px] flex items-center gap-3 border-t border-[var(--color-rule)] pt-3.5 text-[12px] text-[var(--color-muted)]">
+                  <Avatar initials="ar" tone="red" size="md" />
                   <span>Assignee</span>
                   <span className="inline-flex items-center gap-1">
                     <CalendarIcon />
@@ -705,14 +738,16 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="border-t border-[var(--color-border)]">
+              <div className="border-t border-[var(--color-rule)]">
                 {CARD_FACTS.map((fact) => (
                   <article
                     key={fact.title}
-                    className="border-b border-[var(--color-border)]/15 py-4"
+                    className="border-b border-[var(--color-rule)] py-[22px]"
                   >
-                    <h3 className="text-sm font-bold">{fact.title}</h3>
-                    <p className="mt-1 max-w-[52ch] text-sm leading-[1.5] text-[var(--color-muted)]">
+                    <h3 className="text-[19px] font-bold tracking-[-0.025em]">
+                      {fact.title}
+                    </h3>
+                    <p className="mt-1.5 max-w-[48ch] text-[15px] leading-[1.55] text-[var(--color-muted)]">
                       {fact.body}
                     </p>
                   </article>
