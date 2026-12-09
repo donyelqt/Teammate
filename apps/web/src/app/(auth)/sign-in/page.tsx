@@ -90,7 +90,7 @@ export default function SignInPage() {
   const field =
     "h-11 w-full rounded-[3px] border border-[#e6e2da] bg-[#ffffff] px-3.5 text-[15px] text-[#1a1917] outline-none transition-colors duration-150 ease-out placeholder:text-[#8f8b84] focus-visible:border-[#1a1917] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
   const button =
-    "inline-flex h-11 w-full items-center justify-center rounded-[3px] bg-[var(--color-primary)] text-[14px] font-semibold tracking-[-0.01em] text-[var(--color-primary-foreground)] transition-all duration-150 ease-out hover:opacity-90 active:translate-y-[1px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-60";
+    "inline-flex h-11 w-full items-center justify-center rounded-[3px] bg-[var(--color-primary)] text-[14px] font-semibold tracking-[-0.01em] text-[var(--color-primary-foreground)] transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:translate-y-[1px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-60";
   const quiet =
     "inline-flex h-11 w-full items-center justify-center rounded-[3px] border border-[#1a1917]/20 bg-transparent text-[14px] font-semibold text-[#1a1917] transition-colors duration-150 ease-out hover:bg-[#faf9f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
 
