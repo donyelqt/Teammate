@@ -9,13 +9,25 @@ const CARD_ID = "aaaaaaaa-1111-4111-8111-111111111111" as CardId;
 const LIST_ID = "bbbbbbbb-2222-4222-8222-222222222222" as ListId;
 const USER_ID = "cccccccc-3333-4333-8333-333333333333" as UserId;
 
-function fakeClient(captured: { row?: Record<string, unknown> }): SupabaseClient {
+function fakeClient(captured: {
+  row?: Record<string, unknown>;
+  selectCols?: string;
+  rows?: Record<string, unknown>[];
+}): SupabaseClient {
   const builder = {
     insert: (row: Record<string, unknown>) => {
       captured.row = row;
       return {
         select: () => ({
           single: async () => ({ data: row, error: null }),
+        }),
+      };
+    },
+    select: (cols: string) => {
+      captured.selectCols = cols;
+      return {
+        in: () => ({
+          is: async () => ({ data: captured.rows ?? [], error: null }),
         }),
       };
     },
@@ -53,5 +65,37 @@ describe("card create", () => {
     });
 
     expect(captured.row?.["position"]).toBe(7);
+  });
+});
+
+describe("card list", () => {
+  it("requests label, assignee, and due fields and parses them onto cards", async () => {
+    const captured: {
+      selectCols?: string;
+      rows?: Record<string, unknown>[];
+    } = {
+      rows: [
+        {
+          id: CARD_ID,
+          list_id: LIST_ID,
+          title: "Labeled",
+          position: 3,
+          labels: ["bug"],
+          assignee_ids: [USER_ID],
+          due_at: "2026-12-31T00:00:00.000Z",
+        },
+      ],
+    };
+    const repo = createCardRepository(fakeClient(captured));
+
+    const cards = await repo.list([LIST_ID]);
+
+    expect(captured.selectCols).toContain("labels");
+    expect(captured.selectCols).toContain("assignee_ids");
+    expect(captured.selectCols).toContain("due_at");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.labels).toEqual(["bug"]);
+    expect(cards[0]?.assignee_ids).toEqual([USER_ID]);
+    expect(cards[0]?.due_at).toBe("2026-12-31T00:00:00.000Z");
   });
 });
