@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import Link from "next/link";
 import { ulid, ulidToUUID } from "ulid";
 import { z } from "zod";
 import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
@@ -74,6 +75,8 @@ export function BoardShell({ boardId }: { boardId: string }) {
   const [_activityEvents, setActivityEvents] = useState<ActivityEvent[]>([]);
   const [_activityLoading, setActivityLoading] = useState(false);
   const [_activityPanelOpen, setActivityPanelOpen] = useState(false);
+  const [boardName, setBoardName] = useState("Board");
+  const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -111,6 +114,17 @@ export function BoardShell({ boardId }: { boardId: string }) {
     });
     const sortedLists = sortLists(parsedLists);
     setLists(sortedLists);
+    const { data: boardRow } = await supabase
+      .from("boards")
+      .select("name, workspace_id")
+      .eq("id", boardId)
+      .maybeSingle();
+    if (boardRow && typeof boardRow.name === "string" && boardRow.name.length > 0) {
+      setBoardName(boardRow.name);
+    }
+    if (boardRow && typeof boardRow.workspace_id === "string") {
+      setBoardWorkspaceId(boardRow.workspace_id);
+    }
     const ids = sortedLists.map((l) => l.id);
     listIdsRef.current = ids;
 
@@ -472,7 +486,7 @@ useEffect(() => {
   if (loading) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center">
-        <p className="text-sm font-bold uppercase tracking-widest text-muted">
+        <p className="text-sm font-medium text-muted">
           Loading board…
         </p>
       </div>
@@ -481,17 +495,17 @@ useEffect(() => {
 
   if (error) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 px-5">
         <p
           role="alert"
-          className="max-w-md rounded-md border-2 border-error bg-surface px-4 py-3 text-sm font-bold text-error shadow-brutal-sm"
+          className="max-w-md border-l-2 border-error bg-surface px-4 py-3 text-sm font-medium text-error"
         >
           {error}
         </p>
         <button
           type="button"
           onClick={refresh}
-          className="rounded-md border-2 border-border bg-accent px-4 py-2 text-sm font-extrabold text-accent-foreground shadow-brutal transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="inline-flex min-h-11 items-center rounded-[3px] bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           Retry
         </button>
@@ -501,8 +515,8 @@ useEffect(() => {
 
   if (lists.length === 0) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center">
-        <p className="text-sm font-bold uppercase tracking-widest text-muted">
+      <div className="flex min-h-[100dvh] items-center justify-center px-5">
+        <p className="text-sm font-medium text-muted">
           No lists yet. Add one to get started.
         </p>
       </div>
@@ -511,28 +525,48 @@ useEffect(() => {
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
-      <header className="sticky top-0 z-10 flex items-center border-b-4 border-border bg-surface px-4 py-3 shadow-brutal-sm">
-        <h1 className="text-lg font-extrabold tracking-tight text-surface-foreground">
-          Board
-        </h1>
-        <button
-          type="button"
-          onClick={() => setActivityPanelOpen((v) => !v)}
-          className="ml-auto rounded-md border-2 border-border bg-surface-2 px-3 py-1.5 text-xs font-bold text-surface-foreground transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-brutal-sm active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-        >
-          Activity
-        </button>
+      <header className="sticky top-0 z-10 border-b border-border/15 bg-background">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:px-7">
+          <h1 className="text-[20px] font-bold tracking-[-0.03em] text-foreground sm:text-[22px]">
+            {boardName}
+          </h1>
+          <nav aria-label="Board" className="ml-auto flex items-center gap-1">
+            {boardWorkspaceId ? (
+              <>
+                <Link
+                  href={`/board/settings?workspaceId=${boardWorkspaceId}`}
+                  className="inline-flex min-h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                >
+                  Members
+                </Link>
+                <Link
+                  href={`/board/settings?workspaceId=${boardWorkspaceId}`}
+                  className="inline-flex min-h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                >
+                  Settings
+                </Link>
+              </>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setActivityPanelOpen((v) => !v)}
+              className="ml-2 inline-flex min-h-8 items-center rounded-[3px] border border-border/20 px-3 text-xs font-semibold text-foreground transition-colors duration-150 ease-out hover:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+            >
+              Activity
+            </button>
+          </nav>
+        </div>
       </header>
       {notice ? (
         <p
           role="status"
-          className="border-b-4 border-warning bg-surface px-4 py-2 text-sm font-bold text-warning"
+          className="border-b border-border/15 bg-surface px-5 py-2 text-sm font-medium text-warning"
         >
           {notice}
         </p>
       ) : null}
       <main id="main" className="flex-1 overflow-x-auto">
-        <div className="flex gap-4 p-4">
+        <div className="flex items-start gap-4 px-5 py-6 sm:px-7">
           {lists.map((list) => {
             const cards = cardState.cards.filter(
               (card) => card.list_id === list.id,
@@ -540,11 +574,15 @@ useEffect(() => {
             return (
               <section
                 key={list.id}
-                className="w-72 shrink-0 rounded-xl border-2 border-border bg-surface p-3 shadow-brutal"
+                aria-label={list.name}
+                className="w-72 shrink-0 rounded-[4px] bg-surface-2 p-3"
               >
-                <h2 className="mb-2 text-base font-extrabold tracking-tight text-surface-foreground">
-                  {list.name}
-                </h2>
+                <div className="mb-2 flex items-baseline gap-2 px-1">
+                  <h2 className="text-[15px] font-bold tracking-[-0.02em] text-foreground">
+                    {list.name}
+                  </h2>
+                  <span className="text-xs font-medium text-muted">{cards.length}</span>
+                </div>
                 <div className="flex flex-col gap-2">
                   {cards.map((card) => (
                     <CardItem
