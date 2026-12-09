@@ -34,6 +34,11 @@ describe("sign-in page", () => {
     expect(source).toContain("/board/");
   });
 
+  it("lets visitors get back to the landing page", () => {
+    expect(source).toContain('href="/"');
+    expect(source).toContain("Back");
+  });
+
   it("styles itself from the design tokens, not a private palette", () => {
     const privatePalette = /(?:text|bg|border)-(?:zinc|teal|red|slate|gray)-\d{3}/;
 
