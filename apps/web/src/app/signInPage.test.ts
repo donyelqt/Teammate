@@ -27,6 +27,13 @@ describe("sign-in page", () => {
     expect(source).toContain("/auth/callback");
   });
 
+  it("lets a visitor enter the seeded demo board without an email round-trip", () => {
+    expect(source).toContain("Try the demo board");
+    expect(source).toContain("signInWithPassword");
+    expect(source).toContain("developer@teammate.local");
+    expect(source).toContain("/board/");
+  });
+
   it("styles itself from the design tokens, not a private palette", () => {
     const privatePalette = /(?:text|bg|border)-(?:zinc|teal|red|slate|gray)-\d{3}/;
 
