@@ -1,4 +1,3 @@
-import { ulid, ulidToUUID } from "ulid";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CardId, ListId, UserId } from "@teammate/shared";
 import { isCardId, isListId } from "@teammate/shared";
@@ -61,19 +60,19 @@ export function createCardRepository(
       return (data ?? []).map((r) => toCard(r)!).filter(Boolean) as Card[];
     },
     async create(input: {
+      id: CardId;
       listId: ListId;
       title: string;
+      position: number;
       userId: UserId;
     }): Promise<Card> {
-      const id = ulidToUUID(ulid()) as CardId;
-      const position = 0;
       const { data, error } = await client
         .from("cards")
         .insert({
-          id,
+          id: input.id,
           list_id: input.listId,
           title: input.title,
-          position,
+          position: input.position,
           created_by: input.userId,
         })
         .select("id, list_id, title, position")
