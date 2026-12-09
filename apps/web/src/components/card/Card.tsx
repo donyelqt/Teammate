@@ -216,7 +216,7 @@ export function CardItem({
           <button
             onClick={() => {
               if (labelInput.trim()) {
-                onEditLabels(card.id, [...card.labels, labelInput.trim()]);
+                onEditLabels(card.id, [...(card.labels ?? []), labelInput.trim()]);
                 setLabelInput("");
                 setEditingLabels(false);
               }
@@ -241,7 +241,7 @@ export function CardItem({
             onClick={() => {
               if (assigneeInput.trim()) {
                 onEditAssignees(card.id, [
-                  ...card.assignee_ids,
+                  ...(card.assignee_ids ?? []),
                   assigneeInput.trim(),
                 ]);
                 setAssigneeInput("");
