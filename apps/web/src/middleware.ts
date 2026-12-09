@@ -1,11 +1,12 @@
 import type { NextRequest } from "next/server";
 
-import { updateSession } from "./lib/supabase/middleware";
+import { redirectHomeToFirstBoard, updateSession } from "./lib/supabase/middleware";
 
 export async function middleware(request: NextRequest) {
-  const { response } = await updateSession(request);
+  const { response, supabase } = await updateSession(request);
 
-  return response;
+  const homeRedirect = await redirectHomeToFirstBoard(request, supabase);
+  return homeRedirect ?? response;
 }
 
 export const config = {
