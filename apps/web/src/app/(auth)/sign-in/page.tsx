@@ -13,16 +13,6 @@ type Phase =
 
 const RED = "#b3261e";
 
-/* The demo account is the user supabase/seed.sql creates locally
-   (developer@teammate.local) plus the board it seeds. It exists so a
-   visitor can enter the app now, before the OTP email flow is finished
-   wiring on their machine. The credentials are the seed's own local-dev
-   password; against a project without the seed user the grant simply
-   fails with an error state. */
-const DEMO_EMAIL = "developer@teammate.local";
-const DEMO_PASSWORD = "local-dev-password";
-const DEMO_BOARD_ID = "eeeeeeee-9999-9999-9999-999999999999";
-
 /* Flow 2.0 — the landing's WebGL field fills a red brand stage docked
    left; the sign-in panel stays a quiet paper sheet docked right. The
    field's shader reads paper/ink/red from the tokens at canvas scope, so
@@ -38,7 +28,6 @@ export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState("");
-  const [demoPending, setDemoPending] = useState(false);
 
   const linkError = searchParams.get("error");
 
@@ -65,26 +54,6 @@ export default function SignInPage() {
 
     setSentTo(email);
     setPhase({ kind: "sent" });
-  }
-
-  async function signInAsDemo() {
-    setDemoPending(true);
-
-    const supabase = createClient();
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email: DEMO_EMAIL,
-      password: DEMO_PASSWORD,
-    });
-
-    if (error) {
-      setDemoPending(false);
-      setPhase({ kind: "error", message: error.message });
-      return;
-    }
-
-    const target = nextPath !== "/" ? nextPath : `/board/${DEMO_BOARD_ID}`;
-    window.location.assign(target);
   }
 
   const field =
@@ -197,28 +166,10 @@ export default function SignInPage() {
                   className={`mt-2 ${field}`}
                   placeholder="you@work.com"
                 />
-                <button type="submit" disabled={pending || demoPending} className={`${button} mt-6`}>
+                <button type="submit" disabled={pending} className={`${button} mt-6`}>
                   {pending ? "Sending…" : "Send sign-in link"}
                 </button>
               </form>
-
-              <div className="mt-8 border-t border-[#e6e2da] pt-6">
-                <p className="text-[12.5px] leading-[1.5] text-[#8f8b84]">
-                  Not ready to wire up your inbox? Skip the email entirely.
-                </p>
-                <button
-                  type="button"
-                  onClick={signInAsDemo}
-                  disabled={pending || demoPending}
-                  className={`${quiet} mt-4`}
-                >
-                  {demoPending ? "Entering demo…" : "Try the demo board"}
-                </button>
-                <p className="mt-3 text-[12.5px] leading-[1.5] text-[#8f8b84]">
-                  Seeded demo account. Lands on the demo board, no real
-                  sign-in involved.
-                </p>
-              </div>
 
               <p className="mt-6 text-[12.5px] leading-[1.5] text-[#8f8b84]">
                 New here? The link creates your workspace on first sign-in.
