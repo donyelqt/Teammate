@@ -111,7 +111,7 @@ export default function WorkspaceSwitcherClient() {
   return (
     <aside
       aria-label="Workspace"
-      className="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-2 py-4 max-sm:w-full max-sm:flex-row max-sm:border-r-0 max-sm:border-b max-sm:py-2"
+      className="sticky top-0 flex h-[100dvh] w-16 shrink-0 flex-col items-center gap-2 self-start overflow-y-auto border-r border-[var(--color-border)]/15 bg-[var(--color-surface-2)] px-2 py-4 max-sm:h-auto max-sm:w-full max-sm:flex-row max-sm:overflow-visible max-sm:border-r-0 max-sm:border-b max-sm:py-2"
     >
       <p className="text-[15px] font-bold tracking-[-0.02em] text-[var(--color-foreground)]">
         T<span className="text-[var(--color-primary)]">.</span>
