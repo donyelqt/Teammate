@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { HeroField } from "@/components/landing/HeroField";
+import { LandingMotion } from "@/components/landing/LandingMotion";
 
 /* The landing page is specified light (white, ink, one red) regardless of the
    app theme, so pin the semantic tokens for this subtree to their light
@@ -480,7 +481,7 @@ function DemoWindow({
 export default function Home() {
   const [moved, setMoved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<NodeJS.Timeout | undefined>(undefined);
 
   useEffect(() => {
     return () => {
@@ -498,11 +499,19 @@ export default function Home() {
     timer.current = setTimeout(() => setSaving(false), 700);
   }
 
+  const handleSyncMove = useCallback((movedNext: boolean) => {
+    setMoved(movedNext);
+    setSaving(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setSaving(false), 700);
+  }, []);
+
   return (
     <div
       style={LANDING_LIGHT_TOKENS}
       className="min-h-screen bg-[var(--color-background)] font-normal text-[var(--color-foreground)]"
     >
+      <LandingMotion onSyncMove={handleSyncMove}>
       <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-background)]">
         <div className="mx-auto flex h-[68px] w-[min(1240px,calc(100%-64px))] items-center gap-5">
           <Link
@@ -580,11 +589,12 @@ export default function Home() {
 
         <section
           id="sync"
+          data-sync-pin
           className="border-b border-[var(--color-foreground)] bg-[var(--color-wash)]"
         >
           <div className="mx-auto w-[min(1240px,calc(100%-64px))] py-[88px]">
             <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
-              <h2 className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
+              <h2 data-motion-heading className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
                 Two windows. One move.
               </h2>
               <p className="max-w-[50ch] text-[17px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]">
@@ -592,8 +602,22 @@ export default function Home() {
                 reports the write.
               </p>
             </div>
+            <div aria-hidden="true" className="relative mt-8 h-14 max-w-[50ch]">
+              <p data-sync-caption className="absolute inset-0 text-[15px] font-medium text-[var(--color-foreground)]">
+                Scroll on. The card leaves In progress.
+              </p>
+              <p data-sync-caption className="absolute inset-0 text-[15px] font-medium text-[var(--color-foreground)] motion-reduce:hidden">
+                Saving. The badge reports the write in both windows.
+              </p>
+              <p data-sync-caption className="absolute inset-0 text-[15px] font-medium text-[var(--color-foreground)] motion-reduce:hidden">
+                Done in both windows. Scroll back to rewind.
+              </p>
+            </div>
+            <noscript>
+              <style>{`[data-sync-caption]{position:static !important;opacity:1 !important;height:auto !important}`}</style>
+            </noscript>
 
-            <div className="mt-10 grid gap-5 lg:grid-cols-2">
+            <div data-reveal className="mt-10 grid gap-5 lg:grid-cols-2">
               <DemoWindow label="Your window" moved={moved} saving={saving} />
               <DemoWindow label="Their window" moved={moved} saving={saving} />
             </div>
@@ -632,10 +656,10 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="border-b border-[var(--color-foreground)]">
+        <section data-clock-pin className="border-b border-[var(--color-foreground)]">
           <div className="mx-auto w-[min(1240px,calc(100%-64px))] py-[88px]">
             <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
-              <h2 className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
+              <h2 data-motion-heading className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
                 The queue holds what the network drops.
               </h2>
               <p className="max-w-[50ch] text-[17px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]">
@@ -644,6 +668,14 @@ export default function Home() {
                 once. A 60 second outage with 20 queued edits ends the same way:
                 nothing lost, nothing duplicated.
               </p>
+            </div>
+            <div aria-hidden="true" className="mt-12 flex items-baseline justify-between border-t border-[var(--color-foreground)] pt-4">
+              <span className="text-[11px] font-bold tracking-[0.18em] text-[var(--color-faint)]">
+                ELAPSED
+              </span>
+              <span data-clock-label className="font-mono text-[28px] leading-none text-[var(--color-foreground)] tabular-nums">
+                00:00
+              </span>
             </div>
 
             <div
@@ -654,9 +686,10 @@ export default function Home() {
               {SYNC_STEPS.map((step) => (
                 <div
                   key={step.time + step.title}
+                  data-clock-step
                   className="py-[22px] pr-6 not-last:border-b not-last:border-r not-last:border-[var(--color-rule)] lg:border-r lg:border-[var(--color-rule)] lg:border-b-0"
                 >
-                  <span className="block font-mono text-[12px] tracking-normal text-[var(--color-primary)] [font-variant-numeric:tabular-nums]">
+                  <span data-clock-time className="block font-mono text-[12px] tracking-normal text-[var(--color-primary)] [font-variant-numeric:tabular-nums]">
                     {step.time}
                   </span>
                   <h3 className="mt-[30px] text-base font-bold tracking-[-0.02em]">
@@ -670,8 +703,11 @@ export default function Home() {
                     className="mt-[22px] block h-[3px] bg-[var(--color-rule)]"
                   >
                     <span
-                      className={`block h-[3px] ${step.accent ? "bg-[var(--color-primary)]" : "bg-[var(--color-foreground)]"}`}
-                      style={{ width: step.width }}
+                      data-clock-bar
+                      className={`block h-[3px] w-full origin-left ${step.accent ? "bg-[var(--color-primary)]" : "bg-[var(--color-foreground)]"}`}
+                      style={{
+                        transform: `scaleX(${Number(step.width.replace("%", "")) / 100})`,
+                      }}
                     />
                   </span>
                 </div>
@@ -691,7 +727,7 @@ export default function Home() {
         <section id="board" className="border-b border-[var(--color-foreground)]">
           <div className="mx-auto w-[min(1240px,calc(100%-64px))] py-[88px]">
             <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
-              <h2 className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
+              <h2 data-motion-heading className="max-w-[16ch] text-[clamp(34px,3.4vw,48px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
                 A card is a small, complete record.
               </h2>
               <p className="max-w-[50ch] text-[17px] leading-[1.55] tracking-[-0.012em] text-[var(--color-muted)]">
@@ -742,7 +778,8 @@ export default function Home() {
                 {CARD_FACTS.map((fact) => (
                   <article
                     key={fact.title}
-                    className="border-b border-[var(--color-rule)] py-[22px]"
+                    data-board-panel
+                    className="sticky top-24 min-h-[170px] border-b border-[var(--color-rule)] bg-[var(--color-background)] py-[22px] motion-reduce:static"
                   >
                     <h3 className="text-[19px] font-bold tracking-[-0.025em]">
                       {fact.title}
@@ -760,7 +797,7 @@ export default function Home() {
         <section id="access" className="border-b border-[var(--color-border)]">
           <div className="mx-auto grid w-full max-w-[1240px] gap-10 px-5 py-14 sm:px-8 sm:py-16 lg:grid-cols-2 lg:gap-14">
             <div>
-              <h2 className="max-w-[17ch] text-[clamp(2.25rem,3.4vw,2.875rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance">
+              <h2 data-motion-heading className="max-w-[17ch] text-[clamp(2.25rem,3.4vw,2.875rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance">
                 Access is a database fact.
               </h2>
               <p className="mt-5 max-w-[45ch] text-[15px] leading-[1.6] text-[var(--color-muted)]">
@@ -777,7 +814,7 @@ export default function Home() {
               </p>
             </div>
 
-            <dl className="border-t border-[var(--color-border)]">
+            <dl data-reveal className="border-t border-[var(--color-border)]">
               {ROLES.map((role) => (
                 <div
                   key={role.name}
@@ -794,8 +831,8 @@ export default function Home() {
         </section>
 
         <section className="border-b border-[var(--color-border)]">
-          <div className="mx-auto w-full max-w-[1240px] px-5 py-16 sm:px-8 sm:py-20">
-            <h2 className="max-w-[14ch] text-[clamp(2.5rem,4.8vw,4rem)] leading-[0.98] font-bold tracking-[-0.05em] text-balance">
+          <div data-reveal className="mx-auto w-full max-w-[1240px] px-5 py-16 sm:px-8 sm:py-20">
+            <h2 data-motion-heading className="max-w-[14ch] text-[clamp(2.5rem,4.8vw,4rem)] leading-[0.98] font-bold tracking-[-0.05em] text-balance">
               Put the next card on the board.
             </h2>
             <p className="mt-5 max-w-[42ch] text-[15.5px] leading-[1.6] text-[var(--color-muted)]">
@@ -850,6 +887,7 @@ export default function Home() {
           </nav>
         </div>
       </footer>
+      </LandingMotion>
     </div>
   );
 }
