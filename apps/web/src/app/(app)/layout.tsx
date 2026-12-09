@@ -4,9 +4,9 @@ import WorkspaceSwitcherClient from "@/components/workspace/WorkspaceSwitcherCli
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <>
+    <div className="flex min-h-[100dvh]">
       <WorkspaceSwitcherClient />
-      {children}
-    </>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   );
 }
