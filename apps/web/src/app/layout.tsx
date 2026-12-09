@@ -35,8 +35,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={spaceGrotesk.variable}>
+    <html lang="en" className={spaceGrotesk.variable} suppressHydrationWarning>
       <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var m=document.cookie.match(/(?:^|; )teammate-theme=(light|dark)/);if(m)document.documentElement.dataset.theme=m[1];}catch(e){}",
+          }}
+        />
         <a href="#main" className="skip-link">
           Skip to content
         </a>
