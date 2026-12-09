@@ -105,6 +105,21 @@ export function CardItem({
           >
             {card.title}
           </button>
+          {presence && presence.length > 0 ? (
+            <span
+              className="flex shrink-0 -space-x-1 pt-0.5"
+              aria-label={`${presence.join(", ")} editing`}
+            >
+              {presence.map((p, i) => (
+                <span
+                  key={i}
+                  className="grid size-5 place-items-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground"
+                >
+                  {p.slice(0, 2).toUpperCase()}
+                </span>
+              ))}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => onDelete(card)}
@@ -163,14 +178,6 @@ export function CardItem({
           />
         ) : null}
       </div>
-
-      {/* Presence */}
-      {presence && presence.length > 0 ? (
-        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-          <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-          {presence.join(", ")} editing
-        </div>
-      ) : null}
 
       {/* Edit controls */}
       <div className={`mt-2 flex gap-1 transition-opacity duration-150 ease-out group-hover:opacity-100 focus-within:opacity-100 ${editingLabels || editingAssignees || editingDueDate ? "opacity-100" : "opacity-0"}`}>
