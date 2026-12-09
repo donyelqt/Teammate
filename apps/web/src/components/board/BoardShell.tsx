@@ -17,7 +17,7 @@ import {
   isPending,
   type Card,
 } from "@/lib/cards/cardReducer";
-import { createCardRepository } from "@/lib/cards/cardRepository";
+import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
 import { createClient } from "@/lib/supabase/client";
 import { AddCard, CardItem } from "@/components/card/Card";
 import {
@@ -159,7 +159,8 @@ export function BoardShell({ boardId }: { boardId: string }) {
       }
       return;
     }
-    const card = event.card as Card;
+    const card = toCard(event.card);
+    if (!card) return;
     if (!listIdsRef.current.includes(card.list_id)) return;
     dispatch({ type: "remoteUpsert", card });
   }, []);
