@@ -99,6 +99,26 @@ describe("toCardRow", () => {
     expect(toCardRow(null)).toBeNull();
     expect(toCardRow("nope")).toBeNull();
   });
+
+  it("preserves labels, assignee_ids, and due_at from the row", () => {
+    const row = toCardRow(
+      fakeCard({
+        labels: ["bug"],
+        assignee_ids: ["99999999-8888-7777-6666-555555555555"],
+        due_at: "2026-12-31T00:00:00.000Z",
+      }),
+    );
+    expect(row?.labels).toEqual(["bug"]);
+    expect(row?.assignee_ids).toEqual(["99999999-8888-7777-6666-555555555555"]);
+    expect(row?.due_at).toBe("2026-12-31T00:00:00.000Z");
+  });
+
+  it("defaults labels and assignee_ids to empty arrays when the row lacks them", () => {
+    const row = toCardRow(fakeCard());
+    expect(row?.labels).toEqual([]);
+    expect(row?.assignee_ids).toEqual([]);
+    expect(row?.due_at).toBeNull();
+  });
 });
 
 describe("runRealtimeSubscription lifecycle", () => {
@@ -234,7 +254,7 @@ describe("mapRealtimePayload", () => {
 
     expect(mapRealtimePayload({ eventType: "INSERT", new: card, old: {} })).toEqual({
       event: "INSERT",
-      card,
+      card: { ...card, labels: [], assignee_ids: [], due_at: null },
     });
   });
 
@@ -248,7 +268,7 @@ describe("mapRealtimePayload", () => {
 
     expect(mapRealtimePayload({ eventType: "UPDATE", new: card, old: {} })).toEqual({
       event: "UPDATE",
-      card,
+      card: { ...card, labels: [], assignee_ids: [], due_at: null },
     });
   });
 
@@ -282,11 +302,11 @@ describe("mapRealtimePayload", () => {
 
     expect(mapRealtimePayload({ eventType: 1, new: card, old: {} })).toEqual({
       event: "INSERT",
-      card,
+      card: { ...card, labels: [], assignee_ids: [], due_at: null },
     });
     expect(mapRealtimePayload({ eventType: 2, new: card, old: {} })).toEqual({
       event: "UPDATE",
-      card,
+      card: { ...card, labels: [], assignee_ids: [], due_at: null },
     });
     expect(mapRealtimePayload({ eventType: 3, new: {}, old: { id: card.id } })).toEqual({
       event: "DELETE",
@@ -340,8 +360,16 @@ describe("registered handler forwards mapped events to onEvent", () => {
     handler({ eventType: "INSERT", new: card, old: {} });
 
     expect(onEvent).toHaveBeenCalledTimes(1);
-    expect(onEvent).toHaveBeenCalledWith({ event: "INSERT", card });
-    expect(seen).toEqual([{ event: "INSERT", card }]);
+    expect(onEvent).toHaveBeenCalledWith({
+      event: "INSERT",
+      card: { ...card, labels: [], assignee_ids: [], due_at: null },
+    });
+    expect(seen).toEqual([
+      {
+        event: "INSERT",
+        card: { ...card, labels: [], assignee_ids: [], due_at: null },
+      },
+    ]);
   });
 
   it("UPDATE payload reaches onEvent as a typed UPDATE event", () => {
@@ -370,7 +398,10 @@ describe("registered handler forwards mapped events to onEvent", () => {
 
     handler({ eventType: "UPDATE", new: card, old: {} });
 
-    expect(onEvent).toHaveBeenCalledWith({ event: "UPDATE", card });
+    expect(onEvent).toHaveBeenCalledWith({
+      event: "UPDATE",
+      card: { ...card, labels: [], assignee_ids: [], due_at: null },
+    });
   });
 
   it("DELETE payload reaches onEvent with the bare card id", () => {
