@@ -44,18 +44,9 @@ function splitWords(heading: HTMLElement): HTMLElement[] {
 }
 
 const CLOCK_LABELS = ["00:00", "00:07", "01:00", "01:00+"] as const;
-const CLOCK_BAR_WIDTHS = [0.22, 0.64, 0.64, 1] as const;
 
-export function LandingMotion({
-  children,
-  onSyncMove,
-}: {
-  children: ReactNode;
-  onSyncMove?: (moved: boolean) => void;
-}) {
+export function LandingMotion({ children }: { children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const syncMoveRef = useRef(onSyncMove);
-  syncMoveRef.current = onSyncMove;
 
   useEffect(() => {
     const root = rootRef.current;
@@ -85,7 +76,6 @@ export function LandingMotion({
     const q = <T extends Element>(selector: string): T[] =>
       Array.from(root.querySelectorAll<T>(selector));
 
-    let syncMoved: boolean | null = null;
 
     const ctx = gsap.context(() => {
       /* Whole-page progress hairline (decorative). */
@@ -138,39 +128,56 @@ export function LandingMotion({
       });
 
       /*
-       * Sync act: pinned while scroll scrubs the move across both
-       * windows. The page owns the demo state; this only reports the
-       * crossing. Scrolling up reverses the move and the captions.
+       * Sync act: pinned while scroll scrubs the shared card out of In
+       * progress and into Done in both windows at once, with numbered
+       * captions crossfading in the left column. Fully reversible.
        */
-      const syncPin = root.querySelector("[data-sync-pin]");
-      if (syncPin) {
-        const captions = q("[data-sync-caption]");
-        const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: syncPin,
-            start: "top top",
-            end: "+=160%",
-            scrub: 1,
-            pin: true,
-            anticipatePin: 1,
-            onUpdate: (self) => {
-              const moved = self.progress > 0.5;
-              if (syncMoved !== moved) {
-                syncMoved = moved;
-                syncMoveRef.current?.(moved);
-              }
-            },
-          },
-        });
-        captions.forEach((caption, index) => {
-          if (index === 0) return;
-          tl.fromTo(
-            caption,
-            { opacity: 0, y: 16 },
-            { opacity: 1, y: 0, duration: 0.25, ease: "none" },
-            index * 0.4,
-          );
-        });
+      const syncPinEl = root.querySelector<HTMLElement>("[data-sync-pin]");
+      if (syncPinEl) {
+        const caps = q<HTMLElement>("[data-sync-caption]");
+        const fromCards = q<HTMLElement>("[data-sync-card-from]");
+        const toCards = q<HTMLElement>("[data-sync-card-to]");
+        const cap0 = caps[0];
+        const cap1 = caps[1];
+        const cap2 = caps[2];
+        if (cap0 && cap1 && cap2 && fromCards.length > 0 && toCards.length > 0) {
+          gsap.set([cap1, cap2], { autoAlpha: 0, y: 16 });
+          gsap.set(toCards, { autoAlpha: 0, y: 20 });
+          gsap
+            .timeline({
+              scrollTrigger: {
+                trigger: syncPinEl,
+                start: "top top",
+                end: "+=160%",
+                scrub: 1,
+                pin: true,
+                anticipatePin: 1,
+                invalidateOnRefresh: true,
+              },
+            })
+            .to(cap0, { autoAlpha: 0, y: -16, duration: 0.8, ease: "none" }, 0.6)
+            .fromTo(
+              cap1,
+              { autoAlpha: 0, y: 16 },
+              { autoAlpha: 1, y: 0, duration: 0.8, ease: "none", immediateRender: false },
+              0.9,
+            )
+            .to(fromCards, { autoAlpha: 0, y: 28, duration: 1.2, ease: "none" }, 1.0)
+            .fromTo(
+              toCards,
+              { autoAlpha: 0, y: 20 },
+              { autoAlpha: 1, y: 0, duration: 1.2, ease: "none", immediateRender: false },
+              1.3,
+            )
+            .to(cap1, { autoAlpha: 0, y: -16, duration: 0.8, ease: "none" }, 2.4)
+            .fromTo(
+              cap2,
+              { autoAlpha: 0, y: 16 },
+              { autoAlpha: 1, y: 0, duration: 0.8, ease: "none", immediateRender: false },
+              2.7,
+            )
+            .to({}, { duration: 0.8 }, 3.5);
+        }
       }
 
       /*
@@ -217,7 +224,7 @@ export function LandingMotion({
               bar,
               { scaleX: 0 },
               {
-                scaleX: CLOCK_BAR_WIDTHS[index] ?? 1,
+                scaleX: 1,
                 transformOrigin: "left center",
                 duration: 0.6,
                 ease: "none",
