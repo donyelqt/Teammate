@@ -129,7 +129,7 @@ export default function WorkspaceSwitcherClient() {
       {boards.length > 0 ? (
         <>
           <span className="my-1 h-px w-8 bg-[var(--color-border)]/15 max-sm:hidden" aria-hidden="true" />
-          <nav aria-label="Boards" className="flex flex-col items-center gap-1.5 max-sm:hidden">
+          <nav aria-label="Boards" className="flex min-h-0 max-h-[42dvh] flex-col items-center gap-1.5 overflow-y-auto max-sm:hidden">
             {boards.map((board) => {
               const active = pathname === `/board/${board.id}`;
               return (
@@ -139,12 +139,11 @@ export default function WorkspaceSwitcherClient() {
                   aria-label={board.name}
                   aria-current={active ? "page" : undefined}
                   title={board.name}
-                  className={`grid size-10 place-items-center rounded-[6px] text-[12px] font-bold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                  className={`grid size-10 place-items-center rounded-[6px] text-[12px] font-bold transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
                     active
                       ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
                       : "text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)]"
-                  }`}
-                >
+                  }`}>
                   {board.name.slice(0, 1).toUpperCase()}
                 </Link>
               );
@@ -161,7 +160,7 @@ export default function WorkspaceSwitcherClient() {
           disabled={signingOut}
           aria-label="Sign out"
           title={userEmail ?? "Sign out"}
-          className="grid min-h-9 min-w-9 place-items-center rounded-[6px] text-[var(--color-muted)] transition-colors duration-150 ease-out hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-60"
+          className="grid min-h-9 min-w-9 place-items-center rounded-[6px] text-[var(--color-muted)] transition-[background-color,color,transform] duration-150 ease-out hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-60"
         >
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
