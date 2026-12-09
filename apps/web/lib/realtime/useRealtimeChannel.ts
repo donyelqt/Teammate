@@ -18,6 +18,9 @@ export interface CardRow {
   list_id: ListId;
   title: string;
   position: number;
+  labels: string[];
+  assignee_ids: CardId[];
+  due_at: string | null;
 }
 
 export type RealtimeCardEvent =
@@ -61,6 +64,13 @@ export function toCardRow(row: unknown): CardRow | null {
     list_id: r["list_id"],
     title: r["title"],
     position: r["position"],
+    labels: Array.isArray(r["labels"])
+      ? r["labels"].filter((label): label is string => typeof label === "string")
+      : [],
+    assignee_ids: Array.isArray(r["assignee_ids"])
+      ? r["assignee_ids"].filter((id): id is CardId => isCardId(id))
+      : [],
+    due_at: typeof r["due_at"] === "string" ? r["due_at"] : null,
   };
 }
 
