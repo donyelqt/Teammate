@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 import { HeroField } from "@/components/landing/HeroField";
 import { createClient } from "@/lib/supabase/client";
@@ -127,6 +128,18 @@ export default function SignInPage() {
       </section>
 
       <section className="flex flex-1 flex-col bg-[#ffffff] px-6 py-10 sm:px-12">
+        <div className="mx-auto w-full max-w-[400px]">
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-medium text-[#6b6862] transition-colors duration-150 ease-out hover:text-[#1a1917] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5" />
+              <path d="m12 19-7-7 7-7" />
+            </svg>
+            Back
+          </Link>
+        </div>
         <div className="mx-auto flex w-full max-w-[400px] grow flex-col justify-center py-6 lg:py-14">
           <p className="text-[15px] font-bold tracking-[-0.02em] text-[#1a1917] max-lg:block">
             Teammate
