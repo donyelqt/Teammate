@@ -122,9 +122,9 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         <p
           role="status"
           aria-live="polite"
-          className="text-xs font-extrabold uppercase tracking-widest text-[var(--color-muted)]"
+          className="text-sm font-medium text-[var(--color-muted)]"
         >
-          Loading
+          Loading settings…
         </p>
       </main>
     );
@@ -138,7 +138,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       >
         <p
           role="alert"
-          className="max-w-md rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-5 text-sm font-bold text-[var(--color-error)] shadow-[var(--shadow-brutal-sm)]"
+          className="max-w-md border-l-2 border-[var(--color-error)] bg-[var(--color-surface)] px-4 py-3 text-sm font-medium text-[var(--color-error)]"
         >
           {error}
         </p>
@@ -151,9 +151,12 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       id="main"
       className="mx-auto min-h-[100dvh] max-w-2xl bg-[var(--color-background)] px-6 py-10"
     >
-      <h1 className="text-3xl font-extrabold tracking-tight text-[var(--color-foreground)]">
+      <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-[var(--color-foreground)]">
         Workspace settings
       </h1>
+      <p className="mt-3 max-w-[52ch] text-[15px] leading-[1.55] text-[var(--color-muted)]">
+        Members, roles, and the invite link for this workspace.
+      </p>
 
       <div className="mt-8 flex flex-col gap-6">
         <InviteBySlug slug={slug} onInvite={handleInvite} />
