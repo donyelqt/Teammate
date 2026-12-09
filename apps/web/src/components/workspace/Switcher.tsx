@@ -34,6 +34,14 @@ function slugify(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function initialsOf(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`.toUpperCase();
+  }
+  return (words[0]?.slice(0, 2) ?? "?").toUpperCase();
+}
+
 export function WorkspaceSwitcher({
   workspaces,
   currentWorkspaceId,
@@ -169,9 +177,8 @@ export function WorkspaceSwitcher({
         className="workspace-switcher-trigger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded"
       >
         <span className="workspace-switcher-current">
-          {currentWorkspace ? currentWorkspace.name : "Select workspace"}
+          {currentWorkspace ? initialsOf(currentWorkspace.name) : "?"}
         </span>
-        <span className="workspace-switcher-arrow">{isOpen ? "▲" : "▼"}</span>
       </button>
 
       {isOpen && (
