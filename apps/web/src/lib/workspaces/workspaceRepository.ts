@@ -55,9 +55,8 @@ export function createWorkspaceRepository(
 
       const summaries: WorkspaceSummary[] = [];
       for (const row of data) {
-        const wsList = row.workspaces;
-        if (!Array.isArray(wsList) || wsList.length === 0) continue;
-        const ws = wsList[0];
+        const wsRaw: unknown = row.workspaces;
+        const ws = Array.isArray(wsRaw) ? wsRaw[0] : wsRaw;
         if (!ws || typeof ws !== "object") continue;
         const wsRecord = ws as unknown as Record<string, unknown>;
         const candidate: Record<string, unknown> = {
