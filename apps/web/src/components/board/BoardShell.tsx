@@ -330,6 +330,11 @@ export function BoardShell({ boardId }: { boardId: string }) {
         });
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
+        dispatch({
+          type: "optimistic",
+          mutation: { kind: "delete", cardId },
+        });
+        dispatch({ type: "ack", cardId });
         setNotice(
           err instanceof Error ? err.message : "Could not create card",
         );
