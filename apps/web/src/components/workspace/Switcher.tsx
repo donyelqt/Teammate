@@ -173,7 +173,7 @@ export function WorkspaceSwitcher({
             aria-label={ws.name}
             aria-pressed={ws.id === currentWorkspaceId}
             title={ws.name}
-            className={`grid size-10 place-items-center rounded-[6px] text-xs font-bold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+            className={`grid size-10 place-items-center rounded-[6px] text-xs font-bold transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
               ws.id === currentWorkspaceId
                 ? "bg-[var(--color-foreground)] text-[var(--color-background)]"
                 : "text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)]"
