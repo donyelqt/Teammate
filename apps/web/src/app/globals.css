@@ -132,9 +132,10 @@ h3 {
     transition: none;
   }
 }
-/* Workspace switcher — ink on paper.
-   Trigger is a quiet labelled pill, dropdown is a hairline card.
-   Item highlight is a wash, not a lift, to match the editorial register. */
+/* Workspace switcher — rail edition.
+   Trigger is a square initials button in the rail; the panel flies out
+   to the right on desktop and drops below on small screens, where the
+   rail becomes a top bar. Item highlight is a wash, not a lift. */
 .workspace-switcher {
   position: relative;
 }
@@ -143,27 +144,26 @@ h3 {
 .workspace-switcher-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  border-radius: 0.25rem;
-  border: 1px solid var(--color-border);
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--color-border) 20%, transparent);
   background-color: var(--color-surface);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--color-surface-foreground);
-  box-shadow: var(--shadow-brutal-sm);
-  transition: background-color 150ms ease-out, box-shadow 150ms ease-out;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--color-foreground);
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .workspace-switcher-trigger:hover {
   background-color: var(--color-surface-2);
-  box-shadow: var(--shadow-brutal);
+  border-color: var(--color-foreground);
 }
 
 .workspace-switcher-trigger:active {
   transform: translateY(0);
-  box-shadow: none;
 }
 
 .workspace-switcher-trigger:focus-visible {
@@ -171,10 +171,6 @@ h3 {
   outline-offset: 2px;
 }
 
-.workspace-switcher-arrow {
-  font-size: 0.625rem;
-  color: var(--color-muted);
-}
 
 .workspace-switcher-current {
   max-width: 12rem;
@@ -185,16 +181,22 @@ h3 {
 
 .workspace-switcher-dropdown {
   position: absolute;
-  left: 0;
-  top: 100%;
+  left: calc(100% + 0.5rem);
+  top: 0;
   z-index: 30;
-  margin-top: 0.5rem;
   width: 16rem;
   overflow: hidden;
   border-radius: 0.25rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--color-border) 20%, transparent);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-brutal);
+}
+
+@media (max-width: 639px) {
+  .workspace-switcher-dropdown {
+    left: 0;
+    top: calc(100% + 0.5rem);
+  }
 }
 
 .workspace-switcher-list {
@@ -224,8 +226,8 @@ h3 {
 }
 
 .workspace-switcher-item.active {
-  background-color: var(--color-accent);
-  color: var(--color-accent-foreground);
+  background-color: var(--color-foreground);
+  color: var(--color-background);
 }
 
 .workspace-switcher-item:focus-visible {
@@ -251,7 +253,7 @@ h3 {
 }
 
 .workspace-switcher-item.active .workspace-switcher-role {
-  border-color: color-mix(in srgb, var(--color-accent-foreground) 40%, transparent);
+  border-color: color-mix(in srgb, var(--color-background) 40%, transparent);
 }
 
 .workspace-switcher-empty {
