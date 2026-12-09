@@ -53,7 +53,7 @@ export function createCardRepository(
       if (listIds.length === 0) return [];
       const { data, error } = await client
         .from("cards")
-        .select("id, list_id, title, position")
+        .select("id, list_id, title, position, labels, assignee_ids, due_at")
         .in("list_id", listIds)
         .is("archived_at", null);
       if (error) throw new Error(error.message);
@@ -75,7 +75,7 @@ export function createCardRepository(
           position: input.position,
           created_by: input.userId,
         })
-        .select("id, list_id, title, position")
+        .select("id, list_id, title, position, labels, assignee_ids, due_at")
         .single();
       if (error) throw new Error(error.message);
       return toCard(data)!;
