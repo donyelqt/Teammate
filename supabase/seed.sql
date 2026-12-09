@@ -33,6 +33,9 @@ begin
     insert into auth.users (
       id, instance_id, aud, role, email,
       encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token,
+      email_change, email_change_token_new,
+      phone_change, phone_change_token,
       raw_app_meta_data, raw_user_meta_data,
       created_at, updated_at
     ) values (
@@ -43,6 +46,12 @@ begin
       'developer@teammate.local',
       crypt('local-dev-password', gen_salt('bf')),
       now(),
+      -- GoTrue scans these as strings; NULL here makes every password grant
+      -- against the seed user fail with a 500 ("converting NULL to string").
+      -- The auth flow itself writes empty strings, so the seed matches that.
+      '', '',
+      '', '',
+      '', '',
       '{"provider":"email","providers":["email"]}',
       '{}',
       now(),
@@ -82,5 +91,51 @@ begin
     seed_user,
     'owner'
   ) on conflict (workspace_id, user_id) do nothing;
+
+  -- The demo sign-in lands the visitor straight on this board, so the id is
+  -- fixed and the sign-in page links to it. Ids stay inside the seed's
+  -- reserved pattern; the policy suite uses different ranges.
+  insert into boards (id, workspace_id, name, created_by)
+  values (
+    'eeeeeeee-9999-9999-9999-999999999999',
+    seed_workspace,
+    'Demo Board',
+    seed_user
+  ) on conflict (id) do nothing;
+
+  insert into lists (id, board_id, name, position)
+  values
+    ('ffffffff-9999-0000-0000-000000000001', 'eeeeeeee-9999-9999-9999-999999999999', 'Todo', 0),
+    ('ffffffff-9999-0000-0000-000000000002', 'eeeeeeee-9999-9999-9999-999999999999', 'Doing', 1),
+    ('ffffffff-9999-0000-0000-000000000003', 'eeeeeeee-9999-9999-9999-999999999999', 'Done', 2)
+  on conflict (id) do nothing;
+
+  insert into cards (id, list_id, title, description, position, created_by)
+  values
+    (
+      'ffffffff-9999-0000-0000-000000000011',
+      'ffffffff-9999-0000-0000-000000000001',
+      'Invite your teammate',
+      'Share the workspace link. The second cursor appears here.',
+      0,
+      seed_user
+    ),
+    (
+      'ffffffff-9999-0000-0000-000000000012',
+      'ffffffff-9999-0000-0000-000000000002',
+      'Drag this card',
+      'Watch the sync indicator while another tab is open.',
+      0,
+      seed_user
+    ),
+    (
+      'ffffffff-9999-0000-0000-000000000013',
+      'ffffffff-9999-0000-0000-000000000003',
+      'Sign in worked',
+      'You are reading a seeded demo board through RLS as the seed user.',
+      0,
+      seed_user
+    )
+  on conflict (id) do nothing;
 end;
 $$;
