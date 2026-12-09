@@ -25,6 +25,7 @@
 
   --shadow-brutal: 0 1px 2px 0 rgb(26 25 23 / 0.06), 0 1px 1px 0 rgb(26 25 23 / 0.04);
   --shadow-brutal-sm: 0 1px 1px 0 rgb(26 25 23 / 0.04);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Dark values are plain variables scoped by theme. Theme variables
@@ -154,7 +155,7 @@ h3 {
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--color-foreground);
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .workspace-switcher-trigger:hover {
@@ -163,7 +164,7 @@ h3 {
 }
 
 .workspace-switcher-trigger:active {
-  transform: translateY(0);
+  transform: scale(0.97);
 }
 
 .workspace-switcher-trigger:focus-visible {
@@ -179,6 +180,13 @@ h3 {
   white-space: nowrap;
 }
 
+@keyframes switcher-flyout-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.98);
+  }
+}
+
 .workspace-switcher-dropdown {
   position: absolute;
   left: calc(100% + 0.5rem);
@@ -189,6 +197,8 @@ h3 {
   border-radius: 0.25rem;
   border: 1px solid color-mix(in srgb, var(--color-border) 20%, transparent);
   background-color: var(--color-surface);
+  transform-origin: left center;
+  animation: switcher-flyout-in 150ms cubic-bezier(0.23, 1, 0.32, 1);
   box-shadow: var(--shadow-brutal);
 }
 
@@ -196,6 +206,7 @@ h3 {
   .workspace-switcher-dropdown {
     left: 0;
     top: calc(100% + 0.5rem);
+    transform-origin: top left;
   }
 }
 
