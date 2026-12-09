@@ -123,7 +123,7 @@ export function CardItem({
           <button
             type="button"
             onClick={() => onDelete(card)}
-            className="grid size-6 shrink-0 place-items-center rounded-[3px] text-muted opacity-0 transition-opacity duration-150 ease-out hover:text-error focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 group-hover:opacity-100"
+            className="grid size-6 shrink-0 place-items-center rounded-[3px] text-muted opacity-0 transition-[opacity,transform] duration-150 ease-out hover:text-error active:scale-[0.97] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
             aria-label="Delete card"
           >
             ×
@@ -180,25 +180,25 @@ export function CardItem({
       </div>
 
       {/* Edit controls */}
-      <div className={`mt-2 flex gap-1 transition-opacity duration-150 ease-out group-hover:opacity-100 focus-within:opacity-100 ${editingLabels || editingAssignees || editingDueDate ? "opacity-100" : "opacity-0"}`}>
+      <div className={`mt-2 flex gap-1 transition-opacity duration-150 ease-out focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 ${editingLabels || editingAssignees || editingDueDate ? "opacity-100" : "opacity-0"}`}>
         <button
           type="button"
           onClick={() => setEditingLabels(!editingLabels)}
-          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-[color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           + Label
         </button>
         <button
           type="button"
           onClick={() => setEditingAssignees(!editingAssignees)}
-          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-[color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           + Assignee
         </button>
         <button
           type="button"
           onClick={() => setEditingDueDate(!editingDueDate)}
-          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-[color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           Due
         </button>
@@ -221,7 +221,7 @@ export function CardItem({
                 setEditingLabels(false);
               }
             }}
-            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             Add
           </button>
@@ -248,7 +248,7 @@ export function CardItem({
                 setEditingAssignees(false);
               }
             }}
-            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             Add
           </button>
@@ -269,7 +269,7 @@ export function CardItem({
               onEditDueDate(card.id, dueDate || null);
               setEditingDueDate(false);
             }}
-            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             Save
           </button>
@@ -347,7 +347,7 @@ export function AddCard({
         <button
           type="button"
           onClick={onAddSubmit}
-          className="inline-flex h-8 items-center rounded-[3px] bg-primary px-3 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="inline-flex h-8 items-center rounded-[3px] bg-primary px-3 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           Add
         </button>
