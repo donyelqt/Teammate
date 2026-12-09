@@ -173,7 +173,7 @@ export function CardItem({
       ) : null}
 
       {/* Edit controls */}
-      <div className="mt-2 flex gap-1">
+      <div className={`mt-2 flex gap-1 transition-opacity duration-150 ease-out group-hover:opacity-100 focus-within:opacity-100 ${editingLabels || editingAssignees || editingDueDate ? "opacity-100" : "opacity-0"}`}>
         <button
           type="button"
           onClick={() => setEditingLabels(!editingLabels)}
