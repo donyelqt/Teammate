@@ -512,4 +512,31 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Card presence: one row per (card, user, session); sessions coexist.
+-- Guards the composite key the presence repository upserts on.
+-- ---------------------------------------------------------------------------
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+do $$
+declare
+  n bigint;
+begin
+  insert into card_presence (card_id, user_id, editor_session)
+  values ('dddddddd-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'sess-a')
+  on conflict (card_id, user_id, editor_session) do update set last_seen = now();
+
+  insert into card_presence (card_id, user_id, editor_session)
+  values ('dddddddd-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'sess-a')
+  on conflict (card_id, user_id, editor_session) do update set last_seen = now();
+
+  insert into card_presence (card_id, user_id, editor_session)
+  values ('dddddddd-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'sess-b')
+  on conflict (card_id, user_id, editor_session) do update set last_seen = now();
+
+  select count(*) into n from card_presence
+   where card_id = 'dddddddd-0000-0000-0000-000000000001';
+  if n <> 2 then raise exception 'POLICY TEST FAILED: presence rows %, expected 2', n; end if;
+end;
+$$;
+
 rollback;
