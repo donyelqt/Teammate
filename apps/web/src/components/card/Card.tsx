@@ -59,6 +59,7 @@ export function CardItem({
   const [labelInput, setLabelInput] = useState("");
   const [assigneeInput, setAssigneeInput] = useState("");
   const [dueDate, setDueDate] = useState(card.due_at || "");
+  const [commentsOpen, setCommentsOpen] = useState(false);
 
   const handleEditStart = useCallback(() => {
     onEditStart(card);
@@ -78,7 +79,7 @@ export function CardItem({
       onDrop={() => {
         onDrop(card.id, card.id);
       }}
-      className={`group relative rounded-lg border-2 border-border bg-surface p-3 shadow-brutal transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-brutal-sm ${
+      className={`group relative cursor-grab rounded-[3px] border border-border/15 bg-surface p-3 transition-[border-color,opacity] duration-150 ease-out hover:border-border/30 active:cursor-grabbing ${
         isDraggingOver ? "ring-2 ring-accent ring-offset-2" : ""
       } ${isPending ? "opacity-60" : ""}`}
     >
@@ -92,20 +93,22 @@ export function CardItem({
             if (e.key === "Enter") onEditSave();
             if (e.key === "Escape") onEditCancel();
           }}
-          className="w-full rounded-md border-2 border-border bg-background px-2 py-1 text-sm font-bold outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
+          className="w-full rounded-[3px] border border-border bg-background px-2 py-1 text-sm font-medium text-foreground outline-none focus:border-foreground focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
           autoFocus
         />
       ) : (
         <div className="flex items-start justify-between gap-2">
-          <span
+          <button
+            type="button"
             onClick={handleEditStart}
-            className="flex-1 cursor-pointer text-sm font-bold text-surface-foreground hover:text-accent"
+            className="flex-1 cursor-pointer text-left text-sm leading-[1.4] font-semibold text-surface-foreground transition-colors duration-150 ease-out hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             {card.title}
-          </span>
+          </button>
           <button
+            type="button"
             onClick={() => onDelete(card)}
-            className="opacity-0 group-hover:opacity-100 text-muted hover:text-error transition-opacity"
+            className="grid size-6 shrink-0 place-items-center rounded-[3px] text-muted opacity-0 transition-opacity duration-150 ease-out hover:text-error focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 group-hover:opacity-100"
             aria-label="Delete card"
           >
             ×
@@ -113,76 +116,84 @@ export function CardItem({
         </div>
       )}
 
-      {/* Labels */}
-      {card.labels && card.labels.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {card.labels.map((label, i) => (
-            <span
-              key={i}
-              className="inline-block rounded-full border border-border bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-foreground"
-            >
+      {/* Meta */}
+      {(card.labels?.length ?? 0) + (card.assignee_ids?.length ?? 0) > 0 || card.due_at ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          {card.labels?.map((label, i) => (
+            <span key={i} className="inline-flex items-center gap-1">
+              <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
               {label}
             </span>
           ))}
+          {card.due_at ? (
+            <span>Due {new Date(card.due_at).toLocaleDateString()}</span>
+          ) : null}
+          {(card.assignee_ids?.length ?? 0) > 0 ? (
+            <span className="ml-auto flex -space-x-1">
+              {card.assignee_ids.map((assigneeId, i) => (
+                <span
+                  key={i}
+                  className="grid size-5 place-items-center rounded-full border border-border/20 bg-surface-2 text-[9px] font-bold text-foreground"
+                >
+                  {String(assigneeId).slice(0, 2).toUpperCase()}
+                </span>
+              ))}
+            </span>
+          ) : null}
         </div>
-      )}
-
-      {/* Assignees */}
-      {card.assignee_ids && card.assignee_ids.length > 0 && (
-        <div className="mt-2 flex -space-x-1">
-          {card.assignee_ids.map((assigneeId, i) => (
-            <div
-              key={i}
-              className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-border bg-primary text-[9px] font-bold text-primary-foreground"
-            >
-              {String(assigneeId).slice(0, 2).toUpperCase()}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Due date */}
-      {card.due_at && (
-        <div className="mt-2 text-[10px] font-bold text-muted">
-          📅 {new Date(card.due_at).toLocaleDateString()}
-        </div>
-      )}
+      ) : null}
 
       {/* Comments */}
-      <Comments
-        cardId={card.id}
-        comments={comments}
-        currentUserId={currentUserId}
-        onAdd={onAddComment}
-        onDelete={onDeleteComment}
-      />
+      <div className="mt-2 border-t border-border/10 pt-2">
+        <button
+          type="button"
+          onClick={() => setCommentsOpen((v) => !v)}
+          aria-expanded={commentsOpen}
+          className="text-xs font-medium text-muted transition-colors duration-150 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+        >
+          {comments.length === 0 ? "Add a comment" : `${comments.length} comments`}
+        </button>
+        {commentsOpen ? (
+          <Comments
+            cardId={card.id}
+            comments={comments}
+            currentUserId={currentUserId}
+            onAdd={onAddComment}
+            onDelete={onDeleteComment}
+          />
+        ) : null}
+      </div>
 
       {/* Presence */}
-      {presence && presence.length > 0 && (
-        <div className="mt-2 text-[10px] font-bold text-accent">
-          ✏️ {presence.join(", ")}
+      {presence && presence.length > 0 ? (
+        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+          <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+          {presence.join(", ")} editing
         </div>
-      )}
+      ) : null}
 
       {/* Edit controls */}
       <div className="mt-2 flex gap-1">
         <button
+          type="button"
           onClick={() => setEditingLabels(!editingLabels)}
-          className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-surface-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           + Label
         </button>
         <button
+          type="button"
           onClick={() => setEditingAssignees(!editingAssignees)}
-          className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-surface-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           + Assignee
         </button>
         <button
+          type="button"
           onClick={() => setEditingDueDate(!editingDueDate)}
-          className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-surface-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+          className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
-          📅 Due
+          Due
         </button>
       </div>
 
@@ -193,7 +204,7 @@ export function CardItem({
             value={labelInput}
             onChange={(e) => setLabelInput(e.target.value)}
             placeholder="Label name"
-            className="flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
+            className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
           />
           <button
             onClick={() => {
@@ -203,7 +214,7 @@ export function CardItem({
                 setEditingLabels(false);
               }
             }}
-            className="rounded-md border border-border bg-accent px-2 py-1 text-xs font-bold text-accent-foreground"
+            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             Add
           </button>
@@ -217,7 +228,7 @@ export function CardItem({
             value={assigneeInput}
             onChange={(e) => setAssigneeInput(e.target.value)}
             placeholder="User ID"
-            className="flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
+            className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
           />
           <button
             onClick={() => {
@@ -230,7 +241,7 @@ export function CardItem({
                 setEditingAssignees(false);
               }
             }}
-            className="rounded-md border border-border bg-accent px-2 py-1 text-xs font-bold text-accent-foreground"
+            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             Add
           </button>
@@ -244,14 +255,14 @@ export function CardItem({
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            className="flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
+            className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
           />
           <button
             onClick={() => {
               onEditDueDate(card.id, dueDate || null);
               setEditingDueDate(false);
             }}
-            className="rounded-md border border-border bg-accent px-2 py-1 text-xs font-bold text-accent-foreground"
+            className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
           >
             Save
           </button>
@@ -299,7 +310,7 @@ export function AddCard({
           onAddStart();
           onAddChange("");
         }}
-        className="w-full rounded-md border-2 border-dashed border-border bg-surface-2 px-2 py-1.5 text-sm font-bold text-muted hover:bg-accent hover:text-accent-foreground transition-colors"
+        className="flex h-9 w-full items-center rounded-[3px] px-2 text-[13px] font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
       >
         + Add a card
       </button>
@@ -307,7 +318,7 @@ export function AddCard({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border-2 border-border bg-surface p-2 shadow-brutal">
+    <div className="flex flex-col gap-2 rounded-[3px] border border-border/20 bg-surface p-2">
       <input
         type="text"
         value={addTitle}
@@ -316,20 +327,20 @@ export function AddCard({
         onBlur={onAddSubmit}
         placeholder="Enter a card title…"
         autoFocus
-        className="w-full rounded-md border-2 border-border bg-background px-2 py-1 text-sm font-bold outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
+        className="w-full rounded-[3px] border border-border/20 bg-background px-2.5 py-1.5 text-sm font-medium text-foreground outline-none placeholder:text-muted focus:border-foreground focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
       />
       <div className="flex justify-end gap-2">
         <button
           type="button"
           onClick={onAddCancel}
-          className="rounded-md border-2 border-border bg-surface-2 px-3 py-1 text-xs font-bold text-surface-foreground hover:bg-surface transition-colors"
+          className="inline-flex h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={onAddSubmit}
-          className="rounded-md border-2 border-border bg-accent px-3 py-1 text-xs font-bold text-accent-foreground hover:opacity-90 transition-opacity"
+          className="inline-flex h-8 items-center rounded-[3px] bg-primary px-3 text-xs font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           Add
         </button>
