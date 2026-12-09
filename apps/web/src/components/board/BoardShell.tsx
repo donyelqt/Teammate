@@ -582,7 +582,7 @@ useEffect(() => {
       ) : null}
       <main id="main" className="flex-1 overflow-x-auto">
         <div className="flex items-start gap-4 px-5 py-6 sm:px-7">
-          {lists.map((list, listIndex) => {
+          {lists.map((list) => {
             const cards = cardState.cards.filter(
               (card) => card.list_id === list.id,
             );
@@ -678,29 +678,27 @@ useEffect(() => {
                     />
                   ))}
                 </div>
-                {listIndex === 0 ? (
-                  <div className="mt-3">
-                    <AddCard
-                      adding={addingToListId === list.id}
-                      addTitle={addTitle}
-                      onAddStart={() => {
-                        setAddingToListId(list.id);
-                        setAddTitle("");
-                      }}
-                      onAddChange={setAddTitle}
-                      onAddSubmit={() => {
-                        const target = addingToListId;
-                        setAddingToListId(null);
-                        const title = addTitle;
-                        setAddTitle("");
-                        if (target) {
-                          void createCard(target, title);
-                        }
-                      }}
-                      onAddCancel={() => setAddingToListId(null)}
-                    />
-                  </div>
-                ) : null}
+                <div className="mt-3">
+                  <AddCard
+                    adding={addingToListId === list.id}
+                    addTitle={addTitle}
+                    onAddStart={() => {
+                      setAddingToListId(list.id);
+                      setAddTitle("");
+                    }}
+                    onAddChange={setAddTitle}
+                    onAddSubmit={() => {
+                      const target = addingToListId;
+                      setAddingToListId(null);
+                      const title = addTitle;
+                      setAddTitle("");
+                      if (target) {
+                        void createCard(target, title);
+                      }
+                    }}
+                    onAddCancel={() => setAddingToListId(null)}
+                  />
+                </div>
               </section>
             );
           })}
