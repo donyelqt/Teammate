@@ -505,7 +505,7 @@ useEffect(() => {
         <button
           type="button"
           onClick={refresh}
-          className="inline-flex min-h-11 items-center rounded-[3px] bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          className="inline-flex min-h-11 items-center rounded-[3px] bg-primary px-5 text-sm font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           Retry
         </button>
@@ -550,7 +550,7 @@ useEffect(() => {
             <button
               type="button"
               onClick={() => setActivityPanelOpen((v) => !v)}
-              className="ml-2 inline-flex min-h-8 items-center rounded-[3px] border border-border/20 px-3 text-xs font-semibold text-foreground transition-colors duration-150 ease-out hover:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              className="ml-2 inline-flex min-h-8 items-center rounded-[3px] border border-border/20 px-3 text-xs font-semibold text-foreground transition-[border-color,transform] duration-150 ease-out hover:border-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               Activity
             </button>
