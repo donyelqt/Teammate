@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const VERTEX_SOURCE = `
 attribute vec2 aPosition;
@@ -147,8 +147,23 @@ function parseColor(value: string): [number, number, number] {
   ];
 }
 
+export function HeroFieldFallback() {
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 overflow-hidden"
+      style={{
+        backgroundColor: "var(--color-background)",
+        backgroundImage:
+          "radial-gradient(ellipse 90% 65% at 72% 22%, color-mix(in srgb, var(--color-foreground) 13%, transparent), transparent 62%), radial-gradient(ellipse 80% 60% at 18% 88%, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent 65%), repeating-radial-gradient(circle at 68% 30%, transparent 0 52px, color-mix(in srgb, var(--color-foreground) 6%, transparent) 52px 53px)",
+      }}
+    />
+  );
+}
+
 export function HeroField() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [painted, setPainted] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -294,8 +309,9 @@ export function HeroField() {
     );
     intersectionObserver.observe(canvas);
 
-    if (motion.matches) render();
-    else start();
+    render();
+    setPainted(true);
+    if (!motion.matches) start();
 
     return () => {
       disposed = true;
@@ -308,10 +324,13 @@ export function HeroField() {
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full"
-    />
+    <>
+      <HeroFieldFallback />
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-700 ease-out ${painted ? "opacity-100" : "opacity-0"}`}
+      />
+    </>
   );
 }
