@@ -535,6 +535,16 @@ useEffect(() => {
           <h1 className="text-[20px] font-bold tracking-[-0.03em] text-foreground sm:text-[22px]">
             {boardName}
           </h1>
+          <p
+            role="status"
+            className="flex items-center gap-1.5 text-xs font-medium text-muted"
+          >
+            <span
+              aria-hidden="true"
+              className={`size-1.5 rounded-full ${cardState.pending.size > 0 ? "bg-warning" : "bg-success"}`}
+            />
+            {cardState.pending.size > 0 ? "Saving…" : "Synced"}
+          </p>
           <nav aria-label="Board" className="ml-auto flex items-center gap-1">
             {boardWorkspaceId ? (
               <>
