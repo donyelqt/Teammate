@@ -56,10 +56,6 @@ export function WorkspaceSwitcher({
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const currentWorkspace = workspaces.find(
-    (w) => w.id === currentWorkspaceId,
-  );
-
   useEffect(() => {
     if (!isOpen) {
       setShowCreateForm(false);
@@ -168,18 +164,35 @@ export function WorkspaceSwitcher({
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-label={`Switch to ${currentWorkspace ? currentWorkspace.name : "select workspace"}`}
-        className="workspace-switcher-trigger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded"
-      >
-        <span className="workspace-switcher-current">
-          {currentWorkspace ? initialsOf(currentWorkspace.name) : "?"}
-        </span>
-      </button>
+      <div className="flex flex-col gap-1.5 max-sm:flex-row">
+        {workspaces.map((ws) => (
+          <button
+            key={ws.id}
+            type="button"
+            onClick={() => handleSelect(ws.id)}
+            aria-label={ws.name}
+            aria-pressed={ws.id === currentWorkspaceId}
+            title={ws.name}
+            className={`grid size-10 place-items-center rounded-[6px] text-xs font-bold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ${
+              ws.id === currentWorkspaceId
+                ? "bg-[var(--color-foreground)] text-[var(--color-background)]"
+                : "text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-foreground)]"
+            }`}
+          >
+            {initialsOf(ws.name)}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-label="Open workspace menu"
+          className="workspace-switcher-trigger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded"
+        >
+          <span className="workspace-switcher-current">+</span>
+        </button>
+      </div>
 
       {isOpen && (
         <div className="workspace-switcher-dropdown">
