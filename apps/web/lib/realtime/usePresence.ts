@@ -177,7 +177,7 @@ export function usePresence(
     const userId = userIdRef.current;
     const session = sessionRef.current;
     if (repo && userId && session) {
-      void repo.upsert(cardId, userId, session);
+      void repo.upsert(cardId, userId, session).catch(() => {});
     }
   };
 
@@ -186,7 +186,7 @@ export function usePresence(
     const repo = repoRef.current;
     const session = sessionRef.current;
     if (repo && session) {
-      void repo.delete(cardId, session);
+      void repo.delete(cardId, session).catch(() => {});
     }
     // remove from local state
     setPresenceByCard((prev) => {
@@ -204,7 +204,7 @@ export function usePresence(
       const session = sessionRef.current;
       if (repo && session) {
         for (const cid of editing) {
-          void repo.delete(cid, session);
+          void repo.delete(cid, session).catch(() => {});
         }
       }
     };
