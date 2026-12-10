@@ -517,11 +517,11 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section data-hero-pin className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
+        <section data-hero-pin className="relative isolate border-b border-[var(--color-border)]">
           <HeroField />
           <p
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 -bottom-[0.23em] z-0 text-center text-[clamp(4.5rem,13vw,11rem)] leading-[0.78] font-bold tracking-[-0.05em] whitespace-nowrap text-[var(--color-foreground)] opacity-10 select-none"
+            className="pointer-events-none absolute inset-x-0 top-full z-0 mt-[0.08em] hidden text-center text-[clamp(4.5rem,13vw,11rem)] leading-[0.78] font-bold tracking-[-0.05em] whitespace-nowrap text-[var(--color-foreground)] opacity-10 select-none min-[1024px]:block"
           >
             Teammate.
           </p>
