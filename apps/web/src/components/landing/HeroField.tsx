@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  HERO_FIELD_ACCENT_PATHS,
+  HERO_FIELD_INK_PATHS,
+  HERO_FIELD_PORTRAIT_ACCENT_PATHS,
+  HERO_FIELD_PORTRAIT_INK_PATHS,
+} from "./heroFieldPaths";
 
 const VERTEX_SOURCE = `
 attribute vec2 aPosition;
@@ -152,12 +158,53 @@ export function HeroFieldFallback() {
     <div
       aria-hidden="true"
       className="absolute inset-0 overflow-hidden"
-      style={{
-        backgroundColor: "var(--color-background)",
-        backgroundImage:
-          "radial-gradient(ellipse 90% 65% at 72% 22%, color-mix(in srgb, var(--color-foreground) 13%, transparent), transparent 62%), radial-gradient(ellipse 80% 60% at 18% 88%, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent 65%), repeating-radial-gradient(circle at 68% 30%, transparent 0 52px, color-mix(in srgb, var(--color-foreground) 6%, transparent) 52px 53px)",
-      }}
-    />
+      style={{ backgroundColor: "var(--color-background)", containerType: "size" }}
+    >
+      <div className="absolute inset-0 [@container(max-aspect-ratio:1/1)]:[mask-image:linear-gradient(to_bottom,transparent_0,transparent_4%,black_36%,black_100%)]">
+        <div className="absolute inset-0 [mask-image:linear-gradient(to_right,transparent_0,black_3.5%,black_96.5%,transparent_100%)]">
+          <div className="absolute inset-0 [mask-image:linear-gradient(to_right,transparent_0,transparent_38%,rgba(0,0,0,0.04)_45%,rgba(0,0,0,0.64)_50%,black_53%,black_100%)] [@container(max-aspect-ratio:1/1)]:[mask-image:none]">
+            <svg
+              viewBox="0 0 2600 1000"
+              preserveAspectRatio="xMidYMid slice"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-full w-full opacity-[0.82] [@container(max-aspect-ratio:1/1)]:hidden"
+            >
+              <g stroke="var(--color-foreground)" strokeWidth={2.4}>
+                {HERO_FIELD_INK_PATHS.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </g>
+              <g stroke="var(--color-primary)" strokeWidth={2.4}>
+                {HERO_FIELD_ACCENT_PATHS.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </g>
+            </svg>
+            <svg
+              viewBox="0 0 1000 1300"
+              preserveAspectRatio="xMidYMid slice"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="hidden h-full w-full opacity-[0.573] [@container(max-aspect-ratio:1/1)]:block [@container(max-aspect-ratio:3/5)]:opacity-[0.25]"
+            >
+              <g stroke="var(--color-foreground)" strokeWidth={3}>
+                {HERO_FIELD_PORTRAIT_INK_PATHS.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </g>
+              <g stroke="var(--color-primary)" strokeWidth={3}>
+                {HERO_FIELD_PORTRAIT_ACCENT_PATHS.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </g>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -329,7 +376,7 @@ export function HeroField() {
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-700 ease-out ${painted ? "opacity-100" : "opacity-0"}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-[180ms] ease-out ${painted ? "opacity-100" : "opacity-0"}`}
       />
     </>
   );
