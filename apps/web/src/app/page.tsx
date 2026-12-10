@@ -471,7 +471,7 @@ export default function Home() {
       className="min-h-screen bg-[var(--color-background)] font-normal text-[var(--color-foreground)]"
     >
       <LandingMotion>
-      <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-background)]">
+      <header data-site-header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-background)] will-change-transform">
         <div className="mx-auto flex h-[68px] w-[min(1240px,calc(100%-64px))] items-center gap-5">
           <Link
             href="/"
