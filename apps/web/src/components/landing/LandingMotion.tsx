@@ -137,7 +137,7 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       );
 
       /*
-       * Hero board journey (desktop only, about five seconds of
+       * Hero board journey (desktop only, about ten seconds of
        * scrolling): the hero pins while its copy exits and the whole
        * board travels to the stage centre, scaled up. Inside it, the
        * red card travels from Now to Done while captions swap. The
@@ -197,7 +197,7 @@ export function LandingMotion({ children }: { children: ReactNode }) {
           scrollTrigger: {
             trigger: heroPin,
             start: "top top",
-            end: "+=150%",
+            end: "+=300%",
             scrub: 1,
             pin: true,
             anticipatePin: 1,
