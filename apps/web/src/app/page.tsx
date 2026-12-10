@@ -864,8 +864,9 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="border-b border-[var(--color-border)]">
-          <div data-reveal className="mx-auto w-full max-w-[1240px] px-5 py-16 sm:px-8 sm:py-20">
+        <section className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
+          <HeroField />
+          <div data-reveal className="relative mx-auto w-full max-w-[1240px] px-5 py-16 sm:px-8 sm:py-20">
             <h2 data-motion-heading className="max-w-[14ch] text-[clamp(2.5rem,4.8vw,4rem)] leading-[0.98] font-bold tracking-[-0.05em] text-balance">
               Put the next card on the board.
             </h2>
