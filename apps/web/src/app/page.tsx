@@ -169,6 +169,7 @@ function BoardPreview() {
   return (
     <div
       role="img"
+      data-hero-board
       aria-label="Example Teammate board with three lists, labels, assignees, due dates, comments, and a live editing mark on one card."
       className="overflow-hidden rounded-[8px] border border-[var(--color-rule-strong)] bg-[var(--color-background)] shadow-[0_1px_0_rgba(23,22,20,0.04)]"
     >
@@ -211,7 +212,7 @@ function BoardPreview() {
               2
             </span>
           </div>
-          <article className="rounded border border-[var(--color-primary)] bg-[var(--color-background)] p-[9px] shadow-[0_0_0_1px_var(--color-primary),0_1px_1px_rgba(23,22,20,0.03)]">
+          <article data-hero-card className="rounded border border-[var(--color-primary)] bg-[var(--color-background)] p-[9px] shadow-[0_0_0_1px_var(--color-primary),0_1px_1px_rgba(23,22,20,0.03)]">
             <div className="mb-1.5 flex flex-wrap gap-1">
               <span className="inline-flex h-4 items-center rounded-[2px] border border-[var(--color-red-soft)] bg-[var(--color-red-wash)] px-1.5 text-[9.5px] leading-none font-medium text-[var(--color-primary)]">
                 sync
@@ -227,7 +228,7 @@ function BoardPreview() {
               <span aria-hidden="true" className="size-1 rounded-full bg-current" />
               ar is editing
             </span>
-            <div className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
+            <div data-hero-card-meta className="mt-2 flex items-center gap-2 text-[9.5px] text-[var(--color-faint)]">
               <span className="inline-flex items-center gap-[3px] whitespace-nowrap text-[var(--color-muted)]">
                 <CalendarIcon />
                 Today
@@ -516,10 +517,10 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
+        <section data-hero-pin className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
           <HeroField />
           <div className="relative mx-auto grid w-[min(1240px,calc(100%-64px))] gap-12 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
-            <div>
+            <div data-hero-copy>
               <h1 className="max-w-[14ch] text-[clamp(3rem,5.2vw,4.75rem)] leading-[0.99] font-bold tracking-[-0.052em] text-balance">
                 Change a card. It is already there.
               </h1>
@@ -543,6 +544,23 @@ export default function Home() {
             </div>
 
             <BoardPreview />
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-[4%] z-20 hidden flex-col items-center min-[1024px]:flex"
+          >
+            <p
+              data-hero-stage-1
+              className="text-[15px] font-medium text-[var(--color-muted)]"
+            >
+              Watch this card move.
+            </p>
+            <p
+              data-hero-stage-2
+              className="absolute text-[15px] font-medium text-[var(--color-muted)]"
+            >
+              Saving 1. Then Synced — in both windows.
+            </p>
           </div>
         </section>
 
