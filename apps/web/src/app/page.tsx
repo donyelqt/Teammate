@@ -519,7 +519,13 @@ export default function Home() {
       <main id="main">
         <section data-hero-pin className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
           <HeroField />
-          <div className="relative mx-auto grid w-[min(1240px,calc(100%-64px))] gap-12 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
+          <p
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 -bottom-[0.23em] z-0 text-center text-[clamp(4.5rem,13vw,11rem)] leading-[0.78] font-bold tracking-[-0.05em] whitespace-nowrap text-[var(--color-foreground)] opacity-10 select-none"
+          >
+            Teammate.
+          </p>
+          <div className="relative z-10 mx-auto grid w-[min(1240px,calc(100%-64px))] gap-12 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
             <div data-hero-copy>
               <h1 className="max-w-[14ch] text-[clamp(3rem,5.2vw,4.75rem)] leading-[0.99] font-bold tracking-[-0.052em] text-balance">
                 Change a card. It is already there.
