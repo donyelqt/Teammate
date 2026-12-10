@@ -517,7 +517,7 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section data-hero-pin className="relative isolate overflow-hidden border-b border-[var(--color-border)]">
+        <section data-hero-pin className="relative isolate flex min-h-[calc(100svh-68px)] flex-col overflow-hidden border-b border-[var(--color-border)]">
           <HeroField />
           <p
             aria-hidden="true"
@@ -525,7 +525,7 @@ export default function Home() {
           >
             Teammate.
           </p>
-          <div className="relative z-10 mx-auto grid w-[min(1240px,calc(100%-64px))] gap-12 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start lg:gap-14">
+          <div className="relative z-10 mx-auto grid w-[min(1240px,calc(100%-64px))] flex-1 content-center items-center gap-12 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-14">
             <div data-hero-copy>
               <h1 className="max-w-[14ch] text-[clamp(3rem,5.2vw,4.75rem)] leading-[0.99] font-bold tracking-[-0.052em] text-balance">
                 Change a card. It is already there.
@@ -569,6 +569,7 @@ export default function Home() {
             </p>
           </div>
         </section>
+
 
         <section
           id="sync"
