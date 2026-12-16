@@ -5,43 +5,10 @@ import { useEffect, useRef, type ReactNode } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
+import { setupHeadings } from "./motion/headings";
 
 let scrollTriggerRegistered = false;
 
-/**
- * Split a heading into masked words in place. The heading keeps an
- * aria-label so assistive tech reads the sentence, not the fragments.
- * Plain inline-block masks only — if this never runs, the heading is
- * untouched and fully visible.
- */
-function splitWords(heading: HTMLElement): HTMLElement[] {
-  const text = heading.textContent?.trim() ?? "";
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-
-  heading.setAttribute("aria-label", text);
-  heading.textContent = "";
-
-  const inners: HTMLElement[] = [];
-  words.forEach((word, index) => {
-    const mask = document.createElement("span");
-    mask.setAttribute("aria-hidden", "true");
-    mask.className = "inline-block overflow-hidden align-bottom";
-
-    const inner = document.createElement("span");
-    inner.className = "inline-block will-change-transform";
-    inner.textContent = word;
-
-    mask.appendChild(inner);
-    heading.appendChild(mask);
-    if (index < words.length - 1) {
-      heading.appendChild(document.createTextNode(" "));
-    }
-    inners.push(inner);
-  });
-
-  return inners;
-}
 
 const CLOCK_LABELS = ["00:00", "00:07", "01:00", "01:00+"] as const;
 
@@ -247,21 +214,7 @@ export function LandingMotion({ children }: { children: ReactNode }) {
 
 
       /* Section headings: masked word reveal, once. */
-      q<HTMLElement>("[data-motion-heading]").forEach((heading) => {
-        const words = splitWords(heading);
-        if (words.length === 0) return;
-        gsap.fromTo(
-          words,
-          { yPercent: 110 },
-          {
-            yPercent: 0,
-            duration: 1,
-            ease: "power4.out",
-            stagger: 0.055,
-            scrollTrigger: { trigger: heading, start: "top 84%", once: true },
-          },
-        );
-      });
+      setupHeadings(q);
 
       /* Supporting blocks: fade-up, once. */
       q("[data-reveal]").forEach((el) => {
