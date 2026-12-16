@@ -21,6 +21,7 @@ import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
 import { createClient } from "@/lib/supabase/client";
 import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
+import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
 import {
   createCommentRepository,
   toComment,
@@ -420,45 +421,9 @@ export function BoardShell({ boardId }: { boardId: string }) {
     });
   }, [load]);
 
-  if (loading) {
-    return (
-      <div className="flex min-h-[100dvh] items-center justify-center">
-        <p className="text-sm font-medium text-muted">
-          Loading board…
-        </p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 px-5">
-        <p
-          role="alert"
-          className="max-w-md border-l-2 border-error bg-surface px-4 py-3 text-sm font-medium text-error"
-        >
-          {error}
-        </p>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex min-h-11 items-center rounded-[3px] bg-primary px-5 text-sm font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (lists.length === 0) {
-    return (
-      <div className="flex min-h-[100dvh] items-center justify-center px-5">
-        <p className="text-sm font-medium text-muted">
-          No lists yet. Add one to get started.
-        </p>
-      </div>
-    );
-  }
+  if (loading) return <BoardLoading />;
+  if (error) return <BoardError error={error} onRetry={refresh} />;
+  if (lists.length === 0) return <BoardEmpty />;
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
