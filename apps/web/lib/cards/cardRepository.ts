@@ -47,7 +47,7 @@ interface CardRepository {
     position: number;
     userId: UserId;
   }): Promise<Card>;
-  update(cardId: CardId, patch: { title?: string; labels?: string[]; assignee_ids?: string[]; due_at?: string | null }): Promise<Card>;
+  update(cardId: CardId, patch: { title?: string | undefined; labels?: string[] | undefined; assignee_ids?: string[] | undefined; due_at?: string | null | undefined }): Promise<Card>;
   move(cardId: CardId, listId: ListId, position: number): Promise<void>;
   delete(cardId: CardId): Promise<void>;
 }
@@ -87,7 +87,7 @@ export function createCardRepository(
       if (error) throw new Error(error.message);
       return toCard(data)!;
     },
-    async update(cardId: CardId, patch: { title?: string; labels?: string[]; assignee_ids?: string[]; due_at?: string | null }): Promise<Card> {
+    async update(cardId: CardId, patch: { title?: string | undefined; labels?: string[] | undefined; assignee_ids?: string[] | undefined; due_at?: string | null | undefined }): Promise<Card> {
       const { data, error } = await client
         .from("cards")
         .update({

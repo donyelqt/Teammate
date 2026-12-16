@@ -1,4 +1,4 @@
-import type { CardId, ListId } from "@teammate/shared";
+import type { CardId, ListId, UserId } from "@teammate/shared";
 
 /**
  * A write waiting for the network. Mirrors the mutations the card reducer
@@ -6,8 +6,8 @@ import type { CardId, ListId } from "@teammate/shared";
  * calls the optimistic path would have made.
  */
 export type QueuedWrite =
-  | { kind: "create"; cardId: CardId; listId: ListId; title: string; position: number; userId: string }
-  | { kind: "update"; cardId: CardId; title?: string; labels?: readonly string[]; assignee_ids?: readonly CardId[]; due_at?: string | null }
+  | { kind: "create"; cardId: CardId; listId: ListId; title: string; position: number; userId: UserId }
+  | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: CardId[] | undefined; due_at?: string | null | undefined }
   | { kind: "delete"; cardId: CardId }
   | { kind: "move"; cardId: CardId; listId: ListId; position: number };
 
