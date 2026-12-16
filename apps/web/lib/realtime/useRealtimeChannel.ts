@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BoardId, CardId, ListId } from "@teammate/shared";
-import { isBoardId, isCardId, isListId } from "@teammate/shared";
+import { isBoardId, isCardId } from "@teammate/shared";
 import { createClient } from "../../src/lib/supabase/client";
+
+import { parseCardRow } from "../cards/cardRow";
 
 // --- Types ---
 
@@ -18,8 +20,8 @@ export interface CardRow {
   list_id: ListId;
   title: string;
   position: number;
-  labels: string[];
-  assignee_ids: CardId[];
+  labels: readonly string[];
+  assignee_ids: readonly CardId[];
   due_at: string | null;
 }
 
@@ -50,28 +52,12 @@ interface UseRealtimeChannelResult {
 /**
  * Narrow an external postgres row into a CardRow using the branded-id guards.
  * Returns null unless every field is present and every id verifies.
+ *
+ * This is the lenient face of parseCardRow, shared with the repository
+ * boundary so one set of field guards serves both.
  */
 export function toCardRow(row: unknown): CardRow | null {
-  if (!row || typeof row !== "object") return null;
-  // Row is an object; field-level validity is checked by the guards below.
-  const r = row as Record<string, unknown>;
-  if (!isCardId(r["id"])) return null;
-  if (!isListId(r["list_id"])) return null;
-  if (typeof r["title"] !== "string") return null;
-  if (typeof r["position"] !== "number") return null;
-  return {
-    id: r["id"],
-    list_id: r["list_id"],
-    title: r["title"],
-    position: r["position"],
-    labels: Array.isArray(r["labels"])
-      ? r["labels"].filter((label): label is string => typeof label === "string")
-      : [],
-    assignee_ids: Array.isArray(r["assignee_ids"])
-      ? r["assignee_ids"].filter((id): id is CardId => isCardId(id))
-      : [],
-    due_at: typeof r["due_at"] === "string" ? r["due_at"] : null,
-  };
+  return parseCardRow(row, "lenient");
 }
 
 /**
