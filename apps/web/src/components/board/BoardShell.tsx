@@ -18,6 +18,12 @@ import {
 } from "@/lib/cards/cardReducer";
 import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
+import {
+  OFFLINE_QUEUE_KEY,
+  partitionStaleWrites,
+  readStoredQueue,
+  writeStoredQueue,
+} from "@/lib/cards/offlineQueueStorage";
 import { createClient } from "@/lib/supabase/client";
 import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
@@ -52,6 +58,9 @@ const ListSchema = z.object({
   name: z.string(),
   position: z.number(),
 });
+
+/** A queued write older than this is discarded rather than replayed. */
+const STALE_WRITE_MS = 24 * 60 * 60 * 1000;
 
 interface BoardList {
   id: ListId;
@@ -140,6 +149,25 @@ export function BoardShell({ boardId }: { boardId: string }) {
     const supabase = createClient();
     repositoryRef.current = createCardRepository(supabase);
 
+    // Writes queued in a previous tab survive in storage. Replay the ones
+    // still recent; anything older than a day cannot be trusted to not
+    // clobber newer server state, so it is reported and discarded.
+    const stored = readStoredQueue(window.localStorage);
+    if (stored.length > 0) {
+      const { fresh, stale } = partitionStaleWrites(
+        stored,
+        Date.now(),
+        STALE_WRITE_MS,
+      );
+      if (fresh.length > 0) offlineQueue.restore(fresh.map((e) => e.write));
+      if (stale.length > 0) {
+        setNotice(
+          `${stale.length} offline ${stale.length === 1 ? "edit was" : "edits were"} too old to replay and ${stale.length === 1 ? "was" : "were"} dropped.`,
+        );
+      }
+      writeStoredQueue(window.localStorage, offlineQueue.snapshot(), Date.now());
+    }
+
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData?.session?.access_token;
     if (token) {
@@ -188,7 +216,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
 
     const cards = await repositoryRef.current.list(ids);
     dispatch({ type: "hydrate", cards });
-  }, [boardId]);
+  }, [boardId, offlineQueue]);
 
   useEffect(() => {
     let active = true;
@@ -264,6 +292,37 @@ export function BoardShell({ boardId }: { boardId: string }) {
     }, 1500);
     return () => clearInterval(timer);
   }, [notice, offlineQueue]);
+  // Mirror the queue into storage so a reload or a closed tab does not
+  // lose writes that never reached the server. An empty queue clears it.
+  useEffect(() => {
+    const writes = offlineQueue.snapshot();
+    if (writes.length === 0) {
+      try {
+        window.localStorage.removeItem(OFFLINE_QUEUE_KEY);
+      } catch {
+        // Storage being unavailable only costs persistence, never data.
+      }
+      return;
+    }
+    writeStoredQueue(window.localStorage, writes, Date.now());
+  }, [notice, offlineQueue, cardState]);
+  // Persist the restored queue before any tab left open can unload.
+  useEffect(() => {
+    const persist = () => {
+      const writes = offlineQueue.snapshot();
+      if (writes.length === 0) {
+        try {
+          window.localStorage.removeItem(OFFLINE_QUEUE_KEY);
+        } catch {
+          // Nothing to do; persistence is best-effort.
+        }
+        return;
+      }
+      writeStoredQueue(window.localStorage, writes, Date.now());
+    };
+    window.addEventListener("pagehide", persist);
+    return () => window.removeEventListener("pagehide", persist);
+  }, [offlineQueue]);
   const {
     presenceByCard,
     startEditing: startPresenceEditing,

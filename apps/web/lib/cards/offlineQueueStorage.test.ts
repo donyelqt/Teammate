@@ -1,0 +1,137 @@
+import type { CardId, ListId, UserId } from "@teammate/shared";
+import { describe, expect, it } from "vitest";
+
+import type { QueuedWrite } from "./offlineQueue";
+import {
+  OFFLINE_QUEUE_KEY,
+  readStoredQueue,
+  writeStoredQueue,
+} from "./offlineQueueStorage";
+
+const CARD_ID = "11111111-1111-4111-8111-111111111111" as CardId;
+const LIST_ID = "22222222-2222-4222-8222-222222222222" as ListId;
+const USER_ID = "33333333-3333-4333-8333-333333333333" as UserId;
+
+const UPDATE = {
+  kind: "update" as const,
+  cardId: CARD_ID,
+  title: "written while offline",
+};
+
+function memoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    key(index: number) {
+      return [...map.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
+describe("offline queue storage", () => {
+  it("round-trips writes with their original timestamps and order", () => {
+    const storage = memoryStorage();
+    const writes: QueuedWrite[] = [
+      UPDATE,
+      {
+        kind: "create",
+        cardId: CARD_ID,
+        listId: LIST_ID,
+        title: "a card",
+        position: 0,
+        userId: USER_ID,
+      },
+      { kind: "delete", cardId: CARD_ID },
+    ];
+    const stampedAt = 1700000000000;
+
+    writeStoredQueue(storage, writes, stampedAt);
+
+    const restored = readStoredQueue(storage);
+    expect(restored).toHaveLength(3);
+    expect(restored[0]!.write).toEqual(UPDATE);
+    expect(restored[1]!.write).toEqual(writes[1]);
+    expect(restored[2]!.write).toEqual({ kind: "delete", cardId: CARD_ID });
+    expect(restored.map((e) => e.queuedAt)).toEqual([
+      stampedAt,
+      stampedAt,
+      stampedAt,
+    ]);
+  });
+
+  it("preserves the timestamp a write already had", () => {
+    const storage = memoryStorage();
+    const earlier = 1600000000000;
+
+    writeStoredQueue(storage, [UPDATE], earlier);
+    const restored = readStoredQueue(storage);
+    expect(restored[0]!.queuedAt).toBe(earlier);
+
+    // A later save must not restamp a write that is still queued.
+    writeStoredQueue(storage, restored.map((e) => e.write), 1800000000000);
+    expect(readStoredQueue(storage)[0]!.queuedAt).toBe(earlier);
+  });
+
+  it("returns an empty queue when nothing is stored", () => {
+    expect(readStoredQueue(memoryStorage())).toEqual([]);
+  });
+
+  it("returns an empty queue instead of throwing on corrupt data", () => {
+    const storage = memoryStorage();
+    storage.setItem(OFFLINE_QUEUE_KEY, "{not json at all");
+    expect(readStoredQueue(storage)).toEqual([]);
+
+    storage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify({ nope: true }));
+    expect(readStoredQueue(storage)).toEqual([]);
+  });
+
+  it("drops malformed entries and keeps the valid ones", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      OFFLINE_QUEUE_KEY,
+      JSON.stringify([
+        { write: UPDATE, queuedAt: 1 },
+        { write: { kind: "bogus" }, queuedAt: 2 },
+        { write: UPDATE },
+        { queuedAt: 3 },
+        "not an object",
+        { write: { kind: "delete", cardId: "not-a-uuid" }, queuedAt: 4 },
+      ]),
+    );
+
+    const restored = readStoredQueue(storage);
+    expect(restored).toHaveLength(1);
+    expect(restored[0]!.write).toEqual(UPDATE);
+    expect(restored[0]!.queuedAt).toBe(1);
+  });
+
+  it("ignores a timestamp that is not a finite number", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      OFFLINE_QUEUE_KEY,
+      JSON.stringify([{ write: UPDATE, queuedAt: "long ago" }]),
+    );
+    expect(readStoredQueue(storage)).toEqual([]);
+  });
+
+  it("reads back what a cleared queue wrote", () => {
+    const storage = memoryStorage();
+    writeStoredQueue(storage, [UPDATE], 1700000000000);
+    writeStoredQueue(storage, [], 1700000001000);
+    expect(readStoredQueue(storage)).toEqual([]);
+  });
+});
