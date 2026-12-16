@@ -28,7 +28,7 @@ export type RealtimeCardEvent =
   | { event: "UPDATE"; card: CardRow }
   | { event: "DELETE"; cardId: CardId | null };
 
-export interface UseRealtimeChannelOptions {
+interface UseRealtimeChannelOptions {
   onEvent?: (event: RealtimeCardEvent) => void;
   enabled?: boolean;
   /**
@@ -38,7 +38,7 @@ export interface UseRealtimeChannelOptions {
   listIds?: readonly ListId[] | undefined;
 }
 
-export interface UseRealtimeChannelResult {
+interface UseRealtimeChannelResult {
   status: RealtimeStatus;
   error: string | null;
   lastEvent: RealtimeCardEvent | null;
