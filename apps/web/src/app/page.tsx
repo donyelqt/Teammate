@@ -7,7 +7,11 @@ import { HeroField } from "@/components/landing/HeroField";
 import { LandingMotion } from "@/components/landing/LandingMotion";
 import { SyncWindow } from "@/components/landing/SyncWindow";
 import { BoardPreview } from "@/components/landing/BoardPreview";
-import { Avatar, CalendarIcon } from "@/components/landing/LandingPrimitives";
+import {
+  Avatar,
+  CalendarIcon,
+  PRIMARY_BUTTON,
+} from "@/components/landing/LandingPrimitives";
 
 /* The landing page is specified light (white, ink, one red) regardless of the
    app theme, so pin the semantic tokens for this subtree to their light
@@ -34,8 +38,6 @@ const LANDING_LIGHT_TOKENS = {
   colorScheme: "light",
 } as CSSProperties;
 
-const PRIMARY_BUTTON =
-  "inline-flex min-h-11 items-center justify-center rounded-[4px] bg-[var(--color-primary)] px-5 text-[14px] font-medium tracking-[-0.14px] text-[var(--color-primary-foreground)] transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
 
 const SYNC_STEPS = [
   {
