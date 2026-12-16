@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CardId, ListId, UserId } from "@teammate/shared";
 
-import { createCardRepository } from "./cardRepository";
+import { createCardRepository, toCard } from "./cardRepository";
 
 const CARD_ID = "aaaaaaaa-1111-4111-8111-111111111111" as CardId;
 const LIST_ID = "bbbbbbbb-2222-4222-8222-222222222222" as ListId;
@@ -97,5 +97,34 @@ describe("card list", () => {
     expect(cards[0]?.labels).toEqual(["bug"]);
     expect(cards[0]?.assignee_ids).toEqual([USER_ID]);
     expect(cards[0]?.due_at).toBe("2026-12-31T00:00:00.000Z");
+  });
+});
+
+describe("toCard row parsing", () => {
+  it("keeps only string labels and valid UUID assignees from malformed arrays", () => {
+    const card = toCard({
+      id: CARD_ID,
+      list_id: LIST_ID,
+      title: "One card",
+      position: 1,
+      labels: ["bug", 5, null],
+      assignee_ids: [USER_ID, "not-a-uuid", 42],
+      due_at: "2026-12-31T00:00:00.000Z",
+    });
+    expect(card?.labels).toEqual(["bug"]);
+    expect(card?.assignee_ids).toEqual([USER_ID]);
+  });
+
+  it("defaults a non-string due_at to null", () => {
+    const card = toCard({
+      id: CARD_ID,
+      list_id: LIST_ID,
+      title: "One card",
+      position: 1,
+      due_at: 12345,
+    });
+    expect(card?.due_at).toBeNull();
+    expect(card?.labels).toEqual([]);
+    expect(card?.assignee_ids).toEqual([]);
   });
 });
