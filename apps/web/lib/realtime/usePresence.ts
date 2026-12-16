@@ -10,20 +10,20 @@ export type { CardPresence } from "@/lib/cards/presenceRepository";
 import type { UserId } from "@teammate/shared";
 import { isUserId } from "@teammate/shared";
 
-export interface UsePresenceOptions {
+interface UsePresenceOptions {
   boardId: string;
   cardId?: string;
   intervalMs?: number;
   ttlMs?: number;
 }
 
-export interface UsePresenceResult {
+interface UsePresenceResult {
   presenceByCard: Record<string, CardPresence[]>;
   startEditing: (cardId: string) => void;
   stopEditing: (cardId: string) => void;
 }
 
-export type PresenceRepositoryRef = ReturnType<
+type PresenceRepositoryRef = ReturnType<
   typeof createPresenceRepository
 >;
 
