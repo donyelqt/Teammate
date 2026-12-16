@@ -33,6 +33,13 @@ import {
   type CardPresence,
 } from "@/lib/realtime/usePresence";
 
+function isNetworkFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.message === "Failed to fetch") return true;
+  if (error.name === "TypeError") return true;
+  return error.message.includes("network") || error.message.includes("fetch");
+}
+
 type SavePatch = {
   title?: string | undefined;
   labels?: string[] | undefined;
@@ -219,7 +226,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
     reconnectedRef.current = false;
     offlineQueue.flush();
   }, [channelStatus, offlineQueue]);
-  // A drop only becomes visible after the replay finishes, so read the
+// A drop only becomes visible after the replay finishes, so read the
   // queue's counter inside the timer instead of in the same effect.
   // offlineQueue is a ref-owned singleton, so its identity never changes.
   useEffect(() => {
@@ -232,6 +239,18 @@ export function BoardShell({ boardId }: { boardId: string }) {
     }, 1000);
     return () => clearTimeout(timer);
   }, [channelStatus, offlineQueue]);
+  // Queued writes are re-attempted whenever the browser reports being
+  // online. A low-frequency watcher covers the case the realtime channel
+  // cannot: it can stay "subscribed" across a dropped connection, so no
+  // channel-status transition would ever fire a flush. The watcher does
+  // nothing while the queue is empty.
+  useEffect(() => {
+    if (offlineQueue.size() === 0) return;
+    const timer = setInterval(() => {
+      if (navigator.onLine) offlineQueue.flush();
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [notice, offlineQueue]);
   const {
     presenceByCard,
     startEditing: startPresenceEditing,
@@ -404,7 +423,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
           userId,
         });
         setNotice(
-          err instanceof Error && err.message === "Failed to fetch"
+          isNetworkFailure(err)
             ? "Offline. Card will sync when you're back."
             : err instanceof Error
               ? err.message
@@ -433,7 +452,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
           due_at: patch.due_at,
         });
         dispatch({ type: "ack", cardId });
-      } catch {
+      } catch (err: unknown) {
         // Keep the optimistic edit visible and replay it on reconnect.
         offlineQueue.enqueue({
           kind: "update",
@@ -443,7 +462,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
           assignee_ids: patch.assignee_ids,
           due_at: patch.due_at,
         });
-        setNotice("Offline. Edit will sync when you're back.");
+        setNotice(isNetworkFailure(err) ? "Offline. Edit will sync when you're back." : "Could not save card. Reload to resync.");
       }
     },
     [offlineQueue],
@@ -476,11 +495,11 @@ export function BoardShell({ boardId }: { boardId: string }) {
 try {
         await repo.delete(cardId);
         dispatch({ type: "ack", cardId });
-      } catch {
+      } catch (err: unknown) {
         // The card is gone from the screen already; replay the delete so
         // the server agrees when the connection returns.
         offlineQueue.enqueue({ kind: "delete", cardId });
-        setNotice("Offline. Delete will sync when you're back.");
+        setNotice(isNetworkFailure(err) ? "Offline. Delete will sync when you're back." : "Could not delete card. Reload to resync.");
       }
   }, [offlineQueue]);
 
@@ -495,10 +514,10 @@ try {
       try {
         await repo.move(cardId, listId, position);
         dispatch({ type: "ack", cardId });
-      } catch {
+      } catch (err: unknown) {
         // The card already sits in its new list on screen; replay the move.
         offlineQueue.enqueue({ kind: "move", cardId, listId, position });
-        setNotice("Offline. Move will sync when you're back.");
+        setNotice(isNetworkFailure(err) ? "Offline. Move will sync when you're back." : "Could not move card. Reload to resync.");
       }
     },
     [offlineQueue],
