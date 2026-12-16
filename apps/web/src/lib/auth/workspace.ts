@@ -1,8 +1,12 @@
-import { isWorkspaceId, type WorkspaceId } from "@teammate/shared";
+import {
+  isWorkspaceId,
+  isWorkspaceRole,
+  type WorkspaceId,
+  type WorkspaceRole,
+} from "@teammate/shared";
 
 import { createClient } from "../supabase/client";
 
-export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
 
 export interface WorkspaceMembership {
   readonly workspaceId: WorkspaceId;
@@ -19,10 +23,6 @@ export type MembershipFailure =
   | "not_a_member"
   | "lookup_failed";
 
-function isWorkspaceRole(value: unknown): value is WorkspaceRole {
-  const roles: readonly string[] = ["owner", "admin", "member", "viewer"];
-  return typeof value === "string" && roles.includes(value);
-}
 
 export async function resolveMembership(
   workspaceId: WorkspaceId,
