@@ -16,6 +16,7 @@ export interface OfflineQueue {
   flush(): void;
   size(): number;
   dropped(): number;
+  takeDropped(): number;
 }
 
 interface OfflineQueueOptions {
@@ -84,6 +85,12 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
     },
     dropped() {
       return dropped;
+    },
+    // Consuming so each drop is reported once, not on every later flush.
+    takeDropped() {
+      const count = dropped;
+      dropped = 0;
+      return count;
     },
   };
 }
