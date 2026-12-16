@@ -22,6 +22,11 @@ describe("toCardPresence", () => {
     expect(toCardPresence({ card_id: VALID.card_id })).toBeNull();
   });
 
+  it("rejects ids that are strings but not branded ids", () => {
+    expect(toCardPresence({ ...VALID, card_id: "not-a-card-id" })).toBeNull();
+    expect(toCardPresence({ ...VALID, user_id: "not-a-user-id" })).toBeNull();
+  });
+
   it("rejects non-object rows", () => {
     expect(toCardPresence(null)).toBeNull();
     expect(toCardPresence("row")).toBeNull();
