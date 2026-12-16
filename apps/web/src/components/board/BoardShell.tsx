@@ -70,6 +70,16 @@ export function BoardShell({ boardId }: { boardId: string }) {
     undefined,
     createCardState,
   );
+  // Set before the queue's first replay can land, because the queue is
+  // constructed below and its run callback closes over this ref.
+  const acknowledgeReplayRef = useRef<((cardId: CardId) => void) | null>(null);
+  acknowledgeReplayRef.current = (cardId: CardId) => {
+    dispatch({ type: "ack", cardId });
+    // A successful replay means the offline notice is stale.
+    setNotice((current) =>
+      current && current.startsWith("Offline.") ? null : current,
+    );
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -100,7 +110,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
               position: write.position,
               userId: write.userId,
             });
-            return;
+            break;
           case "update":
             await repo.update(write.cardId, {
               title: write.title,
@@ -108,14 +118,17 @@ export function BoardShell({ boardId }: { boardId: string }) {
               assignee_ids: write.assignee_ids,
               due_at: write.due_at,
             });
-            return;
+            break;
           case "delete":
             await repo.delete(write.cardId);
-            return;
+            break;
           case "move":
             await repo.move(write.cardId, write.listId, write.position);
-            return;
+            break;
         }
+        // Only fire once the repository call has succeeded, so the card
+        // leaves its pending "Saving…" state after a real replay.
+        acknowledgeReplayRef.current?.(write.cardId);
       },
     }),
   ).current;
