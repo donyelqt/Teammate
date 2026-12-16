@@ -25,12 +25,10 @@ import {
   toComment,
   type CardComment,
 } from "@/lib/cards/commentRepository";
-import { type ActivityEvent } from "@/components/board/ActivityPanel";
 import {
   usePresence,
   type CardPresence,
 } from "@/lib/realtime/usePresence";
-import { createActivityRepository } from "@/lib/activity/activityRepository";
 
 const ListSchema = z.object({
   id: z.string(),
@@ -72,9 +70,6 @@ export function BoardShell({ boardId }: { boardId: string }) {
   );
   const userIdRef = useRef<UserId | null>(null);
   const [commentsByCard, setCommentsByCard] = useState<Record<string, CardComment[]>>({});
-  const [_activityEvents, setActivityEvents] = useState<ActivityEvent[]>([]);
-  const [_activityLoading, setActivityLoading] = useState(false);
-  const [_activityPanelOpen, setActivityPanelOpen] = useState(false);
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
 
@@ -414,71 +409,6 @@ export function BoardShell({ boardId }: { boardId: string }) {
     [],
   );
 
-function toActivityRow(row: unknown): ActivityEvent | null {
-  if (!row || typeof row !== "object") return null;
-  const r = row as Record<string, unknown>;
-  if (typeof r.id !== "number") return null;
-  if (typeof r.actor_id !== "string") return null;
-  if (typeof r.kind !== "string") return null;
-  if (typeof r.created_at !== "string") return null;
-  const payload = r.payload;
-  const safePayload: Record<string, unknown> =
-    payload && typeof payload === "object"
-      ? (payload as Record<string, unknown>)
-      : {};
-  return {
-    id: r.id,
-    actor_id: r.actor_id,
-    kind: r.kind,
-    payload: safePayload,
-    created_at: r.created_at,
-  };
-}
-
-const loadActivity = useCallback(async () => {
-  setActivityLoading(true);
-  try {
-    const supabase = createClient();
-    const repo = createActivityRepository(supabase);
-    const events = await repo.list(boardId, 50);
-    setActivityEvents(events);
-  } finally {
-    setActivityLoading(false);
-  }
-}, [boardId]);
-
-useEffect(() => {
-  void loadActivity();
-}, [loadActivity]);
-
-useEffect(() => {
-  let active = true;
-  const supabase = createClient();
-  const channel = supabase
-    .channel(`activity:${boardId}`)
-    .on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "activity_events",
-        filter: `board_id=eq.${boardId}`,
-      },
-      (payload: { new: unknown }) => {
-        const event = toActivityRow(payload.new);
-        if (!event || !active) return;
-        setActivityEvents((prev) => {
-          if (prev.some((e) => e.id === event.id)) return prev;
-          return [event, ...prev];
-        });
-      },
-    )
-    .subscribe();
-  return () => {
-    active = false;
-    void supabase.removeChannel(channel);
-  };
-}, [boardId]);
 
   const refresh = useCallback(() => {
     setNotice(null);
@@ -563,13 +493,6 @@ useEffect(() => {
                 </Link>
               </>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setActivityPanelOpen((v) => !v)}
-              className="ml-2 inline-flex min-h-8 items-center rounded-[3px] border border-border/20 px-3 text-xs font-semibold text-foreground transition-[border-color,transform] duration-150 ease-out hover:border-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-            >
-              Activity
-            </button>
           </nav>
         </div>
       </header>
