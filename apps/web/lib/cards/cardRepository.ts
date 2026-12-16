@@ -3,6 +3,9 @@ import type { CardId, ListId, UserId } from "@teammate/shared";
 import { isCardId, isListId } from "@teammate/shared";
 import type { Card } from "./cardReducer";
 
+const CARD_SELECT =
+  "id, list_id, title, position, labels, assignee_ids, due_at";
+
 const CardRowSchema = {
   parse(row: unknown): Card {
     if (!row || typeof row !== "object") throw new Error("invalid card row");
@@ -53,7 +56,7 @@ export function createCardRepository(
       if (listIds.length === 0) return [];
       const { data, error } = await client
         .from("cards")
-        .select("id, list_id, title, position, labels, assignee_ids, due_at")
+        .select(CARD_SELECT)
         .in("list_id", listIds)
         .is("archived_at", null);
       if (error) throw new Error(error.message);
@@ -75,7 +78,7 @@ export function createCardRepository(
           position: input.position,
           created_by: input.userId,
         })
-        .select("id, list_id, title, position, labels, assignee_ids, due_at")
+        .select(CARD_SELECT)
         .single();
       if (error) throw new Error(error.message);
       return toCard(data)!;
@@ -90,7 +93,7 @@ export function createCardRepository(
           ...(patch.due_at !== undefined ? { due_at: patch.due_at } : {}),
         })
         .eq("id", cardId)
-        .select("id, list_id, title, position, labels, assignee_ids, due_at")
+        .select(CARD_SELECT)
         .single();
       if (error) throw new Error(error.message);
       return toCard(data)!;
