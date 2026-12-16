@@ -64,7 +64,10 @@ export function CardItem({
   return (
     <div
       draggable
-      onDragStart={() => onDragStart(card.id)}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", card.id);
+        onDragStart(card.id);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         onDragOver(card.id);
@@ -72,8 +75,9 @@ export function CardItem({
       onDragLeave={() => {
         onDragLeave();
       }}
-      onDrop={() => {
-        onDrop(card.id, card.id);
+      onDrop={(e) => {
+        const draggedId = e.dataTransfer.getData("text/plain") || card.id;
+        onDrop(draggedId, card.id);
       }}
       className={`group relative cursor-grab rounded-[3px] border border-border/15 bg-surface p-3 transition-[border-color,opacity] duration-150 ease-out hover:border-border/30 active:cursor-grabbing ${
         isDraggingOver ? "ring-2 ring-accent ring-offset-2" : ""
