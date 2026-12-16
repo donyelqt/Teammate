@@ -17,6 +17,8 @@ export interface OfflineQueue {
   size(): number;
   dropped(): number;
   takeDropped(): number;
+  snapshot(): QueuedWrite[];
+  restore(writes: readonly QueuedWrite[]): void;
 }
 
 interface OfflineQueueOptions {
@@ -91,6 +93,13 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
       const count = dropped;
       dropped = 0;
       return count;
+    },
+    snapshot() {
+      return [...pending];
+    },
+    // Replays only what storage validated; unknown writes are already gone.
+    restore(writes) {
+      pending.push(...writes);
     },
   };
 }
