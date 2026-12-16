@@ -2,6 +2,8 @@ import { ulid, ulidToUUID } from "ulid";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCardId, isCommentId, isUserId } from "@teammate/shared";
 
+const COMMENT_SELECT = "id, card_id, author_id, body, created_at";
+
 export interface CardComment {
   id: string;
   card_id: string;
@@ -50,7 +52,7 @@ export function createCommentRepository(
     async list(cardId: string): Promise<CardComment[]> {
       const { data, error } = await client
         .from("comments")
-        .select("id, card_id, author_id, body, created_at")
+        .select(COMMENT_SELECT)
         .eq("card_id", cardId)
         .order("created_at", { ascending: true });
       if (error) throw new Error(error.message);
@@ -66,7 +68,7 @@ export function createCommentRepository(
           body,
           author_id: authorId,
         })
-        .select("id, card_id, author_id, body, created_at")
+        .select(COMMENT_SELECT)
         .single();
       if (error) throw new Error(error.message);
       return toComment(data)!;
