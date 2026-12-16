@@ -1,0 +1,67 @@
+import type { UserId } from "@teammate/shared";
+import { isUserId } from "@teammate/shared";
+import type { QueuedWrite } from "@/../lib/cards/offlineQueue";
+import {
+  OFFLINE_QUEUE_KEY,
+  partitionStaleWrites,
+  readStoredQueue,
+  writeStoredQueue,
+} from "@/../lib/cards/offlineQueueStorage";
+
+export type { QueuedWrite };
+
+export interface StoredWriteEntry {
+  write: QueuedWrite;
+  queuedAt: number;
+}
+
+/**
+ * Queue reactivation on load. A write older than a day cannot be trusted to
+ * not clobber newer server state, so it is discarded rather than replayed.
+ */
+export function restoreStoredWrites(
+  storage: Storage,
+  now: number,
+  staleMs: number,
+): { fresh: QueuedWrite[]; stale: StoredWriteEntry[] } {
+  const stored = readStoredQueue(storage);
+  const { fresh, stale } = partitionStaleWrites(stored, now, staleMs);
+  return { fresh: fresh.map((e) => e.write), stale };
+}
+
+export function buildStaleNotice(dropped: number): string {
+  const singular = dropped === 1;
+  return `${dropped} offline ${singular ? "edit was" : "edits were"} too old to replay and ${singular ? "was" : "were"} dropped.`;
+}
+
+/**
+ * A Supabase access token carries the user id in the `sub` claim. The token
+ * is base64url encoded, so the payload tolerates the URL-safe alphabet.
+ * Returns null for any token whose payload cannot be read as a user id, so
+ * the caller can leave the identity unset rather than guess.
+ */
+export function resolveJwtUserId(token: string): UserId | null {
+  try {
+    const parts = token.split(".");
+    const payload = parts[1];
+    if (!payload) return null;
+    const decoded = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const sub = JSON.parse(decoded).sub;
+    if (!isUserId(sub)) return null;
+    return sub;
+  } catch {
+    return null;
+  }
+}
+
+export function persistQueue(storage: Storage, writes: readonly QueuedWrite[]): void {
+  if (writes.length === 0) {
+    try {
+      storage.removeItem(OFFLINE_QUEUE_KEY);
+    } catch {
+      // Storage being unavailable only costs persistence, never data.
+    }
+    return;
+  }
+  writeStoredQueue(storage, writes, Date.now());
+}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import { z } from "zod";
 import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
-import { isBoardId, isListId, isUserId } from "@teammate/shared";
+import { isBoardId, isListId } from "@teammate/shared";
 
 import {
   useRealtimeChannel,
@@ -18,13 +18,13 @@ import {
 } from "@/lib/cards/cardReducer";
 import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
-import {
-  OFFLINE_QUEUE_KEY,
-  partitionStaleWrites,
-  readStoredQueue,
-  writeStoredQueue,
-} from "@/lib/cards/offlineQueueStorage";
 import { createClient } from "@/lib/supabase/client";
+import {
+  buildStaleNotice,
+  persistQueue,
+  resolveJwtUserId,
+  restoreStoredWrites,
+} from "./useBoardCardSync";
 import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
@@ -152,39 +152,22 @@ export function BoardShell({ boardId }: { boardId: string }) {
     // Writes queued in a previous tab survive in storage. Replay the ones
     // still recent; anything older than a day cannot be trusted to not
     // clobber newer server state, so it is reported and discarded.
-    const stored = readStoredQueue(window.localStorage);
-    if (stored.length > 0) {
-      const { fresh, stale } = partitionStaleWrites(
-        stored,
-        Date.now(),
-        STALE_WRITE_MS,
-      );
-      if (fresh.length > 0) offlineQueue.restore(fresh.map((e) => e.write));
-      if (stale.length > 0) {
-        setNotice(
-          `${stale.length} offline ${stale.length === 1 ? "edit was" : "edits were"} too old to replay and ${stale.length === 1 ? "was" : "were"} dropped.`,
-        );
-      }
-      writeStoredQueue(window.localStorage, offlineQueue.snapshot(), Date.now());
-    }
+    const { fresh, stale } = restoreStoredWrites(
+      window.localStorage,
+      Date.now(),
+      STALE_WRITE_MS,
+    );
+    if (fresh.length > 0) offlineQueue.restore(fresh);
+    if (stale.length > 0) setNotice(buildStaleNotice(stale.length));
+    persistQueue(window.localStorage, offlineQueue.snapshot());
 
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData?.session?.access_token;
     if (token) {
-      try {
-        const parts = token.split(".");
-        const payload = parts[1]!;
-        if (!payload) throw new Error("no payload");
-        const sub = JSON.parse(
-          atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
-        ).sub;
-        if (sub && isUserId(sub)) {
-          userIdRef.current = sub;
-        }
-      } catch {
-        // A malformed token leaves userIdRef unset, so writes fail with the
-        // RLS error rather than being attributed to a stale identity.
-      }
+      const sub = resolveJwtUserId(token);
+      // A malformed token leaves userIdRef unset, so writes fail with the
+      // RLS error rather than being attributed to a stale identity.
+      if (sub) userIdRef.current = sub;
     }
 
     const { data: listRows, error: listError } = await supabase
@@ -295,31 +278,11 @@ export function BoardShell({ boardId }: { boardId: string }) {
   // Mirror the queue into storage so a reload or a closed tab does not
   // lose writes that never reached the server. An empty queue clears it.
   useEffect(() => {
-    const writes = offlineQueue.snapshot();
-    if (writes.length === 0) {
-      try {
-        window.localStorage.removeItem(OFFLINE_QUEUE_KEY);
-      } catch {
-        // Storage being unavailable only costs persistence, never data.
-      }
-      return;
-    }
-    writeStoredQueue(window.localStorage, writes, Date.now());
+    persistQueue(window.localStorage, offlineQueue.snapshot());
   }, [notice, offlineQueue, cardState]);
   // Persist the restored queue before any tab left open can unload.
   useEffect(() => {
-    const persist = () => {
-      const writes = offlineQueue.snapshot();
-      if (writes.length === 0) {
-        try {
-          window.localStorage.removeItem(OFFLINE_QUEUE_KEY);
-        } catch {
-          // Nothing to do; persistence is best-effort.
-        }
-        return;
-      }
-      writeStoredQueue(window.localStorage, writes, Date.now());
-    };
+    const persist = () => persistQueue(window.localStorage, offlineQueue.snapshot());
     window.addEventListener("pagehide", persist);
     return () => window.removeEventListener("pagehide", persist);
   }, [offlineQueue]);
