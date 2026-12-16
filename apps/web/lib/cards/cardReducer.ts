@@ -12,7 +12,7 @@ export interface Card {
 
 export type CardMutation =
   | { kind: "create"; card: Card }
-  | { kind: "update"; cardId: CardId; title?: string; labels?: string[]; assignee_ids?: CardId[]; due_at?: string | null }
+  | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: CardId[] | undefined; due_at?: string | null | undefined }
   | { kind: "delete"; cardId: CardId }
   | { kind: "move"; cardId: CardId; listId: ListId; position: number };
 

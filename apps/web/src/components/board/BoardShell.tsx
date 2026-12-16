@@ -17,6 +17,7 @@ import {
   type Card,
 } from "@/lib/cards/cardReducer";
 import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
+import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
 import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
@@ -31,6 +32,13 @@ import {
   usePresence,
   type CardPresence,
 } from "@/lib/realtime/usePresence";
+
+type SavePatch = {
+  title?: string | undefined;
+  labels?: string[] | undefined;
+  assignee_ids?: CardId[] | undefined;
+  due_at?: string | null | undefined;
+};
 
 const ListSchema = z.object({
   id: z.string(),
@@ -71,6 +79,39 @@ export function BoardShell({ boardId }: { boardId: string }) {
     null,
   );
   const userIdRef = useRef<UserId | null>(null);
+  const offlineQueue = useRef(
+    createOfflineQueue({
+      run: async (write: QueuedWrite) => {
+        const repo = repositoryRef.current;
+        if (!repo) throw new Error("repository not ready");
+        switch (write.kind) {
+          case "create":
+            await repo.create({
+              id: write.cardId,
+              listId: write.listId,
+              title: write.title,
+              position: write.position,
+              userId: write.userId,
+            });
+            return;
+          case "update":
+            await repo.update(write.cardId, {
+              title: write.title,
+              labels: write.labels,
+              assignee_ids: write.assignee_ids,
+              due_at: write.due_at,
+            });
+            return;
+          case "delete":
+            await repo.delete(write.cardId);
+            return;
+          case "move":
+            await repo.move(write.cardId, write.listId, write.position);
+            return;
+        }
+      },
+    }),
+  ).current;
   const [commentsByCard, setCommentsByCard] = useState<Record<string, CardComment[]>>({});
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
@@ -163,10 +204,34 @@ export function BoardShell({ boardId }: { boardId: string }) {
   }, []);
 
   const boardIdValue = isBoardId(boardId) ? boardId : (boardId as BoardId);
-  useRealtimeChannel(boardIdValue, {
+  const { status: channelStatus } = useRealtimeChannel(boardIdValue, {
     onEvent: handleEvent,
     listIds: listIdsRef.current,
   });
+  const reconnectedRef = useRef(false);
+  useEffect(() => {
+    if (channelStatus === "error") {
+      reconnectedRef.current = true;
+      return;
+    }
+    if (channelStatus !== "subscribed") return;
+    if (!reconnectedRef.current) return;
+    reconnectedRef.current = false;
+    offlineQueue.flush();
+  }, [channelStatus, offlineQueue]);
+  // A drop only becomes visible after the replay finishes, so read the
+  // queue's counter inside the timer instead of in the same effect.
+  // offlineQueue is a ref-owned singleton, so its identity never changes.
+  useEffect(() => {
+    if (channelStatus !== "subscribed") return;
+    if (!reconnectedRef.current) return;
+    const timer = setTimeout(() => {
+      if (offlineQueue.dropped() > 0) {
+        setNotice("Some offline edits did not reach the server and were dropped.");
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [channelStatus, offlineQueue]);
   const {
     presenceByCard,
     startEditing: startPresenceEditing,
@@ -328,23 +393,32 @@ export function BoardShell({ boardId }: { boardId: string }) {
         });
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        dispatch({
-          type: "optimistic",
-          mutation: { kind: "delete", cardId },
+        // The card is already on screen. Keep it there and replay the write
+        // when the connection returns instead of rolling it back.
+        offlineQueue.enqueue({
+          kind: "create",
+          cardId,
+          listId,
+          title: trimmed,
+          position,
+          userId,
         });
-        dispatch({ type: "ack", cardId });
         setNotice(
-          err instanceof Error ? err.message : "Could not create card",
+          err instanceof Error && err.message === "Failed to fetch"
+            ? "Offline. Card will sync when you're back."
+            : err instanceof Error
+              ? err.message
+              : "Could not create card",
         );
         setAddingToListId(listId);
         setAddTitle(trimmed);
       }
     },
-    [cardState.cards],
+    [cardState.cards, offlineQueue],
   );
 
   const saveCard = useCallback(
-    async (cardId: CardId, patch: { title?: string; labels?: string[]; assignee_ids?: CardId[]; due_at?: string | null }) => {
+    async (cardId: CardId, patch: SavePatch) => {
       const repo = repositoryRef.current;
       if (!repo) return;
       dispatch({
@@ -352,13 +426,27 @@ export function BoardShell({ boardId }: { boardId: string }) {
         mutation: { kind: "update", cardId, ...patch },
       });
       try {
-        await repo.update(cardId, patch);
+        await repo.update(cardId, {
+          title: patch.title,
+          labels: patch.labels,
+          assignee_ids: patch.assignee_ids,
+          due_at: patch.due_at,
+        });
         dispatch({ type: "ack", cardId });
       } catch {
-        setNotice("Could not save card. Reload to resync.");
+        // Keep the optimistic edit visible and replay it on reconnect.
+        offlineQueue.enqueue({
+          kind: "update",
+          cardId,
+          title: patch.title,
+          labels: patch.labels,
+          assignee_ids: patch.assignee_ids,
+          due_at: patch.due_at,
+        });
+        setNotice("Offline. Edit will sync when you're back.");
       }
     },
-    [],
+    [offlineQueue],
   );
   const onEditLabels = useCallback(
     (cardId: string, labels: string[]) => {
@@ -385,13 +473,16 @@ export function BoardShell({ boardId }: { boardId: string }) {
     const repo = repositoryRef.current;
     if (!repo) return;
     dispatch({ type: "optimistic", mutation: { kind: "delete", cardId } });
-    try {
-      await repo.delete(cardId);
-      dispatch({ type: "ack", cardId });
-    } catch {
-      setNotice("Could not delete card. Reload to resync.");
-    }
-  }, []);
+try {
+        await repo.delete(cardId);
+        dispatch({ type: "ack", cardId });
+      } catch {
+        // The card is gone from the screen already; replay the delete so
+        // the server agrees when the connection returns.
+        offlineQueue.enqueue({ kind: "delete", cardId });
+        setNotice("Offline. Delete will sync when you're back.");
+      }
+  }, [offlineQueue]);
 
   const moveCard = useCallback(
     async (cardId: CardId, listId: ListId, position: number) => {
@@ -405,10 +496,12 @@ export function BoardShell({ boardId }: { boardId: string }) {
         await repo.move(cardId, listId, position);
         dispatch({ type: "ack", cardId });
       } catch {
-        setNotice("Could not move card. Reload to resync.");
+        // The card already sits in its new list on screen; replay the move.
+        offlineQueue.enqueue({ kind: "move", cardId, listId, position });
+        setNotice("Offline. Move will sync when you're back.");
       }
     },
-    [],
+    [offlineQueue],
   );
 
 
