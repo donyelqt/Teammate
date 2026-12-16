@@ -1,11 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isUserId, isWorkspaceId } from "@teammate/shared";
+import {
+  isUserId,
+  isWorkspaceId,
+  isWorkspaceRole,
+  type WorkspaceRole,
+} from "@teammate/shared";
 
 export interface MemberSummary {
   userId: string;
   displayName: string;
   email: string;
-  role: "owner" | "admin" | "member" | "viewer";
+  role: WorkspaceRole;
 }
 
 export interface MemberRepository {
@@ -13,15 +18,9 @@ export interface MemberRepository {
   updateRole(
     workspaceId: string,
     userId: string,
-    role: "owner" | "admin" | "member" | "viewer",
+    role: WorkspaceRole,
   ): Promise<void>;
   regenerateSlug(workspaceId: string): Promise<string>;
-}
-
-const ROLES: readonly string[] = ["owner", "admin", "member", "viewer"];
-
-function isRole(value: unknown): value is MemberSummary["role"] {
-  return typeof value === "string" && ROLES.includes(value);
 }
 
 interface MemberRow {
@@ -42,7 +41,7 @@ function toMemberSummary(
 ): MemberSummary | null {
   if (!isUserId(row.user_id)) return null;
   if (!isWorkspaceId(row.workspace_id)) return null;
-  if (!isRole(row.role)) return null;
+  if (!isWorkspaceRole(row.role)) return null;
 
   const displayName =
     typeof user?.raw_user_meta_data?.display_name === "string"
