@@ -7,17 +7,9 @@ import {
   type ReactNode,
 } from "react";
 
-import {
-  type WorkspaceId,
-  type WorkspaceRole,
-} from "@teammate/shared";
+import { type WorkspaceId } from "@teammate/shared";
 
-export interface WorkspaceSummary {
-  id: WorkspaceId;
-  name: string;
-  slug: string;
-  role: WorkspaceRole;
-}
+import type { WorkspaceSummary } from "@/lib/workspaces/workspaceRepository";
 
 interface WorkspaceSwitcherProps {
   workspaces: WorkspaceSummary[];
