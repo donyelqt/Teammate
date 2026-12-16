@@ -1,38 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CardId, ListId, UserId } from "@teammate/shared";
-import { isCardId, isListId } from "@teammate/shared";
 import type { Card } from "./cardReducer";
+import { strictParseCardRow } from "./cardRow";
 
 const CARD_SELECT =
   "id, list_id, title, position, labels, assignee_ids, due_at";
 
-const CardRowSchema = {
-  parse(row: unknown): Card {
-    if (!row || typeof row !== "object") throw new Error("invalid card row");
-    const r = row as Record<string, unknown>;
-    if (!isCardId(r["id"])) throw new Error("invalid card id");
-    if (!isListId(r["list_id"])) throw new Error("invalid list id");
-    if (typeof r["title"] !== "string") throw new Error("invalid title");
-    if (typeof r["position"] !== "number") throw new Error("invalid position");
-    return {
-      id: r["id"] as CardId,
-      list_id: r["list_id"] as ListId,
-      title: r["title"] as string,
-      position: r["position"] as number,
-      labels: Array.isArray(r["labels"])
-        ? r["labels"].filter((label): label is string => typeof label === "string")
-        : [],
-      assignee_ids: Array.isArray(r["assignee_ids"])
-        ? r["assignee_ids"].filter((id): id is CardId => isCardId(id))
-        : [],
-      due_at: typeof r["due_at"] === "string" ? r["due_at"] : null,
-    };
-  },
-};
-
 export function toCard(row: unknown): Card | null {
   try {
-    return CardRowSchema.parse(row);
+    return strictParseCardRow(row);
   } catch {
     return null;
   }
