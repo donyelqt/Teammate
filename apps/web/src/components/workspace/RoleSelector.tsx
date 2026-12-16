@@ -2,12 +2,7 @@
 
 import { useCallback } from "react";
 
-interface MemberSummary {
-  userId: string;
-  displayName: string;
-  email: string;
-  role: "owner" | "admin" | "member" | "viewer";
-}
+import type { MemberSummary } from "@/lib/workspaces/memberRepository";
 
 interface RoleSelectorProps {
   workspaceId: string;
