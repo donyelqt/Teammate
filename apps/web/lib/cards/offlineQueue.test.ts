@@ -1,0 +1,120 @@
+import type { CardId, ListId } from "@teammate/shared";
+import { describe, expect, it, vi } from "vitest";
+
+import { createOfflineQueue } from "./offlineQueue";
+
+const CARD_ID = "11111111-1111-4111-8111-111111111111" as CardId;
+const LIST_ID = "22222222-2222-4222-8222-222222222222" as ListId;
+
+const UPDATE = {
+  kind: "update" as const,
+  cardId: CARD_ID,
+  title: "written while offline",
+};
+
+describe("offline queue", () => {
+  it("flushes queued writes in order when the network returns", async () => {
+    const sent: string[] = [];
+    const queue = createOfflineQueue({
+      run: async (m) => {
+        sent.push(m.kind === "update" ? m.title ?? "" : m.kind);
+      },
+    });
+
+    queue.enqueue(UPDATE);
+    queue.enqueue({ kind: "delete", cardId: CARD_ID });
+    expect(sent).toEqual([]);
+
+    queue.flush();
+    await vi.waitFor(() =>
+      expect(sent).toEqual(["written while offline", "delete"]),
+    );
+  });
+
+  it("stops the flush at the first failure and keeps the queue intact", async () => {
+    let attempts = 0;
+    const queue = createOfflineQueue({
+      run: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("offline");
+      },
+    });
+
+    queue.enqueue(UPDATE);
+    queue.enqueue({ kind: "delete", cardId: CARD_ID });
+    queue.flush();
+
+    await vi.waitFor(() => expect(attempts).toBe(1));
+    expect(queue.size()).toBe(2);
+  });
+
+  it("retries the failed write on the next flush", async () => {
+    let attempts = 0;
+    const sent: string[] = [];
+    const queue = createOfflineQueue({
+      run: async (m) => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("offline");
+        sent.push(m.kind === "update" ? m.title ?? "" : m.kind);
+      },
+    });
+
+    queue.enqueue(UPDATE);
+    queue.enqueue({
+      kind: "move",
+      cardId: CARD_ID,
+      listId: LIST_ID,
+      position: 0,
+    });
+    queue.flush();
+    await vi.waitFor(() => expect(attempts).toBe(1));
+
+    queue.flush();
+    await vi.waitFor(() =>
+      expect(sent).toEqual(["written while offline", "move"]),
+    );
+  });
+
+  it("drops a write that fails a second time without draining the rest", async () => {
+    const sent: string[] = [];
+    const queue = createOfflineQueue({
+      run: async (m) => {
+        if (m.kind === "update") throw new Error("rejected by the server");
+        sent.push(m.kind);
+      },
+    });
+
+    queue.enqueue(UPDATE);
+    queue.enqueue({ kind: "delete", cardId: CARD_ID });
+    queue.flush();
+    await vi.waitFor(() => expect(queue.size()).toBe(2));
+    expect(queue.dropped()).toBe(0);
+
+    queue.flush();
+    await vi.waitFor(() => expect(sent).toEqual(["delete"]));
+    expect(queue.size()).toBe(0);
+    expect(queue.dropped()).toBe(1);
+  });
+
+  it("keeps order across flushes and never sends during a busy flush", async () => {
+    const sent: string[] = [];
+    // The first write blocks the drain; the second flush call must not start
+    // a parallel drain while the first is still busy.
+    const gate = Promise.withResolvers<void>();
+    const queue = createOfflineQueue({
+      run: async (m) => {
+        sent.push(m.kind === "update" ? m.title ?? "" : m.kind);
+        await gate.promise;
+      },
+    });
+
+    queue.enqueue(UPDATE);
+    queue.enqueue({ kind: "delete", cardId: CARD_ID });
+    queue.flush();
+    queue.flush();
+    gate.resolve();
+    await vi.waitFor(() =>
+      expect(sent).toEqual(["written while offline", "delete"]),
+    );
+  });
+});
