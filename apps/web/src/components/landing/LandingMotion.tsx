@@ -10,6 +10,7 @@ import { setupFinaleParallax } from "./motion/finaleParallax";
 import { setupBoardStack } from "./motion/boardStack";
 import { setupClockAct } from "./motion/clockAct";
 import { setupSyncAct } from "./motion/syncAct";
+import { setupReveals } from "./motion/reveals";
 
 let scrollTriggerRegistered = false;
 
@@ -218,21 +219,7 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       /* Section headings: masked word reveal, once. */
       setupHeadings(q);
 
-      /* Supporting blocks: fade-up, once. */
-      q("[data-reveal]").forEach((el) => {
-        gsap.fromTo(
-          el,
-          { y: 28, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.9,
-            ease: "power3.out",
-            delay: Number(el.getAttribute("data-reveal-delay") ?? 0),
-            scrollTrigger: { trigger: el, start: "top 86%", once: true },
-          },
-        );
-      });
+      setupReveals(q);
 
       setupSyncAct(root, q);
 
