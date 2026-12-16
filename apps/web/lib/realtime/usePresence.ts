@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { createPresenceRepository } from "@/lib/cards/presenceRepository";
+import {
+  createPresenceRepository,
+  toCardPresence,
+  type CardPresence,
+} from "@/lib/cards/presenceRepository";
+
+export type { CardPresence } from "@/lib/cards/presenceRepository";
 import type { UserId } from "@teammate/shared";
 import { isUserId } from "@teammate/shared";
-
-export interface CardPresence {
-  card_id: string;
-  user_id: string;
-  editor_session: string;
-  last_seen: string;
-}
 
 export interface UsePresenceOptions {
   boardId: string;
@@ -91,18 +90,8 @@ export function usePresence(
             maybeNew !== undefined
               ? maybeNew
               : (payload as { old?: unknown }).old;
-          if (!row || typeof row !== "object") return;
-          const r = row as Record<string, unknown>;
-          if (typeof r.card_id !== "string") return;
-          if (typeof r.user_id !== "string") return;
-          if (typeof r.editor_session !== "string") return;
-          if (typeof r.last_seen !== "string") return;
-          const entry: CardPresence = {
-            card_id: r.card_id,
-            user_id: r.user_id,
-            editor_session: r.editor_session,
-            last_seen: r.last_seen,
-          };
+          const entry = toCardPresence(row);
+          if (!entry) return;
           setPresenceByCard((prev) => {
             const next: Record<string, CardPresence[]> = {};
             for (const [k, v] of Object.entries(prev)) {
