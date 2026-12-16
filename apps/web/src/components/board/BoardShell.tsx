@@ -19,7 +19,8 @@ import {
 } from "@/lib/cards/cardReducer";
 import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
 import { createClient } from "@/lib/supabase/client";
-import { AddCard, CardItem } from "@/components/card/Card";
+import { CardItem } from "@/components/card/Card";
+import { AddCard } from "@/components/card/AddCard";
 import {
   createCommentRepository,
   toComment,
