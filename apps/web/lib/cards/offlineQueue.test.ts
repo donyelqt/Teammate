@@ -96,6 +96,24 @@ describe("offline queue", () => {
     expect(queue.dropped()).toBe(1);
   });
 
+  it("reports a drop once, not on every later reconnect", async () => {
+    const queue = createOfflineQueue({
+      run: async (m) => {
+        if (m.kind === "update") throw new Error("rejected by the server");
+      },
+    });
+
+    queue.enqueue(UPDATE);
+    queue.flush();
+    await vi.waitFor(() => expect(queue.size()).toBe(1));
+
+    queue.flush();
+    await vi.waitFor(() => expect(queue.size()).toBe(0));
+    expect(queue.dropped()).toBe(1);
+    expect(queue.takeDropped()).toBe(1);
+    expect(queue.takeDropped()).toBe(0);
+  });
+
   it("keeps order across flushes and never sends during a busy flush", async () => {
     const sent: string[] = [];
     // The first write blocks the drain; the second flush call must not start

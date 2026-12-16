@@ -246,7 +246,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
     if (channelStatus !== "subscribed") return;
     if (!reconnectedRef.current) return;
     const timer = setTimeout(() => {
-      if (offlineQueue.dropped() > 0) {
+      if (offlineQueue.takeDropped() > 0) {
         setNotice("Some offline edits did not reach the server and were dropped.");
       }
     }, 1000);
