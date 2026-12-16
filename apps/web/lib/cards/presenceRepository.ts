@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { isCardId, isUserId } from "@teammate/shared";
+
 export interface CardPresence {
   card_id: string;
   user_id: string;
@@ -10,8 +12,8 @@ export interface CardPresence {
 export function toCardPresence(row: unknown): CardPresence | null {
   if (!row || typeof row !== "object") return null;
   const r = row as Record<string, unknown>;
-  if (typeof r.card_id !== "string") return null;
-  if (typeof r.user_id !== "string") return null;
+  if (!isCardId(r.card_id)) return null;
+  if (!isUserId(r.user_id)) return null;
   if (typeof r.editor_session !== "string") return null;
   if (typeof r.last_seen !== "string") return null;
   return {
