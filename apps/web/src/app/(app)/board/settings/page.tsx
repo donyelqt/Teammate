@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { use } from "react";
-import { isWorkspaceId } from "@teammate/shared";
+
 
 import { InviteBySlug } from "@/components/workspace/InviteBySlug";
 import { RoleSelector } from "@/components/workspace/RoleSelector";
+import { resolveSettingsFocus } from "./settingsFocus";
 import {
   createMemberRepository,
   type MemberSummary,
@@ -19,7 +20,7 @@ interface SettingsPageProps {
 
 export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const resolved = use(searchParams);
-  const workspaceId = resolved.workspaceId ?? "";
+  const focus = resolveSettingsFocus(resolved.workspaceId);
 
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [slug, setSlug] = useState("");
@@ -31,7 +32,12 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!workspaceId) return;
+    if (focus.kind === "absent") {
+      setError("Choose a board to open its workspace settings.");
+      setLoading(false);
+      return;
+    }
+    const workspaceId = focus.workspaceId;
     let cancelled = false;
 
     async function load() {
@@ -44,9 +50,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
-        const membership = isWorkspaceId(workspaceId)
-          ? await resolveMembership(workspaceId)
-          : { membership: null, reason: "lookup_failed" as const };
+        const membership = await resolveMembership(workspaceId);
 
         if (!membership.membership) {
           throw new Error("Not a member of this workspace");
@@ -83,7 +87,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [focus]);
 
   const handleRoleChange = async (
     wsId: string,
@@ -161,9 +165,9 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <div className="mt-8 flex flex-col gap-6">
         <InviteBySlug slug={slug} onInvite={handleInvite} />
 
-        {currentRole !== "viewer" && (
+        {currentRole !== "viewer" && focus.kind === "present" && (
           <RoleSelector
-            workspaceId={workspaceId}
+            workspaceId={focus.workspaceId}
             members={members}
             currentRole={currentRole}
             currentUserId={currentUserId}
