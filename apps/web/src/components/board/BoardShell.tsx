@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import Link from "next/link";
 import { ulid, ulidToUUID } from "ulid";
 import { z } from "zod";
 import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
@@ -22,6 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
+import { BoardHeader } from "./BoardHeader";
 import {
   createCommentRepository,
   toComment,
@@ -427,41 +427,11 @@ export function BoardShell({ boardId }: { boardId: string }) {
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
-      <header className="sticky top-0 z-10 border-b border-border/15 bg-background">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:px-7">
-          <h1 className="text-[20px] font-bold tracking-[-0.03em] text-foreground sm:text-[22px]">
-            {boardName}
-          </h1>
-          <p
-            role="status"
-            className="flex items-center gap-1.5 text-xs font-medium text-muted"
-          >
-            <span
-              aria-hidden="true"
-              className={`size-1.5 rounded-full ${cardState.pending.size > 0 ? "bg-warning" : "bg-success"}`}
-            />
-            {cardState.pending.size > 0 ? "Saving…" : "Synced"}
-          </p>
-          <nav aria-label="Board" className="ml-auto flex items-center gap-1">
-            {boardWorkspaceId ? (
-              <>
-                <Link
-                  href={`/board/settings?workspaceId=${boardWorkspaceId}`}
-                  className="inline-flex min-h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-                >
-                  Members
-                </Link>
-                <Link
-                  href={`/board/settings?workspaceId=${boardWorkspaceId}`}
-                  className="inline-flex min-h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-                >
-                  Settings
-                </Link>
-              </>
-            ) : null}
-          </nav>
-        </div>
-      </header>
+      <BoardHeader
+        boardName={boardName}
+        pending={cardState.pending.size > 0}
+        workspaceId={boardWorkspaceId}
+      />
       {notice ? (
         <p
           role="status"
