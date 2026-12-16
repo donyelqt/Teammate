@@ -1,0 +1,123 @@
+import { useState } from "react";
+
+import type { Card } from "@/../lib/cards/cardReducer";
+
+export function CardEditors({
+  card,
+  onEditLabels,
+  onEditAssignees,
+  onEditDueDate,
+}: {
+  card: Card;
+  onEditLabels: (cardId: string, labels: string[]) => void;
+  onEditAssignees: (cardId: string, assignee_ids: string[]) => void;
+  onEditDueDate: (cardId: string, due_at: string | null) => void;
+}) {
+  const [editingLabels, setEditingLabels] = useState(false);
+  const [editingAssignees, setEditingAssignees] = useState(false);
+  const [editingDueDate, setEditingDueDate] = useState(false);
+  const [labelInput, setLabelInput] = useState("");
+  const [assigneeInput, setAssigneeInput] = useState("");
+  const [dueDate, setDueDate] = useState(card.due_at || "");
+
+  return (
+    <>
+  {/* Edit controls */}
+  <div className={`mt-2 flex gap-1 transition-opacity duration-150 ease-out focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 ${editingLabels || editingAssignees || editingDueDate ? "opacity-100" : "opacity-0"}`}>
+    <button
+      type="button"
+      onClick={() => setEditingLabels(!editingLabels)}
+      className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-[color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+    >
+      + Label
+    </button>
+    <button
+      type="button"
+      onClick={() => setEditingAssignees(!editingAssignees)}
+      className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-[color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+    >
+      + Assignee
+    </button>
+    <button
+      type="button"
+      onClick={() => setEditingDueDate(!editingDueDate)}
+      className="rounded-[3px] px-2 py-1 text-xs font-medium text-muted transition-[color,transform] duration-150 ease-out hover:bg-surface-2 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+    >
+      Due
+    </button>
+  </div>
+
+  {/* Label input */}
+  {editingLabels && (
+    <div className="mt-2 flex gap-1">
+      <input
+        value={labelInput}
+        onChange={(e) => setLabelInput(e.target.value)}
+        placeholder="Label name"
+        className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
+      />
+      <button
+        onClick={() => {
+          if (labelInput.trim()) {
+            onEditLabels(card.id, [...(card.labels ?? []), labelInput.trim()]);
+            setLabelInput("");
+            setEditingLabels(false);
+          }
+        }}
+        className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+      >
+        Add
+      </button>
+    </div>
+  )}
+
+  {/* Assignee input */}
+  {editingAssignees && (
+    <div className="mt-2 flex gap-1">
+      <input
+        value={assigneeInput}
+        onChange={(e) => setAssigneeInput(e.target.value)}
+        placeholder="User ID"
+        className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
+      />
+      <button
+        onClick={() => {
+          if (assigneeInput.trim()) {
+            onEditAssignees(card.id, [
+              ...(card.assignee_ids ?? []),
+              assigneeInput.trim(),
+            ]);
+            setAssigneeInput("");
+            setEditingAssignees(false);
+          }
+        }}
+        className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+      >
+        Add
+      </button>
+    </div>
+  )}
+
+  {/* Due date input */}
+  {editingDueDate && (
+    <div className="mt-2 flex gap-1">
+      <input
+        type="date"
+        value={dueDate}
+        onChange={(e) => setDueDate(e.target.value)}
+        className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
+      />
+      <button
+        onClick={() => {
+          onEditDueDate(card.id, dueDate || null);
+          setEditingDueDate(false);
+        }}
+        className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+      >
+        Save
+      </button>
+    </div>
+  )}
+    </>
+  );
+}
