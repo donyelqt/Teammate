@@ -7,10 +7,24 @@ export interface CardPresence {
   last_seen: string;
 }
 
+export function toCardPresence(row: unknown): CardPresence | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  if (typeof r.card_id !== "string") return null;
+  if (typeof r.user_id !== "string") return null;
+  if (typeof r.editor_session !== "string") return null;
+  if (typeof r.last_seen !== "string") return null;
+  return {
+    card_id: r.card_id,
+    user_id: r.user_id,
+    editor_session: r.editor_session,
+    last_seen: r.last_seen,
+  };
+}
+
 export interface PresenceRepository {
   upsert(cardId: string, userId: string, editorSession: string): Promise<void>;
   delete(cardId: string, editorSession: string): Promise<void>;
-  list(cardIds: string[]): Promise<CardPresence[]>;
 }
 
 export function createPresenceRepository(
@@ -45,15 +59,5 @@ export function createPresenceRepository(
       if (error) throw new Error(error.message);
     },
 
-    async list(cardIds: string[]): Promise<CardPresence[]> {
-      if (cardIds.length === 0) return [];
-      const { data, error } = await client
-        .from("card_presence")
-        .select("card_id, user_id, editor_session, last_seen")
-        .in("card_id", cardIds)
-        .order("last_seen", { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data ?? []) as unknown as CardPresence[];
-    },
   };
 }
