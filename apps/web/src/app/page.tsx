@@ -6,6 +6,11 @@ import type { CSSProperties } from "react";
 import { HeroField } from "@/components/landing/HeroField";
 import { LandingMotion } from "@/components/landing/LandingMotion";
 import { SyncWindow } from "@/components/landing/SyncWindow";
+import {
+  Avatar,
+  CalendarIcon,
+  CommentIcon,
+} from "@/components/landing/LandingPrimitives";
 
 /* The landing page is specified light (white, ink, one red) regardless of the
    app theme, so pin the semantic tokens for this subtree to their light
@@ -104,67 +109,6 @@ const ROLES = [
     detail: "Read the board. No writes, no exceptions in the client.",
   },
 ] as const;
-
-function CalendarIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      className="size-2.5 stroke-current"
-      fill="none"
-      strokeWidth="1.6"
-    >
-      <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
-      <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
-    </svg>
-  );
-}
-
-function CommentIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      className="size-2.5 stroke-current"
-      fill="none"
-      strokeWidth="1.6"
-    >
-      <path d="M3 3.5h10v9H3z" />
-      <path d="M5.5 6.5h5M5.5 9h3" />
-    </svg>
-  );
-}
-
-function Avatar({
-  initials,
-  tone = "ink",
-  size = "sm",
-}: {
-  initials: string;
-  tone?: "ink" | "light" | "red";
-  size?: "xs" | "sm" | "md";
-}) {
-  const tones = {
-    ink: "bg-[var(--color-foreground)] text-[var(--color-background)]",
-    light:
-      "bg-[var(--color-surface-2)] text-[var(--color-foreground)] border-[var(--color-border)]/15",
-    red: "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]",
-  } as const;
-  const sizes = {
-    xs: "size-[17px] border-[1.5px] text-[6.5px]",
-    sm: "size-5 border-[1.5px] text-[7px]",
-    md: "size-6 border-2 text-[8px]",
-  } as const;
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-full border-[var(--color-background)] font-medium ${sizes[size]} ${tones[tone]}`}
-    >
-      {initials}
-    </span>
-  );
-}
 
 function BoardPreview() {
   return (
