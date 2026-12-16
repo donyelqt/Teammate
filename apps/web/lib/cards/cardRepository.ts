@@ -38,7 +38,7 @@ export function toCard(row: unknown): Card | null {
   }
 }
 
-export interface CardRepository {
+interface CardRepository {
   list(listIds: readonly ListId[]): Promise<Card[]>;
   create(input: {
     id: CardId;
