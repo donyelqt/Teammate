@@ -19,9 +19,13 @@ const CardRowSchema = {
       list_id: r["list_id"] as ListId,
       title: r["title"] as string,
       position: r["position"] as number,
-      labels: Array.isArray(r["labels"]) ? (r["labels"] as string[]) : [],
-      assignee_ids: Array.isArray(r["assignee_ids"]) ? (r["assignee_ids"] as CardId[]) : [],
-      due_at: (r["due_at"] as string | null) ?? null,
+      labels: Array.isArray(r["labels"])
+        ? r["labels"].filter((label): label is string => typeof label === "string")
+        : [],
+      assignee_ids: Array.isArray(r["assignee_ids"])
+        ? r["assignee_ids"].filter((id): id is CardId => isCardId(id))
+        : [],
+      due_at: typeof r["due_at"] === "string" ? r["due_at"] : null,
     };
   },
 };
