@@ -22,7 +22,7 @@ export function toCardPresence(row: unknown): CardPresence | null {
   };
 }
 
-export interface PresenceRepository {
+interface PresenceRepository {
   upsert(cardId: string, userId: string, editorSession: string): Promise<void>;
   delete(cardId: string, editorSession: string): Promise<void>;
 }
