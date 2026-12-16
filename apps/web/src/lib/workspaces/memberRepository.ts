@@ -13,7 +13,7 @@ export interface MemberSummary {
   role: WorkspaceRole;
 }
 
-export interface MemberRepository {
+interface MemberRepository {
   list(workspaceId: string): Promise<MemberSummary[]>;
   updateRole(
     workspaceId: string,
