@@ -3,27 +3,23 @@
 import { useCallback } from "react";
 
 import type { MemberSummary } from "@/lib/workspaces/memberRepository";
+import { isWorkspaceRole, type WorkspaceRole } from "@teammate/shared";
 
 interface RoleSelectorProps {
   workspaceId: string;
   members: MemberSummary[];
-  currentRole: "owner" | "admin" | "member" | "viewer";
+  currentRole: WorkspaceRole;
   currentUserId: string;
   onChange: (
     workspaceId: string,
     userId: string,
-    role: "owner" | "admin" | "member" | "viewer",
+    role: WorkspaceRole,
   ) => void;
 }
 
-const ROLES: readonly ("owner" | "admin" | "member" | "viewer")[] = [
-  "owner",
-  "admin",
-  "member",
-  "viewer",
-];
+const ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
 
-const ROLE_BADGE: Record<string, string> = {
+const ROLE_BADGE: Record<WorkspaceRole, string> = {
   owner: "border-[var(--color-border)] bg-[var(--color-primary)] text-[var(--color-primary-foreground)]",
   admin: "border-[var(--color-border)] bg-[var(--color-accent)] text-[var(--color-accent-foreground)]",
   member: "border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-surface-foreground)]",
@@ -40,7 +36,7 @@ export function RoleSelector({
   const canManage = currentRole === "owner" || currentRole === "admin";
 
   const handleChange = useCallback(
-    (userId: string, role: "owner" | "admin" | "member" | "viewer") => {
+    (userId: string, role: WorkspaceRole) => {
       onChange(workspaceId, userId, role);
     },
     [workspaceId, onChange],
@@ -100,12 +96,10 @@ export function RoleSelector({
                       aria-label={`Role for ${member.displayName || member.userId}`}
                       value={member.role}
                       disabled={disabled}
-                      onChange={(e) =>
-                        handleChange(
-                          member.userId,
-                          e.target.value as "owner" | "admin" | "member" | "viewer",
-                        )
-                      }
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        if (isWorkspaceRole(next)) handleChange(member.userId, next);
+                      }}
                       className="rounded-lg border-2 border-[var(--color-border)] bg-[var(--color-background)] px-2 py-1 text-xs font-bold text-[var(--color-foreground)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
                     >
                       {ROLES.map((r) => (
