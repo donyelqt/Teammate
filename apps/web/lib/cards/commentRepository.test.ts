@@ -30,6 +30,14 @@ interface Captured {
   listedCardIds?: readonly string[];
 }
 
+const EXISTING_ROW = {
+  id: COMMENT_ID,
+  card_id: CARD_ID,
+  author_id: USER_ID,
+  body: "One comment",
+  created_at: "2026-12-16T12:00:00.000Z",
+};
+
 function fakeClient(captured: Captured): SupabaseClient {
   const builder = {
     insert: (row: Record<string, unknown>) => {
@@ -53,6 +61,39 @@ function fakeClient(captured: Captured): SupabaseClient {
           order: async () => ({ data: [], error: null }),
         };
       },
+    }),
+  };
+  return { from: () => builder } as unknown as SupabaseClient;
+}
+
+function duplicateInsertClient(): SupabaseClient {
+  const builder = {
+    insert: () => ({
+      select: () => ({
+        single: async () => ({
+          data: null,
+          error: { code: "23505", message: "duplicate key" },
+        }),
+      }),
+    }),
+    select: () => ({
+      eq: () => ({
+        single: async () => ({ data: EXISTING_ROW, error: null }),
+      }),
+    }),
+  };
+  return { from: () => builder } as unknown as SupabaseClient;
+}
+
+function malformedListClient(): SupabaseClient {
+  const builder = {
+    select: () => ({
+      in: () => ({
+        order: async () => ({
+          data: [{ ...EXISTING_ROW, body: 42 }],
+          error: null,
+        }),
+      }),
     }),
   };
   return { from: () => builder } as unknown as SupabaseClient;
@@ -89,6 +130,21 @@ describe("comment create", () => {
     // optimistic row is never replaced and a second copy appears.
     expect(created.id).toBe(captured.inserted?.["id"]);
   });
+
+  it("reads the existing row back when the insert hits a duplicate id", async () => {
+    const repo = createCommentRepository(duplicateInsertClient());
+
+    const created = await repo.create({
+      id: toCommentId(COMMENT_ID),
+      cardId: toCardId(CARD_ID),
+      body: "One comment",
+      authorId: toUserId(USER_ID),
+    });
+
+    // A replayed write must report the row that is already there, not fail.
+    expect(created.id).toBe(COMMENT_ID);
+    expect(created.body).toBe("One comment");
+  });
 });
 
 describe("comment list", () => {
@@ -108,5 +164,13 @@ describe("comment list", () => {
     await repo.list([]);
 
     expect(captured.listedCardIds).toBeUndefined();
+  });
+
+  it("reports a malformed row instead of silently dropping the comment", async () => {
+    const repo = createCommentRepository(malformedListClient());
+
+    await expect(repo.list([toCardId(CARD_ID)])).rejects.toThrow(
+      "invalid body",
+    );
   });
 });

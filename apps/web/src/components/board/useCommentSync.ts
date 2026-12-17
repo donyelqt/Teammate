@@ -3,13 +3,10 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import type { BoardId, CardId, CommentId, UserId } from "@teammate/shared";
-import { isCommentId, isCardId } from "@teammate/shared";
 
 import { createClient } from "@/lib/supabase/client";
-import {
-  createCommentRepository,
-  toComment,
-} from "@/lib/cards/commentRepository";
+import { createCommentRepository } from "@/lib/cards/commentRepository";
+import { parseCommentRow, parseCommentIdentity } from "@/lib/cards/commentRow";
 import {
   commentReducer,
   createCommentState,
@@ -127,7 +124,7 @@ export function useCommentSync({
           table: "comments",
         },
         (payload) => {
-          const comment = toComment(payload.new);
+          const comment = parseCommentRow(payload.new, "lenient");
           if (!comment) return;
           if (!belongsToBoard(comment.card_id)) return;
           dispatchComments({ type: "upsert", comment });
@@ -141,17 +138,13 @@ export function useCommentSync({
           table: "comments",
         },
         (payload) => {
-          const oldRow = payload.old as
-            | { id?: unknown; card_id?: unknown }
-            | undefined;
-          if (!oldRow || typeof oldRow.id !== "string") return;
-          if (!isCommentId(oldRow.id)) return;
-          if (!isCardId(oldRow.card_id)) return;
-          if (!belongsToBoard(oldRow.card_id)) return;
+          const identity = parseCommentIdentity(payload.old);
+          if (!identity) return;
+          if (!belongsToBoard(identity.cardId)) return;
           dispatchComments({
             type: "remove",
-            cardId: oldRow.card_id,
-            commentId: oldRow.id,
+            cardId: identity.cardId,
+            commentId: identity.commentId,
           });
         },
       )

@@ -1,36 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CardId, CommentId, UserId } from "@teammate/shared";
-import { isCardId, isCommentId, isUserId } from "@teammate/shared";
 
 import type { CardComment } from "./commentReducer";
+import { strictParseCommentRow } from "./commentRow";
 
 const COMMENT_SELECT = "id, card_id, author_id, body, created_at";
 
-const CommentRowSchema = {
-  parse(row: unknown): CardComment {
-    if (!row || typeof row !== "object") throw new Error("invalid comment row");
-    const r = row as Record<string, unknown>;
-    if (!isCommentId(r["id"])) throw new Error("invalid comment id");
-    if (!isCardId(r["card_id"])) throw new Error("invalid card id");
-    if (!isUserId(r["author_id"])) throw new Error("invalid author id");
-    if (typeof r["body"] !== "string") throw new Error("invalid body");
-    if (typeof r["created_at"] !== "string") throw new Error("invalid created_at");
-    return {
-      id: r["id"],
-      card_id: r["card_id"],
-      author_id: r["author_id"],
-      body: r["body"],
-      created_at: r["created_at"],
-    };
-  },
-};
+// Postgres unique_violation. The comments table has one unique constraint,
+// the primary key on id, so this code on an insert means the row is already
+// there. The client mints the id, so a replayed write must read the existing
+// row back instead of failing.
+const UNIQUE_VIOLATION = "23505";
 
-export function toComment(row: unknown): CardComment | null {
-  try {
-    return CommentRowSchema.parse(row);
-  } catch {
-    return null;
-  }
+function isUniqueViolation(error: { code?: string } | null): boolean {
+  return error?.code === UNIQUE_VIOLATION;
 }
 
 export interface CommentRepository {
@@ -56,7 +39,7 @@ export function createCommentRepository(
         .in("card_id", cardIds)
         .order("created_at", { ascending: true });
       if (error) throw new Error(error.message);
-      return (data ?? []).map((r) => toComment(r)!).filter(Boolean) as CardComment[];
+      return (data ?? []).map((row) => strictParseCommentRow(row));
     },
     async create(input: {
       id: CommentId;
@@ -74,8 +57,11 @@ export function createCommentRepository(
         })
         .select(COMMENT_SELECT)
         .single();
-      if (error) throw new Error(error.message);
-      return toComment(data)!;
+      if (error) {
+        if (!isUniqueViolation(error)) throw new Error(error.message);
+        return readExisting(client, input.id);
+      }
+      return strictParseCommentRow(data);
     },
     async delete(commentId: CommentId): Promise<void> {
       const { error } = await client
@@ -85,4 +71,17 @@ export function createCommentRepository(
       if (error) throw new Error(error.message);
     },
   };
+}
+
+async function readExisting(
+  client: SupabaseClient,
+  commentId: CommentId,
+): Promise<CardComment> {
+  const { data, error } = await client
+    .from("comments")
+    .select(COMMENT_SELECT)
+    .eq("id", commentId)
+    .single();
+  if (error) throw new Error(error.message);
+  return strictParseCommentRow(data);
 }
