@@ -4,10 +4,12 @@ export function BoardHeader({
   boardName,
   pending,
   workspaceId,
+  boardId,
 }: {
   boardName: string;
   pending: boolean;
   workspaceId: string | null;
+  boardId: string;
 }) {
   return (
     <header className="sticky top-0 z-10 border-b border-border/15 bg-background">
@@ -29,13 +31,13 @@ export function BoardHeader({
           {workspaceId ? (
             <>
               <Link
-                href={`/board/settings?workspaceId=${workspaceId}`}
+                href={`/board/settings?workspaceId=${workspaceId}&boardId=${boardId}`}
                 className="inline-flex min-h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
               >
                 Members
               </Link>
               <Link
-                href={`/board/settings?workspaceId=${workspaceId}`}
+                href={`/board/settings?workspaceId=${workspaceId}&boardId=${boardId}`}
                 className="inline-flex min-h-8 items-center rounded-[3px] px-2.5 text-xs font-medium text-muted transition-colors duration-150 ease-out hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
               >
                 Settings
