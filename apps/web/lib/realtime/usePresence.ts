@@ -4,9 +4,9 @@ import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
   createPresenceRepository,
   toCardPresence,
-  type CardPresence,
 } from "@/lib/cards/presenceRepository";
 import {
+  emptyPresenceState,
   prunePresence,
   removePresence,
   upsertPresence,
@@ -23,7 +23,7 @@ interface UsePresenceOptions {
 }
 
 interface UsePresenceResult {
-  presenceByCard: Record<CardId, CardPresence[]>;
+  presenceByCard: PresenceState;
   startEditing: (cardId: CardId) => void;
   stopEditing: (cardId: CardId) => void;
 }
@@ -37,7 +37,9 @@ export function usePresence(
 ): UsePresenceResult {
   const { boardId, intervalMs = 30000, ttlMs = 120000 } = options;
 
-  const [presenceByCard, setPresenceByCard] = useState<PresenceState>({});
+  const [presenceByCard, setPresenceByCard] = useState<PresenceState>(
+    emptyPresenceState,
+  );
 
   const editingRef = useRef<Set<CardId>>(new Set());
   const userIdRef = useRef<UserId | null>(null);

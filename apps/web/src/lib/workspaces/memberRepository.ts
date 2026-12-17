@@ -1,18 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { WorkspaceRole } from "@teammate/shared";
+import type { UserId, WorkspaceId, WorkspaceRole } from "@teammate/shared";
 
 import { toMemberRows, type MemberSummary } from "./memberDirectory";
 
 export type { MemberSummary } from "./memberDirectory";
 
 interface MemberRepository {
-  list(workspaceId: string): Promise<MemberSummary[]>;
+  list(workspaceId: WorkspaceId): Promise<MemberSummary[]>;
   updateRole(
-    workspaceId: string,
-    userId: string,
+    workspaceId: WorkspaceId,
+    userId: UserId,
     role: WorkspaceRole,
   ): Promise<void>;
-  regenerateSlug(workspaceId: string): Promise<string>;
+  regenerateSlug(workspaceId: WorkspaceId): Promise<string>;
 }
 
 export function createMemberRepository(

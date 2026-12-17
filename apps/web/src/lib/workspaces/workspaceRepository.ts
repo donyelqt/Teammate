@@ -58,7 +58,7 @@ export function createWorkspaceRepository(
         const wsRaw: unknown = row.workspaces;
         const ws = Array.isArray(wsRaw) ? wsRaw[0] : wsRaw;
         if (!ws || typeof ws !== "object") continue;
-        const wsRecord = ws as unknown as Record<string, unknown>;
+        const wsRecord = ws as Record<string, unknown>;
         const candidate: Record<string, unknown> = {
           id: wsRecord.id,
           name: wsRecord.name,

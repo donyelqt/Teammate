@@ -1,23 +1,48 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  isBoardId,
+  isWorkspaceId,
+  type BoardId,
+  type WorkspaceId,
+} from "@teammate/shared";
 
 import { BoardHeader } from "./BoardHeader";
 
 afterEach(cleanup);
 
+const WORKSPACE_ID = "aaaaaaaa-1111-4111-8111-111111111111";
+const OTHER_WORKSPACE_ID = "bbbbbbbb-2222-4222-8222-222222222222";
+const BOARD_ID = "cccccccc-3333-4333-8333-333333333333";
+const OTHER_BOARD_ID = "dddddddd-4444-4444-8444-444444444444";
+
+function toWorkspaceId(raw: string): WorkspaceId {
+  if (!isWorkspaceId(raw)) throw new Error("invalid workspace id");
+  return raw;
+}
+
+function toBoardId(raw: string): BoardId {
+  if (!isBoardId(raw)) throw new Error("invalid board id");
+  return raw;
+}
+
 function renderBoardHeader(props: {
   boardName?: string;
   pending?: boolean;
-  workspaceId?: string | null;
-  boardId?: string;
+  workspaceId?: WorkspaceId | null;
+  boardId?: BoardId;
 }) {
   return render(
     <BoardHeader
       boardName={props.boardName ?? "Board One"}
       pending={props.pending ?? false}
-      workspaceId={props.workspaceId === undefined ? "ws-1" : props.workspaceId}
-      boardId={props.boardId ?? "board-1"}
+      workspaceId={
+        props.workspaceId === undefined
+          ? toWorkspaceId(WORKSPACE_ID)
+          : props.workspaceId
+      }
+      boardId={props.boardId ?? toBoardId(BOARD_ID)}
     />,
   );
 }
@@ -40,8 +65,11 @@ describe("BoardHeader", () => {
   });
 
   it("renders Members and Settings links pointing at the settings route", () => {
-    renderBoardHeader({ workspaceId: "ws-9", boardId: "board-42" });
-    const expectedHref = "/board/settings?workspaceId=ws-9&boardId=board-42";
+    renderBoardHeader({
+      workspaceId: toWorkspaceId(OTHER_WORKSPACE_ID),
+      boardId: toBoardId(OTHER_BOARD_ID),
+    });
+    const expectedHref = `/board/settings?workspaceId=${OTHER_WORKSPACE_ID}&boardId=${OTHER_BOARD_ID}`;
     expect(screen.getByText("Members").closest("a")?.getAttribute("href")).toBe(expectedHref);
     expect(screen.getByText("Settings").closest("a")?.getAttribute("href")).toBe(expectedHref);
   });

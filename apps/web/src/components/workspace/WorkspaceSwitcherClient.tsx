@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { isBoardId, type BoardId } from "@teammate/shared";
+import { isBoardId, type BoardId, type WorkspaceId } from "@teammate/shared";
 
 import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -30,7 +30,7 @@ function initialsFromEmail(email: string): string {
 export default function WorkspaceSwitcherClient() {
   const pathname = usePathname();
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
-  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string | null>(
+  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<WorkspaceId | null>(
     null,
   );
   const [boards, setBoards] = useState<readonly BoardSummary[]>([]);
@@ -87,7 +87,7 @@ export default function WorkspaceSwitcherClient() {
     };
   }, [currentWorkspaceId]);
 
-  function handleSelect(workspaceId: string) {
+  function handleSelect(workspaceId: WorkspaceId) {
     setCurrentWorkspaceId(workspaceId);
   }
 

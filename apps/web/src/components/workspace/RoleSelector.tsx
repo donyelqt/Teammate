@@ -3,16 +3,21 @@
 import { useCallback } from "react";
 
 import type { MemberSummary } from "@/lib/workspaces/memberRepository";
-import { isWorkspaceRole, type WorkspaceRole } from "@teammate/shared";
+import {
+  isWorkspaceRole,
+  type UserId,
+  type WorkspaceId,
+  type WorkspaceRole,
+} from "@teammate/shared";
 
 interface RoleSelectorProps {
-  workspaceId: string;
+  workspaceId: WorkspaceId;
   members: MemberSummary[];
   currentRole: WorkspaceRole;
-  currentUserId: string;
+  currentUserId: UserId | null;
   onChange: (
-    workspaceId: string,
-    userId: string,
+    workspaceId: WorkspaceId,
+    userId: UserId,
     role: WorkspaceRole,
   ) => void;
 }
@@ -36,7 +41,7 @@ export function RoleSelector({
   const canManage = currentRole === "owner" || currentRole === "admin";
 
   const handleChange = useCallback(
-    (userId: string, role: WorkspaceRole) => {
+    (userId: UserId, role: WorkspaceRole) => {
       onChange(workspaceId, userId, role);
     },
     [workspaceId, onChange],

@@ -1,5 +1,4 @@
-import type { ListId } from "@teammate/shared";
-import { isListId } from "@teammate/shared";
+import { isListId, type ListId } from "@teammate/shared";
 
 export interface BoardList {
   readonly id: ListId;
@@ -22,15 +21,20 @@ export function parseListRow(
     return fail(mode, "invalid list row");
   }
   const r = row as Record<string, unknown>;
-  if (!isListId(r["id"])) return fail(mode, "invalid list id");
-  if (typeof r["name"] !== "string") return fail(mode, "invalid list name");
-  if (typeof r["position"] !== "number") {
+  // Each field is bound once and then narrowed by its guard, so no cast is
+  // needed and the guard cannot drift away from the value it checked.
+  const id = r["id"];
+  const name = r["name"];
+  const position = r["position"];
+  if (!isListId(id)) return fail(mode, "invalid list id");
+  if (typeof name !== "string") return fail(mode, "invalid list name");
+  if (typeof position !== "number") {
     return fail(mode, "invalid list position");
   }
   return {
-    id: r["id"] as ListId,
-    name: r["name"] as string,
-    position: r["position"] as number,
+    id,
+    name,
+    position,
   };
 }
 

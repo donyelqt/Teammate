@@ -13,8 +13,8 @@ import type { WorkspaceSummary } from "@/lib/workspaces/workspaceRepository";
 
 interface WorkspaceSwitcherProps {
   workspaces: WorkspaceSummary[];
-  currentWorkspaceId: string | null;
-  onSelect: (workspaceId: string) => void;
+  currentWorkspaceId: WorkspaceId | null;
+  onSelect: (workspaceId: WorkspaceId) => void;
   onCreate: (name: string, slug: string) => void;
 }
 
