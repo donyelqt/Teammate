@@ -13,6 +13,11 @@ import {
 } from "@/lib/workspaces/memberRepository";
 import { createClient } from "@/lib/supabase/client";
 import { resolveMembership } from "@/lib/auth/workspace";
+import {
+  isUserId,
+  type UserId,
+  type WorkspaceId,
+} from "@teammate/shared";
 
 interface SettingsPageProps {
   searchParams: Promise<{ workspaceId?: string; boardId?: string }>;
@@ -36,7 +41,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const [currentRole, setCurrentRole] = useState<
     "owner" | "admin" | "member" | "viewer"
   >("viewer");
-  const [currentUserId, setCurrentUserId] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +74,10 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         if (cancelled) return;
 
         setCurrentRole(membership.membership.role);
-        setCurrentUserId(user.id);
+        // The session user id is a raw string from Supabase. It only becomes
+        // a UserId after the guard, so an unexpected value leaves the
+        // current user unset rather than widening the type.
+        if (isUserId(user.id)) setCurrentUserId(user.id);
 
         const [membersResult, slugResult] = await Promise.all([
           repo.list(targetWorkspaceId),
@@ -103,8 +111,8 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   }, [workspaceId]);
 
   const handleRoleChange = async (
-    wsId: string,
-    userId: string,
+    wsId: WorkspaceId,
+    userId: UserId,
     role: "owner" | "admin" | "member" | "viewer",
   ) => {
     const supabase = createClient();
