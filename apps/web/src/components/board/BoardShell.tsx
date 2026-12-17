@@ -23,7 +23,7 @@ import {
   isPending,
   type Card,
 } from "@/lib/cards/cardReducer";
-import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
+import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -106,7 +106,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   const draggedCardIdRef = useRef<CardId | null>(null);
 
   const listIdsRef = useRef<ListId[]>([]);
-  const cardIdsRef = useRef<CardId[]>([]);
   const repositoryRef = useRef<ReturnType<typeof createCardRepository> | null>(
     null,
   );
@@ -216,7 +215,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     dispatch({ type: "hydrate", cards });
 
     const cardIds = cards.map((c) => c.id);
-    cardIdsRef.current = cardIds;
     // A failed comment read must not fail the board load. The cards are the
     // board; comments are a layer on top of them.
     void loadComments(cardIds);
@@ -249,8 +247,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       }
       return;
     }
-    const card = toCard(event.card);
-    if (!card) return;
+    const card = event.card;
     if (!listIdsRef.current.includes(card.list_id)) return;
     dispatch({ type: "remoteUpsert", card });
   }, []);

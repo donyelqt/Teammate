@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
+import type { BoardId, CardId, ListId } from "@teammate/shared";
 import { isBoardId, isCardId } from "@teammate/shared";
 import { createClient } from "../../src/lib/supabase/client";
 
 import { parseCardRow } from "../cards/cardRow";
+import type { Card } from "../cards/cardReducer";
 
 // --- Types ---
 
@@ -15,19 +16,9 @@ export type RealtimeStatus =
   | "error"
   | "closed";
 
-export interface CardRow {
-  id: CardId;
-  list_id: ListId;
-  title: string;
-  position: number;
-  labels: readonly string[];
-  assignee_ids: readonly UserId[];
-  due_at: string | null;
-}
-
 export type RealtimeCardEvent =
-  | { event: "INSERT"; card: CardRow }
-  | { event: "UPDATE"; card: CardRow }
+  | { event: "INSERT"; card: Card }
+  | { event: "UPDATE"; card: Card }
   | { event: "DELETE"; cardId: CardId | null };
 
 interface UseRealtimeChannelOptions {
@@ -50,13 +41,13 @@ interface UseRealtimeChannelResult {
 // --- Pure helpers (exported for direct testing) ---
 
 /**
- * Narrow an external postgres row into a CardRow using the branded-id guards.
+ * Narrow an external postgres row into a Card using the branded-id guards.
  * Returns null unless every field is present and every id verifies.
  *
  * This is the lenient face of parseCardRow, shared with the repository
  * boundary so one set of field guards serves both.
  */
-export function toCardRow(row: unknown): CardRow | null {
+export function toCardRow(row: unknown): Card | null {
   return parseCardRow(row, "lenient");
 }
 
