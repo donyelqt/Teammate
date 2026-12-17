@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import { z } from "zod";
-import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
-import { isBoardId, isListId } from "@teammate/shared";
+import type { BoardId, CardId, CommentId, ListId, UserId } from "@teammate/shared";
+import { isBoardId, isCardId, isCommentId, isListId } from "@teammate/shared";
 
 import {
   useRealtimeChannel,
@@ -32,8 +32,13 @@ import { BoardHeader } from "./BoardHeader";
 import {
   createCommentRepository,
   toComment,
-  type CardComment,
 } from "@/lib/cards/commentRepository";
+import {
+  commentReducer,
+  commentsFor,
+  createCommentState,
+  type CardComment,
+} from "@/lib/cards/commentReducer";
 import {
   usePresence,
   type CardPresence,
@@ -101,6 +106,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
   const draggedCardIdRef = useRef<CardId | null>(null);
 
   const listIdsRef = useRef<ListId[]>([]);
+  const cardIdsRef = useRef<CardId[]>([]);
   const repositoryRef = useRef<ReturnType<typeof createCardRepository> | null>(
     null,
   );
@@ -141,7 +147,11 @@ export function BoardShell({ boardId }: { boardId: string }) {
       },
     }),
   ).current;
-  const [commentsByCard, setCommentsByCard] = useState<Record<string, CardComment[]>>({});
+  const [commentState, dispatchComments] = useReducer(
+    commentReducer,
+    undefined,
+    createCommentState,
+  );
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
 
@@ -199,6 +209,21 @@ export function BoardShell({ boardId }: { boardId: string }) {
 
     const cards = await repositoryRef.current.list(ids);
     dispatch({ type: "hydrate", cards });
+
+    const cardIds = cards.map((c) => c.id);
+    cardIdsRef.current = cardIds;
+    // A failed comment read must not fail the board load. The cards are the
+    // board; comments are a layer on top of them.
+    try {
+      const comments = await createCommentRepository(supabase).list(cardIds);
+      dispatchComments({
+        type: "hydrate",
+        cardIds,
+        comments,
+      });
+    } catch {
+      // The next board load or realtime event fills the gap.
+    }
   }, [boardId, offlineQueue]);
 
   useEffect(() => {
@@ -292,65 +317,60 @@ export function BoardShell({ boardId }: { boardId: string }) {
     stopEditing: stopPresenceEditing,
   } = usePresence({ boardId: boardIdValue });
 
-  const loadComments = useCallback(async (cardId: string) => {
+  const loadComments = useCallback(async (cardIds: readonly CardId[]) => {
+    if (cardIds.length === 0) return;
     const supabase = createClient();
     const repo = createCommentRepository(supabase);
     try {
-      const comments = await repo.list(cardId);
-      setCommentsByCard((prev) => ({ ...prev, [cardId]: comments }));
+      const comments = await repo.list(cardIds);
+      dispatchComments({ type: "hydrate", cardIds, comments });
     } catch {
-      // A failed read is retried by the realtime comment subscription.
+      // A failed read leaves the current rows on screen. The next board load
+      // or realtime event fills the gap.
     }
   }, []);
 
   const onAddComment = useCallback(
-    (cardId: string, body: string) => {
+    (cardId: CardId, body: string) => {
       const userId = userIdRef.current;
       if (!userId) return;
-      const tempId = ulid();
+      // The id is minted here so the optimistic row and the server row share
+      // one identity. A separate server id would leave the optimistic row
+      // unmatched, and the realtime echo would add a second copy of it.
+      const commentId = ulidToUUID(ulid()).toLowerCase() as CommentId;
       const optimistic: CardComment = {
-        id: tempId,
+        id: commentId,
         card_id: cardId,
         author_id: userId,
         body,
         created_at: new Date().toISOString(),
       };
-      setCommentsByCard((prev) => ({
-        ...prev,
-        [cardId]: [...(prev[cardId] ?? []), optimistic],
-      }));
+      dispatchComments({ type: "upsert", comment: optimistic });
       const supabase = createClient();
       const repo = createCommentRepository(supabase);
       void repo
-        .create(cardId, body, userId)
+        .create({ id: commentId, cardId, body, authorId: userId })
         .then((created) => {
-          setCommentsByCard((prev) => ({
-            ...prev,
-            [cardId]: (prev[cardId] ?? []).map((c) =>
-              c.id === tempId ? created : c,
-            ),
-          }));
+          dispatchComments({ type: "upsert", comment: created });
         })
         .catch(() => {
-          setCommentsByCard((prev) => ({
-            ...prev,
-            [cardId]: (prev[cardId] ?? []).filter((c) => c.id !== tempId),
-          }));
+          dispatchComments({
+            type: "remove",
+            cardId,
+            commentId,
+          });
         });
     },
     [],
   );
 
   const onDeleteComment = useCallback(
-    (cardId: string, commentId: string) => {
-      setCommentsByCard((prev) => ({
-        ...prev,
-        [cardId]: (prev[cardId] ?? []).filter((c) => c.id !== commentId),
-      }));
+    (cardId: CardId, commentId: CommentId) => {
+      dispatchComments({ type: "remove", cardId, commentId });
       const supabase = createClient();
       const repo = createCommentRepository(supabase);
       void repo.delete(commentId).catch(() => {
-        void loadComments(cardId);
+        void loadComments(cardIdsRef.current);
       });
     },
     [loadComments],
@@ -370,13 +390,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
         (payload) => {
           const comment = toComment(payload.new);
           if (!comment) return;
-          setCommentsByCard((prev) => ({
-            ...prev,
-            [comment.card_id]: [
-              ...(prev[comment.card_id] ?? []),
-              comment,
-            ],
-          }));
+          dispatchComments({ type: "upsert", comment });
         },
       )
       .on(
@@ -387,15 +401,16 @@ export function BoardShell({ boardId }: { boardId: string }) {
           table: "comments",
         },
         (payload) => {
-          const oldRow = payload.old as { id?: unknown } | undefined;
+          const oldRow = payload.old as
+            | { id?: unknown; card_id?: unknown }
+            | undefined;
           if (!oldRow || typeof oldRow.id !== "string") return;
-          const commentId = oldRow.id;
-          setCommentsByCard((prev) => {
-            const next: Record<string, CardComment[]> = {};
-            for (const [cid, comments] of Object.entries(prev)) {
-              next[cid] = comments.filter((c) => c.id !== commentId);
-            }
-            return next;
+          if (!isCommentId(oldRow.id)) return;
+          if (!isCardId(oldRow.card_id)) return;
+          dispatchComments({
+            type: "remove",
+            cardId: oldRow.card_id,
+            commentId: oldRow.id,
           });
         },
       )
@@ -674,12 +689,12 @@ try {
                           }
                         }
                       }}
-                      comments={commentsByCard[card.id] ?? []}
+                      comments={commentsFor(commentState, card.id)}
                       currentUserId={userIdRef.current}
                       onAddComment={(body: string) =>
                         void onAddComment(card.id, body)
                       }
-                      onDeleteComment={(commentId: string) =>
+                      onDeleteComment={(commentId: CommentId) =>
                         void onDeleteComment(card.id, commentId)
                       }
                     />
