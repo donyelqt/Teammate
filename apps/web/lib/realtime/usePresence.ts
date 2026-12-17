@@ -1,26 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
   createPresenceRepository,
   toCardPresence,
   type CardPresence,
 } from "@/lib/cards/presenceRepository";
+import {
+  prunePresence,
+  removePresence,
+  upsertPresence,
+  type PresenceState,
+} from "@/lib/realtime/presenceState";
 
 export type { CardPresence } from "@/lib/cards/presenceRepository";
-import type { UserId } from "@teammate/shared";
-import { isUserId } from "@teammate/shared";
+import type { BoardId, CardId, UserId } from "@teammate/shared";
 
 interface UsePresenceOptions {
-  boardId: string;
-  cardId?: string;
+  boardId: BoardId;
   intervalMs?: number;
   ttlMs?: number;
 }
 
 interface UsePresenceResult {
-  presenceByCard: Record<string, CardPresence[]>;
-  startEditing: (cardId: string) => void;
-  stopEditing: (cardId: string) => void;
+  presenceByCard: Record<CardId, CardPresence[]>;
+  startEditing: (cardId: CardId) => void;
+  stopEditing: (cardId: CardId) => void;
 }
 
 type PresenceRepositoryRef = ReturnType<
@@ -32,11 +37,9 @@ export function usePresence(
 ): UsePresenceResult {
   const { boardId, intervalMs = 30000, ttlMs = 120000 } = options;
 
-  const [presenceByCard, setPresenceByCard] = useState<
-    Record<string, CardPresence[]>
-  >({});
+  const [presenceByCard, setPresenceByCard] = useState<PresenceState>({});
 
-  const editingRef = useRef<Set<string>>(new Set());
+  const editingRef = useRef<Set<CardId>>(new Set());
   const userIdRef = useRef<UserId | null>(null);
   const sessionRef = useRef<string>("");
   const repoRef = useRef<PresenceRepositoryRef | null>(null);
@@ -51,19 +54,9 @@ export function usePresence(
     supabase.auth.getSession().then(({ data }) => {
       const token = data?.session?.access_token;
       if (token) {
-        try {
-          const parts = token.split(".");
-          const payload = parts[1];
-          if (payload) {
-            const sub = JSON.parse(
-              atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
-            ).sub;
-            if (sub && isUserId(sub)) {
-              userIdRef.current = sub;
-            }
-          }
-        } catch {
-          // ignore
+        const userId = resolveJwtUserId(token);
+        if (userId) {
+          userIdRef.current = userId;
         }
       }
       sessionRef.current = crypto.randomUUID();
@@ -85,27 +78,24 @@ export function usePresence(
           filter: "board_id=eq." + boardId,
         },
         (payload: unknown) => {
-          const maybeNew = (payload as { new?: unknown }).new;
-          const row =
-            maybeNew !== undefined
-              ? maybeNew
-              : (payload as { old?: unknown }).old;
+          const event = payload as {
+            eventType?: string;
+            new?: unknown;
+            old?: unknown;
+          };
+          const row = event.new ?? event.old;
           const entry = toCardPresence(row);
           if (!entry) return;
           setPresenceByCard((prev) => {
-            const next: Record<string, CardPresence[]> = {};
-            for (const [k, v] of Object.entries(prev)) {
-              if (k === entry.card_id) {
-                next[k] = [
-                  entry,
-                  ...v.filter((p) => p.card_id !== entry.card_id),
-                ];
-              } else {
-                next[k] = v;
-              }
+            if (event.eventType === "DELETE") {
+              return removePresence(
+                prev,
+                entry.card_id,
+                entry.user_id,
+                entry.editor_session,
+              );
             }
-            if (!next[entry.card_id]) next[entry.card_id] = [entry];
-            return next;
+            return upsertPresence(prev, entry);
           });
         },
       )
@@ -120,16 +110,7 @@ export function usePresence(
   useEffect(() => {
     const prune = () => {
       const cutoff = Date.now() - ttlMs;
-      setPresenceByCard((prev) => {
-        const next: Record<string, CardPresence[]> = {};
-        for (const [k, v] of Object.entries(prev)) {
-          const filtered = v.filter(
-            (p) => new Date(p.last_seen).getTime() > cutoff,
-          );
-          if (filtered.length > 0) next[k] = filtered;
-        }
-        return next;
-      });
+      setPresenceByCard((prev) => prunePresence(prev, cutoff));
     };
     const id = setInterval(prune, Math.min(ttlMs, 60000));
     return () => {
@@ -159,7 +140,7 @@ export function usePresence(
     };
   }, [intervalMs]);
 
-  const startEditing = (cardId: string) => {
+  const startEditing = (cardId: CardId) => {
     editingRef.current.add(cardId);
     // immediate heartbeat
     const repo = repoRef.current;
@@ -170,19 +151,21 @@ export function usePresence(
     }
   };
 
-  const stopEditing = (cardId: string) => {
+  const stopEditing = (cardId: CardId) => {
     editingRef.current.delete(cardId);
     const repo = repoRef.current;
     const session = sessionRef.current;
+    const userId = userIdRef.current;
     if (repo && session) {
       void repo.delete(cardId, session).catch(() => {});
     }
-    // remove from local state
-    setPresenceByCard((prev) => {
-      const next = { ...prev };
-      delete next[cardId];
-      return next;
-    });
+    // Remove only this session's row. Another editor on the same card keeps
+    // editing, and its presence must stay on screen.
+    if (userId && session) {
+      setPresenceByCard((prev) =>
+        removePresence(prev, cardId, userId, session),
+      );
+    }
   };
 
   // Cleanup on unmount: delete our session's rows, unsubscribe

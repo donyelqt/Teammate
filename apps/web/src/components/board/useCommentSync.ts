@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ulid, ulidToUUID } from "ulid";
-import type { CardId, CommentId, UserId } from "@teammate/shared";
+import type { BoardId, CardId, CommentId, UserId } from "@teammate/shared";
 import { isCommentId, isCardId } from "@teammate/shared";
 
 import { createClient } from "@/lib/supabase/client";
@@ -16,9 +16,10 @@ import {
   type CardComment,
   type CommentState,
 } from "@/lib/cards/commentReducer";
+import { commentBelongsToBoard } from "./commentScope";
 
 export interface UseCommentSyncOptions {
-  readonly boardId: string;
+  readonly boardId: BoardId;
 }
 
 export interface UseCommentSync {
@@ -109,8 +110,15 @@ export function useCommentSync({
 
   useEffect(() => {
     const supabase = createClient();
+    // The comments table has no board column, so row level security scopes
+    // rows by workspace, not by board. A comment written on another board in
+    // the same workspace would otherwise enter this board's state. The card
+    // ids on this board are the only comment ids this screen owns, so the
+    // payload is gated on them.
+    const belongsToBoard = (cardId: CardId): boolean =>
+      commentBelongsToBoard(cardIdsRef.current, cardId);
     const channel = supabase
-      .channel("comments-realtime")
+      .channel(`realtime:comments:${boardId}`)
       .on(
         "postgres_changes",
         {
@@ -121,6 +129,7 @@ export function useCommentSync({
         (payload) => {
           const comment = toComment(payload.new);
           if (!comment) return;
+          if (!belongsToBoard(comment.card_id)) return;
           dispatchComments({ type: "upsert", comment });
         },
       )
@@ -138,6 +147,7 @@ export function useCommentSync({
           if (!oldRow || typeof oldRow.id !== "string") return;
           if (!isCommentId(oldRow.id)) return;
           if (!isCardId(oldRow.card_id)) return;
+          if (!belongsToBoard(oldRow.card_id)) return;
           dispatchComments({
             type: "remove",
             cardId: oldRow.card_id,

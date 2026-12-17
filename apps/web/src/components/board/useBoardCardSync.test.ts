@@ -8,7 +8,6 @@ import {
   buildStaleNotice,
   reconnectOutcome,
   restoreStoredWrites,
-  resolveJwtUserId,
   type StoredWriteEntry,
 } from "./useBoardCardSync";
 
@@ -89,30 +88,6 @@ describe("buildStaleNotice", () => {
     expect(buildStaleNotice(3)).toBe(
       "3 offline edits were too old to replay and were dropped.",
     );
-  });
-});
-
-describe("resolveJwtUserId", () => {
-  function tokenWith(sub: unknown): string {
-    const payload = Buffer.from(JSON.stringify({ sub })).toString("base64url");
-    return `header.${payload}.signature`;
-  }
-
-  it("returns the sub claim for a well-formed token", () => {
-    expect(resolveJwtUserId(tokenWith(USER_ID))).toBe(USER_ID);
-  });
-
-  it("returns null when the sub claim is not a branded user id", () => {
-    expect(resolveJwtUserId(tokenWith("not-a-uuid"))).toBeNull();
-  });
-
-  it("returns null when the payload has no sub claim", () => {
-    expect(resolveJwtUserId(tokenWith(undefined))).toBeNull();
-  });
-
-  it("returns null for a malformed token", () => {
-    expect(resolveJwtUserId("not-a-token")).toBeNull();
-    expect(resolveJwtUserId("")).toBeNull();
   });
 });
 
