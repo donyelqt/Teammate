@@ -29,9 +29,9 @@ export function InviteBySlug({ slug, onInvite }: InviteBySlugProps) {
   }, [slug, onInvite]);
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-brutal-sm)]">
+    <div className="flex flex-col gap-3 rounded-[3px] border border-border/15 bg-surface p-5">
       <label
-        className="text-xs font-extrabold uppercase tracking-widest text-[var(--color-surface-foreground)]"
+        className="text-xs font-extrabold uppercase tracking-widest text-surface-foreground"
         htmlFor="invite-link"
       >
         Invite link
@@ -44,13 +44,13 @@ export function InviteBySlug({ slug, onInvite }: InviteBySlugProps) {
           value={inviteLink}
           aria-label="Invite link"
           onFocus={(event) => event.target.select()}
-          className="min-w-0 flex-1 rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm font-medium text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
+          className="min-w-0 flex-1 rounded-[3px] border border-border bg-background px-3 py-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         />
         <button
           type="button"
           onClick={handleCopy}
           aria-live="polite"
-          className="rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-primary)] px-4 py-2 text-sm font-extrabold text-[var(--color-primary-foreground)] shadow-[var(--shadow-brutal-sm)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 motion-reduce:transition-none"
+          className="rounded-[3px] bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 motion-reduce:transition-none"
         >
           {copied ? "Copied" : "Copy link"}
         </button>
@@ -58,7 +58,7 @@ export function InviteBySlug({ slug, onInvite }: InviteBySlugProps) {
       <button
         type="button"
         onClick={handleInvite}
-        className="self-start text-sm font-bold text-[var(--color-muted)] underline underline-offset-2 hover:text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 rounded"
+        className="self-start rounded text-sm font-bold text-muted underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
       >
         Send invite
       </button>
