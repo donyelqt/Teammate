@@ -128,3 +128,90 @@ describe("toCard row parsing", () => {
     expect(card?.assignee_ids).toEqual([]);
   });
 });
+
+describe("card create when the row already exists", () => {
+  // Simulates the server having committed the insert and the response being
+  // lost: the insert reports the unique violation, the read finds the row.
+  function clientWithExistingRow(): SupabaseClient {
+    const existing = {
+      id: CARD_ID,
+      list_id: LIST_ID,
+      title: "One card",
+      position: 7,
+      labels: [],
+      assignee_ids: [],
+      due_at: null,
+    };
+    const builder = {
+      insert: () => ({
+        select: () => ({
+          single: async () => ({
+            data: null,
+            error: {
+              code: "23505",
+              message: "duplicate key value violates unique constraint",
+            },
+          }),
+        }),
+      }),
+      select: (cols: string) => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: existing, error: null }),
+        }),
+        in: () => ({
+          is: async () => ({ data: [existing], error: null }),
+        }),
+        _cols: cols,
+      }),
+    };
+    return { from: () => builder } as unknown as SupabaseClient;
+  }
+
+  it("returns the existing card instead of failing the write", async () => {
+    const repo = createCardRepository(clientWithExistingRow());
+
+    const card = await repo.create({
+      id: CARD_ID,
+      listId: LIST_ID,
+      title: "One card",
+      position: 7,
+      userId: USER_ID,
+    });
+
+    expect(card.id).toBe(CARD_ID);
+    expect(card.title).toBe("One card");
+    expect(card.position).toBe(7);
+  });
+
+  it("still fails when the duplicate row cannot be read back", async () => {
+    const builder = {
+      insert: () => ({
+        select: () => ({
+          single: async () => ({
+            data: null,
+            error: { code: "23505", message: "duplicate key" },
+          }),
+        }),
+      }),
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+        in: () => ({ is: async () => ({ data: [], error: null }) }),
+      }),
+    };
+    const repo = createCardRepository({
+      from: () => builder,
+    } as unknown as SupabaseClient);
+
+    await expect(
+      repo.create({
+        id: CARD_ID,
+        listId: LIST_ID,
+        title: "One card",
+        position: 7,
+        userId: USER_ID,
+      }),
+    ).rejects.toThrow();
+  });
+});
