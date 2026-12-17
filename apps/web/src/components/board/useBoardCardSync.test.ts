@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildStaleNotice,
+  reconnectOutcome,
   restoreStoredWrites,
   resolveJwtUserId,
   type StoredWriteEntry,
@@ -112,5 +113,37 @@ describe("resolveJwtUserId", () => {
   it("returns null for a malformed token", () => {
     expect(resolveJwtUserId("not-a-token")).toBeNull();
     expect(resolveJwtUserId("")).toBeNull();
+  });
+});
+
+describe("reconnectOutcome", () => {
+  it("reports a reconnect when the channel recovers after an error", () => {
+    expect(reconnectOutcome("subscribed", true, 0)).toEqual({
+      flush: true,
+      dropped: 0,
+    });
+  });
+
+  it("reports the dropped count on the same reconnect that flushes", () => {
+    expect(reconnectOutcome("subscribed", true, 3)).toEqual({
+      flush: true,
+      dropped: 3,
+    });
+  });
+
+  it("does not flush or report when the channel did not reconnect", () => {
+    expect(reconnectOutcome("subscribed", false, 2)).toBeNull();
+  });
+
+  it("does not flush while the channel is still connecting", () => {
+    expect(reconnectOutcome("subscribing", true, 0)).toBeNull();
+    expect(reconnectOutcome("idle", true, 0)).toBeNull();
+  });
+
+  it("latches a reconnect when the channel errors", () => {
+    expect(reconnectOutcome("error", false, 0)).toEqual({
+      flush: false,
+      dropped: 0,
+    });
   });
 });
