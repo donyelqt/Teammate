@@ -18,12 +18,12 @@ function collectRoutes(dir: string): string[] {
       return [];
     }
 
-    const route = relative(SRC, dir)
+    const stripped = relative(SRC, dir)
       .replaceAll("\\", "/")
       .replace(/\([^)]*\)/g, "")
       .replace(/\/page$/, "");
-
-    return [route === "" || route === "/" ? "/" : route];
+    const route = stripped.startsWith("/") ? stripped : `/${stripped}`;
+    return route === "/" ? "/" : route;
   });
 }
 
