@@ -160,38 +160,36 @@ export function partitionStaleWrites(
 }
 
 function sameWrite(a: QueuedWrite, b: QueuedWrite): boolean {
+  // The kind discriminant narrows both sides, so no cast is needed and the
+  // comparison cannot drift away from the shape it checks.
   if (a.kind !== b.kind) return false;
-  if (a.kind === "create") {
-    const other = b as Extract<QueuedWrite, { kind: "create" }>;
-    const self = a as Extract<QueuedWrite, { kind: "create" }>;
+  if (a.kind === "create" && b.kind === "create") {
     return (
-      self.cardId === other.cardId &&
-      self.listId === other.listId &&
-      self.title === other.title &&
-      self.position === other.position &&
-      self.userId === other.userId
+      a.cardId === b.cardId &&
+      a.listId === b.listId &&
+      a.title === b.title &&
+      a.position === b.position &&
+      a.userId === b.userId
     );
   }
-  if (a.kind === "move") {
-    const other = b as Extract<QueuedWrite, { kind: "move" }>;
-    const self = a as Extract<QueuedWrite, { kind: "move" }>;
+  if (a.kind === "move" && b.kind === "move") {
     return (
-      self.cardId === other.cardId &&
-      self.listId === other.listId &&
-      self.position === other.position
+      a.cardId === b.cardId &&
+      a.listId === b.listId &&
+      a.position === b.position
     );
   }
-  if (a.kind === "delete") {
-    const other = b as Extract<QueuedWrite, { kind: "delete" }>;
-    return a.cardId === other.cardId;
+  if (a.kind === "delete" && b.kind === "delete") {
+    return a.cardId === b.cardId;
   }
-  const other = b as Extract<QueuedWrite, { kind: "update" }>;
-  const self = a as Extract<QueuedWrite, { kind: "update" }>;
-  return (
-    self.cardId === other.cardId &&
-    self.title === other.title &&
-    JSON.stringify(self.labels) === JSON.stringify(other.labels) &&
-    JSON.stringify(self.assignee_ids) === JSON.stringify(other.assignee_ids) &&
-    self.due_at === other.due_at
-  );
+  if (a.kind === "update" && b.kind === "update") {
+    return (
+      a.cardId === b.cardId &&
+      a.title === b.title &&
+      JSON.stringify(a.labels) === JSON.stringify(b.labels) &&
+      JSON.stringify(a.assignee_ids) === JSON.stringify(b.assignee_ids) &&
+      a.due_at === b.due_at
+    );
+  }
+  return false;
 }
