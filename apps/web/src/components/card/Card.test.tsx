@@ -6,7 +6,7 @@ import { isCardId, isListId } from "@teammate/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Card } from "@/../lib/cards/cardReducer";
-import type { CardComment } from "@/lib/cards/commentRepository";
+import type { CardComment } from "@/lib/cards/commentReducer";
 import { CardItem } from "./Card";
 
 afterEach(cleanup);

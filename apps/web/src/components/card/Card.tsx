@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import type { Card } from "@/../lib/cards/cardReducer";
+import type { CommentId } from "@teammate/shared";
 
-import type { CardComment } from "@/lib/cards/commentRepository";
+import type { CardComment } from "@/lib/cards/commentReducer";
 import { Comments } from "./Comments";
 import { CardMeta } from "./CardMeta";
 import { CardEditors } from "./CardEditors";
@@ -25,10 +26,10 @@ interface CardItemProps {
   onEditAssignees: (cardId: string, assignee_ids: string[]) => void;
   onEditDueDate: (cardId: string, due_at: string | null) => void;
   presence: string[];
-  comments: CardComment[];
+  comments: readonly CardComment[];
   currentUserId: string | null;
   onAddComment: (body: string) => void;
-  onDeleteComment: (commentId: string) => void;
+  onDeleteComment: (commentId: CommentId) => void;
 }
 export function CardItem({
   card,
