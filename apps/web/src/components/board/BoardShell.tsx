@@ -1,10 +1,9 @@
  "use client";
  
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
- import { ulid, ulidToUUID } from "ulid";
- import { z } from "zod";
+import { ulid, ulidToUUID } from "ulid";
 import {
-  isListId,
+  isCardId,
   type BoardId,
   type CardId,
   type CommentId,
@@ -23,14 +22,14 @@ import {
   isPending,
   type Card,
 } from "@/lib/cards/cardReducer";
-import { createCardRepository, toCard } from "@/lib/cards/cardRepository";
+import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
+import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
   buildStaleNotice,
   persistQueue,
   reconnectOutcome,
-  resolveJwtUserId,
   restoreStoredWrites,
 } from "./useBoardCardSync";
 import { CardItem } from "@/components/card/Card";
@@ -38,6 +37,11 @@ import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
 import { BoardHeader } from "./BoardHeader";
 import { useCommentSync } from "./useCommentSync";
+import {
+  sortLists,
+  strictParseListRow,
+  type BoardList,
+} from "./listRow";
 import { commentsFor } from "@/lib/cards/commentReducer";
 import {
   usePresence,
@@ -58,24 +62,8 @@ type SavePatch = {
   due_at?: string | null | undefined;
 };
 
-const ListSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  position: z.number(),
-});
-
 /** A queued write older than this is discarded rather than replayed. */
 const STALE_WRITE_MS = 24 * 60 * 60 * 1000;
-
-interface BoardList {
-  id: ListId;
-  name: string;
-  position: number;
-}
-
-function sortLists(lists: BoardList[]): BoardList[] {
-  return lists.slice().sort((a, b) => a.position - b.position);
-}
 
 export function BoardShell({ boardId }: { boardId: BoardId }) {
   const [lists, setLists] = useState<BoardList[]>([]);
@@ -106,7 +94,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   const draggedCardIdRef = useRef<CardId | null>(null);
 
   const listIdsRef = useRef<ListId[]>([]);
-  const cardIdsRef = useRef<CardId[]>([]);
   const repositoryRef = useRef<ReturnType<typeof createCardRepository> | null>(
     null,
   );
@@ -191,11 +178,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       .eq("board_id", boardId);
     if (listError) throw new Error(listError.message);
 
-    const parsedLists = (listRows ?? []).map((row) => {
-      const parsed = ListSchema.parse(row);
-      if (!isListId(parsed.id)) throw new Error("invalid list id");
-      return { id: parsed.id, name: parsed.name, position: parsed.position };
-    });
+    const parsedLists = (listRows ?? []).map((row) =>
+      strictParseListRow(row),
+    );
     const sortedLists = sortLists(parsedLists);
     setLists(sortedLists);
     const { data: boardRow } = await supabase
@@ -216,7 +201,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     dispatch({ type: "hydrate", cards });
 
     const cardIds = cards.map((c) => c.id);
-    cardIdsRef.current = cardIds;
     // A failed comment read must not fail the board load. The cards are the
     // board; comments are a layer on top of them.
     void loadComments(cardIds);
@@ -249,8 +233,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       }
       return;
     }
-    const card = toCard(event.card);
-    if (!card) return;
+    const card = event.card;
     if (!listIdsRef.current.includes(card.list_id)) return;
     dispatch({ type: "remoteUpsert", card });
   }, []);
@@ -323,7 +306,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       const userId = userIdRef.current;
       if (!trimmed || !repo || !userId) return;
 
-      const cardId = ulidToUUID(ulid()).toLowerCase() as CardId;
+      const minted = ulidToUUID(ulid()).toLowerCase();
+      if (!isCardId(minted)) return;
+      const cardId = minted;
       const position =
         cardState.cards.filter((c) => c.list_id === listId).length > 0
           ? Math.max(
@@ -413,22 +398,22 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     [offlineQueue],
   );
   const onEditLabels = useCallback(
-    (cardId: string, labels: string[]) => {
-      void saveCard(cardId as CardId, { labels });
+    (cardId: CardId, labels: string[]) => {
+      void saveCard(cardId, { labels });
     },
     [saveCard],
   );
 
   const onEditAssignees = useCallback(
-    (cardId: string, assignee_ids: UserId[]) => {
-      void saveCard(cardId as CardId, { assignee_ids });
+    (cardId: CardId, assignee_ids: UserId[]) => {
+      void saveCard(cardId, { assignee_ids });
     },
     [saveCard],
   );
 
   const onEditDueDate = useCallback(
-    (cardId: string, due_at: string | null) => {
-      void saveCard(cardId as CardId, { due_at });
+    (cardId: CardId, due_at: string | null) => {
+      void saveCard(cardId, { due_at });
     },
     [saveCard],
   );
@@ -548,26 +533,26 @@ try {
                         }
                         setEditingCardId(null);
                       }}
-                      onEditLabels={(cardId: string, labels: string[]) =>
+                      onEditLabels={(cardId, labels) =>
                         void onEditLabels(cardId, labels)
                       }
-                      onEditAssignees={(cardId: string, assignee_ids: UserId[]) =>
+                      onEditAssignees={(cardId, assignee_ids) =>
                         void onEditAssignees(cardId, assignee_ids)
                       }
-                      onEditDueDate={(cardId: string, due_at: string | null) =>
+                      onEditDueDate={(cardId, due_at) =>
                         void onEditDueDate(cardId, due_at)
                       }
                       onDelete={(target) => void deleteCard(target.id)}
                       onDragStart={(id) => {
-                        draggedCardIdRef.current = id as CardId;
+                        draggedCardIdRef.current = id;
                       }}
-                      onDragOver={(draggedCardId: string) => {
+                      onDragOver={(draggedCardId) => {
                         setDragOverCardId(
                           card.id === draggedCardId ? null : card.id,
                         );
                       }}
                       onDragLeave={() => setDragOverCardId(null)}
-                      onDrop={(draggedCardId: string) => {
+                      onDrop={(draggedCardId) => {
                         const targetId = card.id;
                         if (draggedCardId && draggedCardId !== targetId) {
                           const draggedCard = cardState.cards.find(
@@ -578,7 +563,7 @@ try {
                           );
                           if (draggedCard && targetCard) {
                             void moveCard(
-                              draggedCardId as CardId,
+                              draggedCardId,
                               targetCard.list_id,
                               targetCard.position,
                             );

@@ -14,14 +14,6 @@ function isUniqueViolation(error: { code?: string } | null): boolean {
   return error?.code === UNIQUE_VIOLATION;
 }
 
-export function toCard(row: unknown): Card | null {
-  try {
-    return strictParseCardRow(row);
-  } catch {
-    return null;
-  }
-}
-
 interface CardRepository {
   list(listIds: readonly ListId[]): Promise<Card[]>;
   create(input: {
@@ -48,7 +40,7 @@ export function createCardRepository(
         .in("list_id", listIds)
         .is("archived_at", null);
       if (error) throw new Error(error.message);
-      return (data ?? []).map((r) => toCard(r)!).filter(Boolean) as Card[];
+      return (data ?? []).map((row) => strictParseCardRow(row));
     },
     async create(input: {
       id: CardId;
@@ -68,7 +60,7 @@ export function createCardRepository(
         })
         .select(CARD_SELECT)
         .single();
-      if (!error) return toCard(data)!;
+      if (!error) return strictParseCardRow(data);
       if (isUniqueViolation(error)) {
         // The write may already be on the server: the response was lost
         // after the insert committed. A replay must not re-insert, so read
@@ -79,8 +71,9 @@ export function createCardRepository(
           .eq("id", input.id)
           .maybeSingle();
         if (selectError) throw new Error(selectError.message);
-        const card = toCard(existing);
-        if (card) return card;
+        // A row that cannot be read back is not the row that was written, so
+        // the replay stays unresolved and the original error surfaces.
+        if (existing) return strictParseCardRow(existing);
       }
       throw new Error(error.message);
     },
@@ -97,7 +90,7 @@ export function createCardRepository(
         .select(CARD_SELECT)
         .single();
       if (error) throw new Error(error.message);
-      return toCard(data)!;
+      return strictParseCardRow(data);
     },
     async move(cardId: CardId, listId: ListId, position: number): Promise<void> {
       const { error } = await client

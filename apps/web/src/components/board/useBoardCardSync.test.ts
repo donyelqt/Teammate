@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 
-import type { CardId, UserId } from "@teammate/shared";
-import { isCardId, isUserId } from "@teammate/shared";
+import type { CardId } from "@teammate/shared";
+import { isCardId } from "@teammate/shared";
 import { describe, expect, it } from "vitest";
 
 import {
   buildStaleNotice,
   reconnectOutcome,
   restoreStoredWrites,
-  resolveJwtUserId,
   type StoredWriteEntry,
 } from "./useBoardCardSync";
 
@@ -17,14 +16,8 @@ function toCardId(raw: string): CardId {
   return raw as CardId;
 }
 
-function toUserId(raw: string): UserId {
-  if (!isUserId(raw)) throw new Error("invalid user id");
-  return raw as UserId;
-}
-
 const CARD_ID = toCardId("aaaaaaaa-0000-4000-8000-000000000001");
 const STALE_CARD_ID = toCardId("bbbbbbbb-0000-4000-8000-000000000002");
-const USER_ID = toUserId("cccccccc-0000-4000-8000-000000000003");
 
 function entry(cardId: CardId, queuedAt: number): StoredWriteEntry {
   return { write: { kind: "delete", cardId }, queuedAt };
@@ -89,30 +82,6 @@ describe("buildStaleNotice", () => {
     expect(buildStaleNotice(3)).toBe(
       "3 offline edits were too old to replay and were dropped.",
     );
-  });
-});
-
-describe("resolveJwtUserId", () => {
-  function tokenWith(sub: unknown): string {
-    const payload = Buffer.from(JSON.stringify({ sub })).toString("base64url");
-    return `header.${payload}.signature`;
-  }
-
-  it("returns the sub claim for a well-formed token", () => {
-    expect(resolveJwtUserId(tokenWith(USER_ID))).toBe(USER_ID);
-  });
-
-  it("returns null when the sub claim is not a branded user id", () => {
-    expect(resolveJwtUserId(tokenWith("not-a-uuid"))).toBeNull();
-  });
-
-  it("returns null when the payload has no sub claim", () => {
-    expect(resolveJwtUserId(tokenWith(undefined))).toBeNull();
-  });
-
-  it("returns null for a malformed token", () => {
-    expect(resolveJwtUserId("not-a-token")).toBeNull();
-    expect(resolveJwtUserId("")).toBeNull();
   });
 });
 

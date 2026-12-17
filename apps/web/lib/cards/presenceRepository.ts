@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { isCardId, isUserId } from "@teammate/shared";
+import { isCardId, isUserId, type CardId, type UserId } from "@teammate/shared";
 
 export interface CardPresence {
-  card_id: string;
-  user_id: string;
+  card_id: CardId;
+  user_id: UserId;
   editor_session: string;
   last_seen: string;
 }
@@ -25,8 +25,8 @@ export function toCardPresence(row: unknown): CardPresence | null {
 }
 
 interface PresenceRepository {
-  upsert(cardId: string, userId: string, editorSession: string): Promise<void>;
-  delete(cardId: string, editorSession: string): Promise<void>;
+  upsert(cardId: CardId, userId: UserId, editorSession: string): Promise<void>;
+  delete(cardId: CardId, editorSession: string): Promise<void>;
 }
 
 export function createPresenceRepository(
@@ -34,8 +34,8 @@ export function createPresenceRepository(
 ): PresenceRepository {
   return {
     async upsert(
-      cardId: string,
-      userId: string,
+      cardId: CardId,
+      userId: UserId,
       editorSession: string,
     ): Promise<void> {
       const { error } = await client
@@ -52,7 +52,7 @@ export function createPresenceRepository(
       if (error) throw new Error(error.message);
     },
 
-    async delete(cardId: string, editorSession: string): Promise<void> {
+    async delete(cardId: CardId, editorSession: string): Promise<void> {
       const { error } = await client
         .from("card_presence")
         .delete()

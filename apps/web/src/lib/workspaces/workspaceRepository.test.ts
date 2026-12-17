@@ -76,3 +76,62 @@ describe("workspace list", () => {
     expect(await repo.list()).toEqual([]);
   });
 });
+
+function createClientWith(row: Record<string, unknown>): SupabaseClient {
+  const builder = {
+    insert: () => ({
+      select: () => ({
+        single: async () => ({ data: row, error: null }),
+      }),
+    }),
+  };
+  const client = {
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "dddddddd-4444-4444-8444-444444444444" } },
+        error: null,
+      }),
+    },
+    from: () => builder,
+  };
+  return client as unknown as SupabaseClient;
+}
+
+describe("workspace create", () => {
+  it("returns the created workspace with the owner role", async () => {
+    const repo = createWorkspaceRepository(
+      createClientWith({
+        id: WORKSPACE_ID,
+        name: "Local Dev",
+        slug: "local-dev",
+      }),
+    );
+
+    const created = await repo.create("Local Dev", "local-dev");
+
+    expect(created.id).toBe(WORKSPACE_ID);
+    expect(created.name).toBe("Local Dev");
+    expect(created.slug).toBe("local-dev");
+    expect(created.role).toBe("owner");
+  });
+
+  it("reports a malformed name instead of returning an empty workspace", async () => {
+    const repo = createWorkspaceRepository(
+      createClientWith({ id: WORKSPACE_ID, name: 42, slug: "local-dev" }),
+    );
+
+    await expect(repo.create("Local Dev", "local-dev")).rejects.toThrow(
+      "Invalid workspace name returned from database",
+    );
+  });
+
+  it("reports a malformed slug instead of returning an empty workspace", async () => {
+    const repo = createWorkspaceRepository(
+      createClientWith({ id: WORKSPACE_ID, name: "Local Dev", slug: "" }),
+    );
+
+    await expect(repo.create("Local Dev", "local-dev")).rejects.toThrow(
+      "Invalid workspace slug returned from database",
+    );
+  });
+});

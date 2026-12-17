@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import type { CardId, ListId, UserId } from "@teammate/shared";
 
-import { createCardRepository, toCard } from "./cardRepository";
+import { createCardRepository } from "./cardRepository";
+import { strictParseCardRow } from "./cardRow";
 
 const CARD_ID = "aaaaaaaa-1111-4111-8111-111111111111" as CardId;
 const LIST_ID = "bbbbbbbb-2222-4222-8222-222222222222" as ListId;
@@ -100,9 +101,9 @@ describe("card list", () => {
   });
 });
 
-describe("toCard row parsing", () => {
+describe("card row parsing", () => {
   it("keeps only string labels and valid UUID assignees from malformed arrays", () => {
-    const card = toCard({
+    const card = strictParseCardRow({
       id: CARD_ID,
       list_id: LIST_ID,
       title: "One card",
@@ -111,21 +112,88 @@ describe("toCard row parsing", () => {
       assignee_ids: [USER_ID, "not-a-uuid", 42],
       due_at: "2026-12-31T00:00:00.000Z",
     });
-    expect(card?.labels).toEqual(["bug"]);
-    expect(card?.assignee_ids).toEqual([USER_ID]);
+    expect(card.labels).toEqual(["bug"]);
+    expect(card.assignee_ids).toEqual([USER_ID]);
   });
 
   it("defaults a non-string due_at to null", () => {
-    const card = toCard({
+    const card = strictParseCardRow({
       id: CARD_ID,
       list_id: LIST_ID,
       title: "One card",
       position: 1,
       due_at: 12345,
     });
-    expect(card?.due_at).toBeNull();
-    expect(card?.labels).toEqual([]);
-    expect(card?.assignee_ids).toEqual([]);
+    expect(card.due_at).toBeNull();
+    expect(card.labels).toEqual([]);
+    expect(card.assignee_ids).toEqual([]);
+  });
+});
+
+describe("card row boundary", () => {
+  // A malformed row is a server contract violation, not a row to hide.
+  // The repository reports it instead of quietly dropping the card, so a
+  // board never silently loses a card.
+  function clientWithRows(rows: Record<string, unknown>[]): SupabaseClient {
+    const builder = {
+      select: () => ({
+        in: () => ({
+          is: async () => ({ data: rows, error: null }),
+        }),
+      }),
+    };
+    return { from: () => builder } as unknown as SupabaseClient;
+  }
+
+  it("rejects a listed row whose card id is not a UUID", async () => {
+    const repo = createCardRepository(
+      clientWithRows([
+        {
+          id: "not-a-uuid",
+          list_id: LIST_ID,
+          title: "Broken",
+          position: 1,
+        },
+      ]),
+    );
+
+    await expect(repo.list([LIST_ID])).rejects.toThrow("invalid card id");
+  });
+
+  it("rejects a listed row whose title is not a string", async () => {
+    const repo = createCardRepository(
+      clientWithRows([
+        {
+          id: CARD_ID,
+          list_id: LIST_ID,
+          title: 5,
+          position: 1,
+        },
+      ]),
+    );
+
+    await expect(repo.list([LIST_ID])).rejects.toThrow("invalid title");
+  });
+
+  it("keeps every valid row when one row in the list is malformed", async () => {
+    const repo = createCardRepository(
+      clientWithRows([
+        {
+          id: CARD_ID,
+          list_id: LIST_ID,
+          title: "Good",
+          position: 1,
+        },
+        {
+          id: "not-a-uuid",
+          list_id: LIST_ID,
+          title: "Broken",
+          position: 2,
+        },
+      ]),
+    );
+
+    await expect(repo.list([LIST_ID])).rejects.toThrow("invalid card id");
   });
 });
 

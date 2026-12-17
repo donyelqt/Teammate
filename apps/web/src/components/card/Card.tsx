@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import type { Card } from "@/../lib/cards/cardReducer";
-import type { CommentId, UserId } from "@teammate/shared";
+import { isCardId, type CardId, type CommentId, type UserId } from "@teammate/shared";
 
 import type { CardComment } from "@/lib/cards/commentReducer";
 import { Comments } from "./Comments";
@@ -16,18 +16,18 @@ interface CardItemProps {
   onEditSave: () => void;
   onEditCancel: () => void;
   onDelete: (card: Card) => void;
-  onDragStart: (id: string) => void;
-  onDragOver: (id: string) => void;
+  onDragStart: (id: CardId) => void;
+  onDragOver: (id: CardId) => void;
   onDragLeave: () => void;
-  onDrop: (draggedId: string, targetId: string) => void;
+  onDrop: (draggedId: CardId, targetId: CardId) => void;
   isDraggingOver: boolean;
   isPending: boolean;
-  onEditLabels: (cardId: string, labels: string[]) => void;
-  onEditAssignees: (cardId: string, assignee_ids: UserId[]) => void;
-  onEditDueDate: (cardId: string, due_at: string | null) => void;
+  onEditLabels: (cardId: CardId, labels: string[]) => void;
+  onEditAssignees: (cardId: CardId, assignee_ids: UserId[]) => void;
+  onEditDueDate: (cardId: CardId, due_at: string | null) => void;
   presence: string[];
   comments: readonly CardComment[];
-  currentUserId: string | null;
+  currentUserId: UserId | null;
   onAddComment: (body: string) => void;
   onDeleteComment: (commentId: CommentId) => void;
 }
@@ -77,7 +77,11 @@ export function CardItem({
         onDragLeave();
       }}
       onDrop={(e) => {
-        const draggedId = e.dataTransfer.getData("text/plain") || card.id;
+        // The drag payload crosses a trust boundary: another page or a
+        // tampered transfer can put any string there. Only a card id that
+        // verifies reaches the reorder handler.
+        const raw = e.dataTransfer.getData("text/plain");
+        const draggedId = isCardId(raw) ? raw : card.id;
         onDrop(draggedId, card.id);
       }}
       className={`group relative cursor-grab rounded-[3px] border border-border/15 bg-surface p-3 transition-[border-color,opacity] duration-150 ease-out hover:border-border/30 active:cursor-grabbing ${
