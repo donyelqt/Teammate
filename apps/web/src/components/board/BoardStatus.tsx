@@ -1,4 +1,6 @@
-export function BoardLoading() {
+import Link from "next/link";
+
+ export function BoardLoading() {
   return (
     <div className="flex min-h-[100dvh] items-center justify-center">
       <p className="text-sm font-medium text-muted">
@@ -40,6 +42,25 @@ export function BoardEmpty() {
       <p className="text-sm font-medium text-muted">
         No lists yet. Add one to get started.
       </p>
+    </div>
+  );
+}
+
+export function BoardInvalidLink() {
+  return (
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 px-5">
+      <p
+        role="alert"
+        className="max-w-md border-l-2 border-error bg-surface px-4 py-3 text-sm font-medium text-error"
+      >
+        That board link is not valid.
+      </p>
+      <Link
+        href="/"
+        className="text-sm font-semibold text-primary underline underline-offset-2"
+      >
+        Back to Teammate
+      </Link>
     </div>
   );
 }

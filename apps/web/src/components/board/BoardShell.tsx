@@ -3,8 +3,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
  import { ulid, ulidToUUID } from "ulid";
  import { z } from "zod";
- import type { BoardId, CardId, CommentId, ListId, UserId } from "@teammate/shared";
-import { isBoardId, isListId } from "@teammate/shared";
+import {
+  isListId,
+  type BoardId,
+  type CardId,
+  type CommentId,
+  type ListId,
+  type UserId,
+} from "@teammate/shared";
 
 
 import {
@@ -71,7 +77,7 @@ function sortLists(lists: BoardList[]): BoardList[] {
   return lists.slice().sort((a, b) => a.position - b.position);
 }
 
-export function BoardShell({ boardId }: { boardId: string }) {
+export function BoardShell({ boardId }: { boardId: BoardId }) {
   const [lists, setLists] = useState<BoardList[]>([]);
   const [cardState, dispatch] = useReducer(
     cardReducer,
@@ -143,14 +149,13 @@ export function BoardShell({ boardId }: { boardId: string }) {
   ).current;
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
-  const boardIdValue = isBoardId(boardId) ? boardId : (boardId as BoardId);
   const {
     commentState,
     setUserId,
     loadComments,
     onAddComment,
     onDeleteComment,
-  } = useCommentSync({ boardId: boardIdValue });
+  } = useCommentSync({ boardId: boardId });
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -250,7 +255,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
     dispatch({ type: "remoteUpsert", card });
   }, []);
 
-  const { status: channelStatus } = useRealtimeChannel(boardIdValue, {
+  const { status: channelStatus } = useRealtimeChannel(boardId, {
     onEvent: handleEvent,
     listIds: listIdsRef.current,
   });
@@ -307,7 +312,7 @@ export function BoardShell({ boardId }: { boardId: string }) {
     presenceByCard,
     startEditing: startPresenceEditing,
     stopEditing: stopPresenceEditing,
-  } = usePresence({ boardId: boardIdValue });
+  } = usePresence({ boardId: boardId });
 
 
 
