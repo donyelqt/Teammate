@@ -1,5 +1,6 @@
 import type { UserId } from "@teammate/shared";
 import { isUserId } from "@teammate/shared";
+import type { RealtimeStatus } from "@/lib/realtime/useRealtimeChannel";
 import type { QueuedWrite } from "@/../lib/cards/offlineQueue";
 import {
   OFFLINE_QUEUE_KEY,
@@ -52,6 +53,28 @@ export function resolveJwtUserId(token: string): UserId | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Decide what a realtime channel status change means for the offline queue.
+ *
+ * A reconnect is "error then subscribed". The flush and the dropped-write
+ * report must both happen on that transition, and they must happen in one
+ * place: two separate effects cannot share the reconnect latch, because the
+ * flush clears it before the second effect reads it in the same commit.
+ *
+ * Returns the flush flag and the dropped count to report, or null when the
+ * status change is not a reconnect.
+ */
+export function reconnectOutcome(
+  status: RealtimeStatus,
+  reconnected: boolean,
+  dropped: number,
+): { flush: boolean; dropped: number } | null {
+  if (status === "error") return { flush: false, dropped: 0 };
+  if (status !== "subscribed") return null;
+  if (!reconnected) return null;
+  return { flush: true, dropped };
 }
 
 export function persistQueue(storage: Storage, writes: readonly QueuedWrite[]): void {

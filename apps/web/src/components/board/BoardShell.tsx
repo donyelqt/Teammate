@@ -23,6 +23,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   buildStaleNotice,
   persistQueue,
+  reconnectOutcome,
   resolveJwtUserId,
   restoreStoredWrites,
 } from "./useBoardCardSync";
@@ -259,17 +260,19 @@ export function BoardShell({ boardId }: { boardId: string }) {
       reconnectedRef.current = true;
       return;
     }
-    if (channelStatus !== "subscribed") return;
-    if (!reconnectedRef.current) return;
+    const outcome = reconnectOutcome(
+      channelStatus,
+      reconnectedRef.current,
+      0,
+    );
+    if (!outcome) return;
     reconnectedRef.current = false;
-    offlineQueue.flush();
-  }, [channelStatus, offlineQueue]);
-// A drop only becomes visible after the replay finishes, so read the
-  // queue's counter inside the timer instead of in the same effect.
-  // offlineQueue is a ref-owned singleton, so its identity never changes.
-  useEffect(() => {
-    if (channelStatus !== "subscribed") return;
-    if (!reconnectedRef.current) return;
+    if (outcome.flush) offlineQueue.flush();
+    // A drop only becomes visible after the replay finishes, so read the
+    // queue's counter inside the timer. The flush and the report live in
+    // one effect on purpose: two effects cannot share the reconnect latch,
+    // because the flush clears it before the second effect reads it in the
+    // same commit, which made the dropped-write notice unreachable.
     const timer = setTimeout(() => {
       if (offlineQueue.takeDropped() > 0) {
         setNotice("Some offline edits did not reach the server and were dropped.");
