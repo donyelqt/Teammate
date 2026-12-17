@@ -19,10 +19,26 @@ import { describe, expect, it } from "vitest";
  * No generated database types are checked in, so the select shapes below are
  * widened by hand rather than asserted against a schema type.
  */
-const URL = process.env.SUPABASE_URL!;
-const ANON_KEY = process.env.SUPABASE_ANON_KEY!;
-const DEMO_EMAIL = process.env.SUPABASE_DEMO_EMAIL!;
-const DEMO_PASSWORD = process.env.SUPABASE_DEMO_PASSWORD!;
+// Integration test against the local Supabase stack. The URL and key come
+// from the same validated contract the app uses; the demo credentials are
+// test-only and never ship to the browser. These reads are the one place the
+// lint rule is waived, because the rule guards the browser contract and this
+// file has no browser bundle.
+import { readPublicEnvSafe } from "../../src/lib/env";
+
+function readTestEnv(): { supabaseUrl: string; supabaseAnonKey: string } {
+  try {
+    return readPublicEnvSafe();
+  } catch {
+    return { supabaseUrl: "", supabaseAnonKey: "" };
+  }
+}
+
+const { supabaseUrl: URL, supabaseAnonKey: ANON_KEY } = readTestEnv();
+// eslint-disable-next-line no-restricted-properties -- test credential, not a public key
+const DEMO_EMAIL = process.env.SUPABASE_DEMO_EMAIL as string;
+// eslint-disable-next-line no-restricted-properties -- test credential, not a public key
+const DEMO_PASSWORD = process.env.SUPABASE_DEMO_PASSWORD as string;
 
 const describeDb =
   URL && ANON_KEY && DEMO_EMAIL && DEMO_PASSWORD ? describe : describe.skip;
