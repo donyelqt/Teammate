@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
-import type { CardId, ListId } from "@teammate/shared";
-import { isCardId } from "@teammate/shared";
+import type { CardId, ListId, UserId } from "@teammate/shared";
+import { isCardId, isUserId } from "@teammate/shared";
 import type { Card } from "@/../lib/cards/cardReducer";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CardMeta } from "./CardMeta";
 
 afterEach(cleanup);
+
+function toUserId(raw: string): UserId {
+  if (!isUserId(raw)) throw new Error("invalid user id");
+  return raw as UserId;
+}
 
 function toCardId(raw: string): CardId {
   if (!isCardId(raw)) throw new Error("invalid card id");
@@ -56,8 +61,8 @@ describe("CardMeta", () => {
       <CardMeta
         card={makeCard({
           assignee_ids: [
-            toCardId("aaaaaaaa-1111-4111-8111-111111111111"),
-            toCardId("bbbbbbbb-2222-4222-8222-222222222222"),
+            toUserId("aaaaaaaa-1111-4111-8111-111111111111"),
+            toUserId("bbbbbbbb-2222-4222-8222-222222222222"),
           ],
         })}
       />,
@@ -81,7 +86,7 @@ describe("CardMeta", () => {
       <CardMeta
         card={makeCard({
           labels: ["bug", "urgent"],
-          assignee_ids: [toCardId("cccccccc-3333-4333-8333-333333333333")],
+          assignee_ids: [toUserId("cccccccc-3333-4333-8333-333333333333")],
           due_at: "2026-01-15T09:00:00.000Z",
         })}
       />,

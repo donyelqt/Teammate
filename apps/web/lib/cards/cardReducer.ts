@@ -1,4 +1,4 @@
-import type { CardId, ListId } from "@teammate/shared";
+import type { CardId, ListId, UserId } from "@teammate/shared";
 
 export interface Card {
   id: CardId;
@@ -6,13 +6,13 @@ export interface Card {
   title: string;
   position: number;
   labels: readonly string[];
-  assignee_ids: readonly CardId[];
+  assignee_ids: readonly UserId[];
   due_at: string | null;
 }
 
 export type CardMutation =
   | { kind: "create"; card: Card }
-  | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: CardId[] | undefined; due_at?: string | null | undefined }
+  | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined }
   | { kind: "delete"; cardId: CardId }
   | { kind: "move"; cardId: CardId; listId: ListId; position: number };
 

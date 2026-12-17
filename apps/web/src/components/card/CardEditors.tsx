@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { isUserId, type UserId } from "@teammate/shared";
+
 import type { Card } from "@/../lib/cards/cardReducer";
 
 export function CardEditors({
@@ -10,7 +12,7 @@ export function CardEditors({
 }: {
   card: Card;
   onEditLabels: (cardId: string, labels: string[]) => void;
-  onEditAssignees: (cardId: string, assignee_ids: string[]) => void;
+  onEditAssignees: (cardId: string, assignee_ids: UserId[]) => void;
   onEditDueDate: (cardId: string, due_at: string | null) => void;
 }) {
   const [editingLabels, setEditingLabels] = useState(false);
@@ -18,7 +20,21 @@ export function CardEditors({
   const [editingDueDate, setEditingDueDate] = useState(false);
   const [labelInput, setLabelInput] = useState("");
   const [assigneeInput, setAssigneeInput] = useState("");
+  const [assigneeError, setAssigneeError] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState(card.due_at || "");
+
+  const addAssignee = () => {
+    const value = assigneeInput.trim();
+    if (!value) return;
+    if (!isUserId(value)) {
+      setAssigneeError("That is not a user ID. A user ID is a UUID.");
+      return;
+    }
+    setAssigneeError(null);
+    onEditAssignees(card.id, [...card.assignee_ids, value as UserId]);
+    setAssigneeInput("");
+    setEditingAssignees(false);
+  };
 
   return (
     <>
@@ -59,7 +75,7 @@ export function CardEditors({
       <button
         onClick={() => {
           if (labelInput.trim()) {
-            onEditLabels(card.id, [...(card.labels ?? []), labelInput.trim()]);
+            onEditLabels(card.id, [...card.labels, labelInput.trim()]);
             setLabelInput("");
             setEditingLabels(false);
           }
@@ -73,28 +89,35 @@ export function CardEditors({
 
   {/* Assignee input */}
   {editingAssignees && (
-    <div className="mt-2 flex gap-1">
-      <input
-        value={assigneeInput}
-        onChange={(e) => setAssigneeInput(e.target.value)}
-        placeholder="User ID"
-        className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
-      />
-      <button
-        onClick={() => {
-          if (assigneeInput.trim()) {
-            onEditAssignees(card.id, [
-              ...(card.assignee_ids ?? []),
-              assigneeInput.trim(),
-            ]);
-            setAssigneeInput("");
-            setEditingAssignees(false);
-          }
-        }}
-        className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-      >
-        Add
-      </button>
+    <div className="mt-2 flex flex-col gap-1">
+      <div className="flex gap-1">
+        <input
+          value={assigneeInput}
+          onChange={(e) => {
+            setAssigneeInput(e.target.value);
+            setAssigneeError(null);
+          }}
+          placeholder="User ID"
+          aria-invalid={assigneeError ? "true" : undefined}
+          aria-describedby={assigneeError ? "assignee-error" : undefined}
+          className="flex-1 rounded-[3px] border border-border/20 bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-foreground focus-visible:outline-none"
+        />
+        <button
+          onClick={addAssignee}
+          className="rounded-[3px] bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+        >
+          Add
+        </button>
+      </div>
+      {assigneeError ? (
+        <p
+          id="assignee-error"
+          role="alert"
+          className="text-xs font-medium text-error"
+        >
+          {assigneeError}
+        </p>
+      ) : null}
     </div>
   )}
 

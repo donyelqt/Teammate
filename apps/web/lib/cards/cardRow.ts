@@ -1,5 +1,5 @@
-import type { CardId, ListId } from "@teammate/shared";
-import { isCardId, isListId } from "@teammate/shared";
+import type { CardId, ListId, UserId } from "@teammate/shared";
+import { isCardId, isListId, isUserId } from "@teammate/shared";
 import type { Card } from "./cardReducer";
 
 /**
@@ -30,7 +30,7 @@ export function parseCardRow(
     title: r["title"] as string,
     position: r["position"] as number,
     labels: readStrings(r["labels"]),
-    assignee_ids: readCardIds(r["assignee_ids"]),
+    assignee_ids: readUserIds(r["assignee_ids"]),
     due_at: typeof r["due_at"] === "string" ? r["due_at"] : null,
   };
 }
@@ -55,7 +55,7 @@ function readStrings(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function readCardIds(value: unknown): CardId[] {
+function readUserIds(value: unknown): UserId[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is CardId => isCardId(item));
+  return value.filter((item): item is UserId => isUserId(item));
 }

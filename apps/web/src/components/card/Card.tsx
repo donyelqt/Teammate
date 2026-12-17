@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import type { Card } from "@/../lib/cards/cardReducer";
-import type { CommentId } from "@teammate/shared";
+import type { CommentId, UserId } from "@teammate/shared";
 
 import type { CardComment } from "@/lib/cards/commentReducer";
 import { Comments } from "./Comments";
@@ -23,7 +23,7 @@ interface CardItemProps {
   isDraggingOver: boolean;
   isPending: boolean;
   onEditLabels: (cardId: string, labels: string[]) => void;
-  onEditAssignees: (cardId: string, assignee_ids: string[]) => void;
+  onEditAssignees: (cardId: string, assignee_ids: UserId[]) => void;
   onEditDueDate: (cardId: string, due_at: string | null) => void;
   presence: string[];
   comments: readonly CardComment[];

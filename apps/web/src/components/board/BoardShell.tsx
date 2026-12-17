@@ -48,7 +48,7 @@ function isNetworkFailure(error: unknown): boolean {
 type SavePatch = {
   title?: string | undefined;
   labels?: string[] | undefined;
-  assignee_ids?: CardId[] | undefined;
+  assignee_ids?: UserId[] | undefined;
   due_at?: string | null | undefined;
 };
 
@@ -415,8 +415,8 @@ export function BoardShell({ boardId }: { boardId: string }) {
   );
 
   const onEditAssignees = useCallback(
-    (cardId: string, assignee_ids: string[]) => {
-      void saveCard(cardId as CardId, { assignee_ids: assignee_ids as CardId[] });
+    (cardId: string, assignee_ids: UserId[]) => {
+      void saveCard(cardId as CardId, { assignee_ids });
     },
     [saveCard],
   );
@@ -546,7 +546,7 @@ try {
                       onEditLabels={(cardId: string, labels: string[]) =>
                         void onEditLabels(cardId, labels)
                       }
-                      onEditAssignees={(cardId: string, assignee_ids: string[]) =>
+                      onEditAssignees={(cardId: string, assignee_ids: UserId[]) =>
                         void onEditAssignees(cardId, assignee_ids)
                       }
                       onEditDueDate={(cardId: string, due_at: string | null) =>

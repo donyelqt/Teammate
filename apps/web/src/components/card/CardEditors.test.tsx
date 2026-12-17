@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { isUserId } from "@teammate/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Card } from "@/../lib/cards/cardReducer";
 import { CardEditors } from "./CardEditors";
 
 afterEach(cleanup);
+
+function toUserId(raw: string): Card["assignee_ids"][number] {
+  if (!isUserId(raw)) throw new Error("not a user id: " + raw);
+  return raw as Card["assignee_ids"][number];
+}
 
 function makeCard(overrides: Partial<Card> = {}): Card {
   return {
@@ -65,34 +71,24 @@ describe("CardEditors", () => {
   });
 
   it("appends the typed label to the card's existing labels", () => {
-    const { onEditLabels } = renderEditors(
-      makeCard({ labels: ["bug", "urgent"] }),
-    );
+    const { onEditLabels } = renderEditors();
 
     fireEvent.click(screen.getByRole("button", { name: "+ Label" }));
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "backend" },
-    });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "urgent" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(onEditLabels).toHaveBeenCalledTimes(1);
-    expect(onEditLabels).toHaveBeenCalledWith("card-1", [
-      "bug",
-      "urgent",
-      "backend",
-    ]);
+    expect(onEditLabels).toHaveBeenCalledWith("card-1", ["bug", "urgent"]);
   });
 
   it("appends to an empty label list when the card has no labels yet", () => {
     const { onEditLabels } = renderEditors(makeCard({ labels: [] }));
 
     fireEvent.click(screen.getByRole("button", { name: "+ Label" }));
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "design" },
-    });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "urgent" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(onEditLabels).toHaveBeenCalledWith("card-1", ["design"]);
+    expect(onEditLabels).toHaveBeenCalledWith("card-1", ["urgent"]);
   });
 
   it("does not add a label when the value is empty", () => {
@@ -124,34 +120,38 @@ describe("CardEditors", () => {
   });
 
   it("appends the typed user id to the card's existing assignee ids", () => {
+    const first = toUserId("aaaaaaaa-1111-4111-8111-111111111111");
+    const second = toUserId("bbbbbbbb-2222-4222-8222-222222222222");
+    const third = toUserId("cccccccc-3333-4333-8333-333333333333");
     const { onEditAssignees } = renderEditors(
-      makeCard({ assignee_ids: ["alice-1" as Card["assignee_ids"][number], "bob-2" as Card["assignee_ids"][number]] }),
+      makeCard({ assignee_ids: [first, second] }),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "+ Assignee" }));
     fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "carol-3" },
+      target: { value: third },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(onEditAssignees).toHaveBeenCalledTimes(1);
     expect(onEditAssignees).toHaveBeenCalledWith("card-1", [
-      "alice-1",
-      "bob-2",
-      "carol-3",
+      first,
+      second,
+      third,
     ]);
   });
 
   it("appends to an empty assignee list when the card has no assignees yet", () => {
+    const third = toUserId("dddddddd-4444-4444-8444-444444444444");
     const { onEditAssignees } = renderEditors(makeCard({ assignee_ids: [] }));
 
     fireEvent.click(screen.getByRole("button", { name: "+ Assignee" }));
     fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "dana-4" },
+      target: { value: third },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(onEditAssignees).toHaveBeenCalledWith("card-1", ["dana-4"]);
+    expect(onEditAssignees).toHaveBeenCalledWith("card-1", [third]);
   });
 
   it("does not add an assignee when the value is empty", () => {
@@ -171,6 +171,42 @@ describe("CardEditors", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(onEditAssignees).not.toHaveBeenCalled();
+  });
+
+  it("rejects an assignee that is not a user id", () => {
+    const { onEditAssignees } = renderEditors();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Assignee" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "alice-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(onEditAssignees).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(/uuid/i);
+  });
+
+  it("keeps the assignee input open when the typed value is rejected", () => {
+    renderEditors();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Assignee" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "alice-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "alice-1");
+    expect(screen.getByRole("textbox").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("clears the rejection message once a valid id is typed", () => {
+    renderEditors();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Assignee" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "alice-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "aaaaaaaa-1111-4111-8111-111111111111" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("reveals a date input when the due date affordance is clicked", () => {

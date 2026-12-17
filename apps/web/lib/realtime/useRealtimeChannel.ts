@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BoardId, CardId, ListId } from "@teammate/shared";
+import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
 import { isBoardId, isCardId } from "@teammate/shared";
 import { createClient } from "../../src/lib/supabase/client";
 
@@ -21,7 +21,7 @@ export interface CardRow {
   title: string;
   position: number;
   labels: readonly string[];
-  assignee_ids: readonly CardId[];
+  assignee_ids: readonly UserId[];
   due_at: string | null;
 }
 

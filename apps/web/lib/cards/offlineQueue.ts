@@ -7,7 +7,7 @@ import type { CardId, ListId, UserId } from "@teammate/shared";
  */
 export type QueuedWrite =
   | { kind: "create"; cardId: CardId; listId: ListId; title: string; position: number; userId: UserId }
-  | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: CardId[] | undefined; due_at?: string | null | undefined }
+  | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined }
   | { kind: "delete"; cardId: CardId }
   | { kind: "move"; cardId: CardId; listId: ListId; position: number };
 

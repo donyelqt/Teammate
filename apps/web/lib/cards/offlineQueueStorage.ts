@@ -58,7 +58,7 @@ function toQueuedWrite(raw: unknown): QueuedWrite | null {
       }
       if (r.assignee_ids !== undefined) {
         if (!Array.isArray(r.assignee_ids)) return null;
-        for (const id of r.assignee_ids) if (!isCardId(id)) return null;
+        for (const id of r.assignee_ids) if (!isUserId(id)) return null;
         patch.assignee_ids = r.assignee_ids;
       }
       if (r.due_at !== undefined) {

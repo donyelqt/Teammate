@@ -135,3 +135,36 @@ describe("offline queue storage", () => {
     expect(readStoredQueue(storage)).toEqual([]);
   });
 });
+describe("queued writes with assignees", () => {
+  const UPDATE_WITH_ASSIGNEES = {
+    kind: "update" as const,
+    cardId: CARD_ID,
+    assignee_ids: [USER_ID],
+  };
+
+  it("round-trips a valid user id", () => {
+    const storage = memoryStorage();
+    writeStoredQueue(storage, [UPDATE_WITH_ASSIGNEES], 1700000000000);
+
+    expect(readStoredQueue(storage)[0]?.write).toEqual(UPDATE_WITH_ASSIGNEES);
+  });
+
+  it("drops an entry that holds a non-user id where an assignee belongs", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      OFFLINE_QUEUE_KEY,
+      JSON.stringify([
+        {
+          write: {
+            kind: "update",
+            cardId: CARD_ID,
+            assignee_ids: ["alice-1"],
+          },
+          queuedAt: 1,
+        },
+      ]),
+    );
+
+    expect(readStoredQueue(storage)).toEqual([]);
+  });
+});
