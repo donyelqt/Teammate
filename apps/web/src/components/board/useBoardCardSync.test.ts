@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import type { CardId, UserId } from "@teammate/shared";
-import { isCardId, isUserId } from "@teammate/shared";
+import type { CardId } from "@teammate/shared";
+import { isCardId } from "@teammate/shared";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,14 +16,8 @@ function toCardId(raw: string): CardId {
   return raw as CardId;
 }
 
-function toUserId(raw: string): UserId {
-  if (!isUserId(raw)) throw new Error("invalid user id");
-  return raw as UserId;
-}
-
 const CARD_ID = toCardId("aaaaaaaa-0000-4000-8000-000000000001");
 const STALE_CARD_ID = toCardId("bbbbbbbb-0000-4000-8000-000000000002");
-const USER_ID = toUserId("cccccccc-0000-4000-8000-000000000003");
 
 function entry(cardId: CardId, queuedAt: number): StoredWriteEntry {
   return { write: { kind: "delete", cardId }, queuedAt };

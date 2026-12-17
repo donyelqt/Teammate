@@ -85,11 +85,13 @@ export function prunePresence(
   cutoff: number,
 ): PresenceState {
   const next: PresenceState = {};
-  for (const [cardId, entries] of Object.entries(state)) {
+  for (const cardId of Object.keys(state) as CardId[]) {
+    const entries = state[cardId];
+    if (!entries) continue;
     const kept = entries.filter(
       (p) => new Date(p.last_seen).getTime() > cutoff,
     );
-    if (kept.length > 0) next[cardId as CardId] = kept;
+    if (kept.length > 0) next[cardId] = kept;
   }
   return next;
 }

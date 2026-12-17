@@ -1,6 +1,4 @@
-import type { UserId } from "@teammate/shared";
 import type { RealtimeStatus } from "@/lib/realtime/useRealtimeChannel";
-import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import type { QueuedWrite } from "@/../lib/cards/offlineQueue";
 import {
   OFFLINE_QUEUE_KEY,

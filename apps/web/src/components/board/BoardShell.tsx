@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import {
+  isCardId,
   type BoardId,
   type CardId,
   type CommentId,
@@ -305,7 +306,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       const userId = userIdRef.current;
       if (!trimmed || !repo || !userId) return;
 
-      const cardId = ulidToUUID(ulid()).toLowerCase() as CardId;
+      const minted = ulidToUUID(ulid()).toLowerCase();
+      if (!isCardId(minted)) return;
+      const cardId = minted;
       const position =
         cardState.cards.filter((c) => c.list_id === listId).length > 0
           ? Math.max(

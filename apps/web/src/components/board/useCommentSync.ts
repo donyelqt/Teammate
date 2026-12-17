@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import type { BoardId, CardId, CommentId, UserId } from "@teammate/shared";
+import { isCommentId } from "@teammate/shared";
 
 import { createClient } from "@/lib/supabase/client";
 import { createCommentRepository } from "@/lib/cards/commentRepository";
@@ -66,7 +67,9 @@ export function useCommentSync({
       // The id is minted here so the optimistic row and the server row share
       // one identity. A separate server id would leave the optimistic row
       // unmatched, and the realtime echo would add a second copy of it.
-      const commentId = ulidToUUID(ulid()).toLowerCase() as CommentId;
+      const minted = ulidToUUID(ulid()).toLowerCase();
+      if (!isCommentId(minted)) return;
+      const commentId = minted;
       const optimistic: CardComment = {
         id: commentId,
         card_id: cardId,
