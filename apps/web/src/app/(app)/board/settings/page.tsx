@@ -25,7 +25,11 @@ const NAV_ITEMS = [
 
 export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const resolved = use(searchParams);
+  // The focus object is rebuilt each render, so the effect below depends on
+  // the workspace id primitive instead of the object. A new identity in the
+  // dep array would re-run the effect and refetch on every render.
   const focus = resolveSettingsFocus(resolved.workspaceId);
+  const workspaceId = focus.kind === "present" ? focus.workspaceId : null;
   const boardId = resolved.boardId ?? null;
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [slug, setSlug] = useState("");
@@ -37,12 +41,13 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (focus.kind === "absent") {
+    if (workspaceId === null) {
       setError("Choose a board to open its workspace settings.");
       setLoading(false);
       return;
     }
-    const workspaceId = focus.workspaceId;
+    // Narrowed once here so the closure keeps a non-null workspace id.
+    const targetWorkspaceId = workspaceId;
     let cancelled = false;
 
     async function load() {
@@ -55,7 +60,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
-        const membership = await resolveMembership(workspaceId);
+        const membership = await resolveMembership(targetWorkspaceId);
 
         if (!membership.membership) {
           throw new Error("Not a member of this workspace");
@@ -67,11 +72,11 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         setCurrentUserId(user.id);
 
         const [membersResult, slugResult] = await Promise.all([
-          repo.list(workspaceId),
+          repo.list(targetWorkspaceId),
           supabase
             .from("workspaces")
             .select("slug")
-            .eq("id", workspaceId)
+            .eq("id", targetWorkspaceId)
             .single(),
         ]);
 
@@ -92,7 +97,10 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [focus]);
+    // Depend on the workspace id primitive, not the focus object: the
+    // object is rebuilt each render, and a new identity in the dep array
+    // would re-run this effect and refetch on every render.
+  }, [workspaceId]);
 
   const handleRoleChange = async (
     wsId: string,
@@ -209,9 +217,9 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
                 next request.
               </p>
               <div className="mt-4">
-                {currentRole !== "viewer" && focus.kind === "present" ? (
+                {currentRole !== "viewer" && workspaceId !== null ? (
                   <RoleSelector
-                    workspaceId={focus.workspaceId}
+                    workspaceId={workspaceId}
                     members={members}
                     currentRole={currentRole}
                     currentUserId={currentUserId}
