@@ -48,7 +48,7 @@ function comment(
 
 function renderComments(
   comments: CardComment[],
-  currentUserId: string | null = CURRENT_USER,
+  currentUserId: UserId | null = CURRENT_USER,
 ) {
   const onAdd = vi.fn();
   const onDelete = vi.fn();
@@ -87,7 +87,7 @@ describe("Comments", () => {
   it("shows the delete control only for the current user's comments", () => {
     const mine = renderComments(
       [comment("44444444-4444-4444-8444-444444444444", "aaaaaaaa-1111-4111-8111-111111111111", "My body")],
-      "aaaaaaaa-1111-4111-8111-111111111111",
+      toUserId("aaaaaaaa-1111-4111-8111-111111111111"),
     );
     expect(
       mine.getByRole("button", { name: "Delete comment" }),
@@ -96,7 +96,7 @@ describe("Comments", () => {
 
     renderComments(
       [comment("55555555-5555-4555-8555-555555555555", "bbbbbbbb-2222-4222-8222-222222222222", "Their body")],
-      "aaaaaaaa-1111-4111-8111-111111111111",
+      toUserId("aaaaaaaa-1111-4111-8111-111111111111"),
     );
     expect(
       screen.queryByRole("button", { name: "Delete comment" }),
@@ -109,7 +109,7 @@ describe("Comments", () => {
         comment("11111111-1111-4111-8111-111111111111", "aaaaaaaa-1111-4111-8111-111111111111", "My body"),
         comment("22222222-2222-4222-8222-222222222222", "bbbbbbbb-2222-4222-8222-222222222222", "Their body"),
       ],
-      "cccccccc-3333-4333-8333-333333333333",
+      toUserId("cccccccc-3333-4333-8333-333333333333"),
     );
 
     expect(

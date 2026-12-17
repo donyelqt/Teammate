@@ -410,22 +410,22 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     [offlineQueue],
   );
   const onEditLabels = useCallback(
-    (cardId: string, labels: string[]) => {
-      void saveCard(cardId as CardId, { labels });
+    (cardId: CardId, labels: string[]) => {
+      void saveCard(cardId, { labels });
     },
     [saveCard],
   );
 
   const onEditAssignees = useCallback(
-    (cardId: string, assignee_ids: UserId[]) => {
-      void saveCard(cardId as CardId, { assignee_ids });
+    (cardId: CardId, assignee_ids: UserId[]) => {
+      void saveCard(cardId, { assignee_ids });
     },
     [saveCard],
   );
 
   const onEditDueDate = useCallback(
-    (cardId: string, due_at: string | null) => {
-      void saveCard(cardId as CardId, { due_at });
+    (cardId: CardId, due_at: string | null) => {
+      void saveCard(cardId, { due_at });
     },
     [saveCard],
   );
@@ -545,26 +545,26 @@ try {
                         }
                         setEditingCardId(null);
                       }}
-                      onEditLabels={(cardId: string, labels: string[]) =>
+                      onEditLabels={(cardId, labels) =>
                         void onEditLabels(cardId, labels)
                       }
-                      onEditAssignees={(cardId: string, assignee_ids: UserId[]) =>
+                      onEditAssignees={(cardId, assignee_ids) =>
                         void onEditAssignees(cardId, assignee_ids)
                       }
-                      onEditDueDate={(cardId: string, due_at: string | null) =>
+                      onEditDueDate={(cardId, due_at) =>
                         void onEditDueDate(cardId, due_at)
                       }
                       onDelete={(target) => void deleteCard(target.id)}
                       onDragStart={(id) => {
-                        draggedCardIdRef.current = id as CardId;
+                        draggedCardIdRef.current = id;
                       }}
-                      onDragOver={(draggedCardId: string) => {
+                      onDragOver={(draggedCardId) => {
                         setDragOverCardId(
                           card.id === draggedCardId ? null : card.id,
                         );
                       }}
                       onDragLeave={() => setDragOverCardId(null)}
-                      onDrop={(draggedCardId: string) => {
+                      onDrop={(draggedCardId) => {
                         const targetId = card.id;
                         if (draggedCardId && draggedCardId !== targetId) {
                           const draggedCard = cardState.cards.find(
@@ -575,7 +575,7 @@ try {
                           );
                           if (draggedCard && targetCard) {
                             void moveCard(
-                              draggedCardId as CardId,
+                              draggedCardId,
                               targetCard.list_id,
                               targetCard.position,
                             );

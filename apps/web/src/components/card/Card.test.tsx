@@ -112,4 +112,18 @@ describe("CardItem drag and drop", () => {
     expect(onDrop).toHaveBeenCalledTimes(1);
     expect(onDrop).toHaveBeenCalledWith("bbbbbbbb-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000001");
   });
+
+  it("falls back to the target card when the dragged payload is not a card id", () => {
+    const { onDrop } = renderCard(makeCard({ id: toCardId("aaaaaaaa-0000-4000-8000-000000000001") }));
+    const target = screen.getByText("Target card").closest("div")!;
+    const dataTransfer = {
+      setData: vi.fn(),
+      getData: () => "not-a-uuid",
+    };
+
+    fireEvent.drop(target, { dataTransfer });
+
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(onDrop).toHaveBeenCalledWith("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000001");
+  });
 });

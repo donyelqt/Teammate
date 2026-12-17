@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { isUserId, type UserId } from "@teammate/shared";
+import { isUserId, type CardId, type UserId } from "@teammate/shared";
 
 import type { Card } from "@/../lib/cards/cardReducer";
 
@@ -11,9 +11,9 @@ export function CardEditors({
   onEditDueDate,
 }: {
   card: Card;
-  onEditLabels: (cardId: string, labels: string[]) => void;
-  onEditAssignees: (cardId: string, assignee_ids: UserId[]) => void;
-  onEditDueDate: (cardId: string, due_at: string | null) => void;
+  onEditLabels: (cardId: CardId, labels: string[]) => void;
+  onEditAssignees: (cardId: CardId, assignee_ids: UserId[]) => void;
+  onEditDueDate: (cardId: CardId, due_at: string | null) => void;
 }) {
   const [editingLabels, setEditingLabels] = useState(false);
   const [editingAssignees, setEditingAssignees] = useState(false);
@@ -31,7 +31,7 @@ export function CardEditors({
       return;
     }
     setAssigneeError(null);
-    onEditAssignees(card.id, [...card.assignee_ids, value as UserId]);
+    onEditAssignees(card.id, [...card.assignee_ids, value]);
     setAssigneeInput("");
     setEditingAssignees(false);
   };

@@ -1,12 +1,12 @@
 import { useCallback, useState } from "react";
-import type { CommentId } from "@teammate/shared";
+import type { CardId, CommentId, UserId } from "@teammate/shared";
 
 import type { CardComment } from "@/lib/cards/commentReducer";
 
 interface CommentsProps {
-  cardId: string;
+  cardId: CardId;
   comments: readonly CardComment[];
-  currentUserId: string | null;
+  currentUserId: UserId | null;
   onAdd: (body: string) => void;
   onDelete: (commentId: CommentId) => void;
 }
