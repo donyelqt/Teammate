@@ -26,11 +26,11 @@ import {
 import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
+import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
   buildStaleNotice,
   persistQueue,
   reconnectOutcome,
-  resolveJwtUserId,
   restoreStoredWrites,
 } from "./useBoardCardSync";
 import { CardItem } from "@/components/card/Card";
