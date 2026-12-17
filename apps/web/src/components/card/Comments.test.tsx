@@ -2,13 +2,34 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CardId, CommentId, UserId } from "@teammate/shared";
+import { isCardId, isCommentId, isUserId } from "@teammate/shared";
 
-import type { CardComment } from "@/lib/cards/commentRepository";
+import type { CardComment } from "@/lib/cards/commentReducer";
 import { Comments } from "./Comments";
 
 afterEach(cleanup);
 
 const NOW = "2026-12-16T12:00:00.000Z";
+
+const CARD_ID = "dddddddd-4444-4444-8444-444444444444";
+
+function toCardId(raw: string): CardId {
+  if (!isCardId(raw)) throw new Error("invalid card id");
+  return raw;
+}
+
+function toCommentId(raw: string): CommentId {
+  if (!isCommentId(raw)) throw new Error("invalid comment id");
+  return raw;
+}
+
+function toUserId(raw: string): UserId {
+  if (!isUserId(raw)) throw new Error("invalid user id");
+  return raw;
+}
+
+const CURRENT_USER = toUserId("aaaaaaaa-1111-4111-8111-111111111111");
 
 function comment(
   id: string,
@@ -17,9 +38,9 @@ function comment(
   createdAt = NOW,
 ): CardComment {
   return {
-    id,
-    card_id: "card-1",
-    author_id: authorId,
+    id: toCommentId(id),
+    card_id: toCardId(CARD_ID),
+    author_id: toUserId(authorId),
     body,
     created_at: createdAt,
   };
@@ -27,13 +48,13 @@ function comment(
 
 function renderComments(
   comments: CardComment[],
-  currentUserId: string | null = "author-111",
+  currentUserId: string | null = CURRENT_USER,
 ) {
   const onAdd = vi.fn();
   const onDelete = vi.fn();
   const view = render(
     <Comments
-      cardId="card-1"
+      cardId={toCardId(CARD_ID)}
       comments={comments}
       currentUserId={currentUserId}
       onAdd={onAdd}
@@ -51,9 +72,9 @@ describe("Comments", () => {
 
   it("renders every comment body in the order given", () => {
     renderComments([
-      comment("c-1", "author-111", "First body"),
-      comment("c-2", "author-222", "Second body"),
-      comment("c-3", "author-111", "Third body"),
+      comment("11111111-1111-4111-8111-111111111111", "aaaaaaaa-1111-4111-8111-111111111111", "First body"),
+      comment("22222222-2222-4222-8222-222222222222", "bbbbbbbb-2222-4222-8222-222222222222", "Second body"),
+      comment("33333333-3333-4333-8333-333333333333", "aaaaaaaa-1111-4111-8111-111111111111", "Third body"),
     ]);
 
     const rendered = screen
@@ -65,8 +86,8 @@ describe("Comments", () => {
 
   it("shows the delete control only for the current user's comments", () => {
     const mine = renderComments(
-      [comment("c-mine", "author-111", "My body")],
-      "author-111",
+      [comment("44444444-4444-4444-8444-444444444444", "aaaaaaaa-1111-4111-8111-111111111111", "My body")],
+      "aaaaaaaa-1111-4111-8111-111111111111",
     );
     expect(
       mine.getByRole("button", { name: "Delete comment" }),
@@ -74,8 +95,8 @@ describe("Comments", () => {
     mine.unmount();
 
     renderComments(
-      [comment("c-other", "author-222", "Their body")],
-      "author-111",
+      [comment("55555555-5555-4555-8555-555555555555", "bbbbbbbb-2222-4222-8222-222222222222", "Their body")],
+      "aaaaaaaa-1111-4111-8111-111111111111",
     );
     expect(
       screen.queryByRole("button", { name: "Delete comment" }),
@@ -85,10 +106,10 @@ describe("Comments", () => {
   it("hides every delete control when the viewer is not any comment's author", () => {
     renderComments(
       [
-        comment("c-1", "author-111", "My body"),
-        comment("c-2", "author-222", "Their body"),
+        comment("11111111-1111-4111-8111-111111111111", "aaaaaaaa-1111-4111-8111-111111111111", "My body"),
+        comment("22222222-2222-4222-8222-222222222222", "bbbbbbbb-2222-4222-8222-222222222222", "Their body"),
       ],
-      "author-999",
+      "cccccccc-3333-4333-8333-333333333333",
     );
 
     expect(
@@ -97,7 +118,7 @@ describe("Comments", () => {
   });
 
   it("hides every delete control when no user is signed in", () => {
-    renderComments([comment("c-1", "author-111", "My body")], null);
+    renderComments([comment("11111111-1111-4111-8111-111111111111", "aaaaaaaa-1111-4111-8111-111111111111", "My body")], null);
 
     expect(
       screen.queryByRole("button", { name: "Delete comment" }),
@@ -106,8 +127,8 @@ describe("Comments", () => {
 
   it("calls onDelete with the clicked comment's id", () => {
     const { onDelete } = renderComments([
-      comment("c-1", "author-111", "First body"),
-      comment("c-2", "author-111", "Second body"),
+      comment("11111111-1111-4111-8111-111111111111", "aaaaaaaa-1111-4111-8111-111111111111", "First body"),
+      comment("22222222-2222-4222-8222-222222222222", "aaaaaaaa-1111-4111-8111-111111111111", "Second body"),
     ]);
 
     const [firstDelete, secondDelete] = screen.getAllByRole("button", {
@@ -117,7 +138,7 @@ describe("Comments", () => {
     fireEvent.click(firstDelete!);
     fireEvent.click(secondDelete!);
 
-    expect(onDelete.mock.calls).toEqual([["c-1"], ["c-2"]]);
+    expect(onDelete.mock.calls).toEqual([["11111111-1111-4111-8111-111111111111"], ["22222222-2222-4222-8222-222222222222"]]);
   });
 
   it("submits the trimmed body on Enter and clears the field", () => {
@@ -170,7 +191,7 @@ describe("Comments", () => {
 
   it("submits the trimmed body from the Comment button and clears the field", () => {
     const { onAdd } = renderComments([
-      comment("c-1", "author-222", "Existing body"),
+      comment("11111111-1111-4111-8111-111111111111", "bbbbbbbb-2222-4222-8222-222222222222", "Existing body"),
     ]);
     const textarea = screen.getByPlaceholderText("Write a comment…");
     const submit = screen.getByRole("button", { name: "Comment" });
