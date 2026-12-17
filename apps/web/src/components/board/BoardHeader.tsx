@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import type { BoardId, WorkspaceId } from "@teammate/shared";
+
 export function BoardHeader({
   boardName,
   pending,
@@ -8,8 +10,8 @@ export function BoardHeader({
 }: {
   boardName: string;
   pending: boolean;
-  workspaceId: string | null;
-  boardId: string;
+  workspaceId: WorkspaceId | null;
+  boardId: BoardId;
 }) {
   return (
     <header className="sticky top-0 z-10 border-b border-border/15 bg-background">

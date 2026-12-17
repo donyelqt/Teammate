@@ -4,11 +4,13 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import {
   isCardId,
+  isWorkspaceId,
   type BoardId,
   type CardId,
   type CommentId,
   type ListId,
   type UserId,
+  type WorkspaceId,
 } from "@teammate/shared";
 
 
@@ -135,7 +137,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     }),
   ).current;
   const [boardName, setBoardName] = useState("Board");
-  const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
+  const [boardWorkspaceId, setBoardWorkspaceId] = useState<WorkspaceId | null>(
+    null,
+  );
   const {
     commentState,
     setUserId,
@@ -191,7 +195,10 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     if (boardRow && typeof boardRow.name === "string" && boardRow.name.length > 0) {
       setBoardName(boardRow.name);
     }
-    if (boardRow && typeof boardRow.workspace_id === "string") {
+    // The workspace id reaches the settings link, so it is only set after
+    // the guard. A malformed value leaves the link off instead of building
+    // a URL with a bad id.
+    if (boardRow && isWorkspaceId(boardRow.workspace_id)) {
       setBoardWorkspaceId(boardRow.workspace_id);
     }
     const ids = sortedLists.map((l) => l.id);
@@ -511,7 +518,7 @@ try {
                       isPending={isPending(cardState, card.id)}
                       isDraggingOver={_dragOverCardId === card.id}
                       presence={(
-                        (presenceByCard[card.id] ?? []).filter(
+                        (presenceByCard.get(card.id) ?? []).filter(
                           (p: CardPresence) => p.user_id !== userIdRef.current,
                         ).map((p: CardPresence) => p.user_id.slice(0, 8))
                       )}
