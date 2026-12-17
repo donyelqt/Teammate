@@ -1,10 +1,11 @@
-"use client";
-
+ "use client";
+ 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { ulid, ulidToUUID } from "ulid";
-import { z } from "zod";
-import type { BoardId, CardId, CommentId, ListId, UserId } from "@teammate/shared";
-import { isBoardId, isCardId, isCommentId, isListId } from "@teammate/shared";
+ import { ulid, ulidToUUID } from "ulid";
+ import { z } from "zod";
+ import type { BoardId, CardId, CommentId, ListId, UserId } from "@teammate/shared";
+import { isBoardId, isListId } from "@teammate/shared";
+
 
 import {
   useRealtimeChannel,
@@ -29,16 +30,8 @@ import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
 import { BoardHeader } from "./BoardHeader";
-import {
-  createCommentRepository,
-  toComment,
-} from "@/lib/cards/commentRepository";
-import {
-  commentReducer,
-  commentsFor,
-  createCommentState,
-  type CardComment,
-} from "@/lib/cards/commentReducer";
+import { useCommentSync } from "./useCommentSync";
+import { commentsFor } from "@/lib/cards/commentReducer";
 import {
   usePresence,
   type CardPresence,
@@ -147,13 +140,16 @@ export function BoardShell({ boardId }: { boardId: string }) {
       },
     }),
   ).current;
-  const [commentState, dispatchComments] = useReducer(
-    commentReducer,
-    undefined,
-    createCommentState,
-  );
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<string | null>(null);
+  const boardIdValue = isBoardId(boardId) ? boardId : (boardId as BoardId);
+  const {
+    commentState,
+    setUserId,
+    loadComments,
+    onAddComment,
+    onDeleteComment,
+  } = useCommentSync({ boardId: boardIdValue });
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -177,7 +173,10 @@ export function BoardShell({ boardId }: { boardId: string }) {
       const sub = resolveJwtUserId(token);
       // A malformed token leaves userIdRef unset, so writes fail with the
       // RLS error rather than being attributed to a stale identity.
-      if (sub) userIdRef.current = sub;
+      if (sub) {
+        userIdRef.current = sub;
+        setUserId(sub);
+      }
     }
 
     const { data: listRows, error: listError } = await supabase
@@ -214,17 +213,8 @@ export function BoardShell({ boardId }: { boardId: string }) {
     cardIdsRef.current = cardIds;
     // A failed comment read must not fail the board load. The cards are the
     // board; comments are a layer on top of them.
-    try {
-      const comments = await createCommentRepository(supabase).list(cardIds);
-      dispatchComments({
-        type: "hydrate",
-        cardIds,
-        comments,
-      });
-    } catch {
-      // The next board load or realtime event fills the gap.
-    }
-  }, [boardId, offlineQueue]);
+    void loadComments(cardIds);
+  }, [boardId, offlineQueue, loadComments, setUserId]);
 
   useEffect(() => {
     let active = true;
@@ -259,7 +249,6 @@ export function BoardShell({ boardId }: { boardId: string }) {
     dispatch({ type: "remoteUpsert", card });
   }, []);
 
-  const boardIdValue = isBoardId(boardId) ? boardId : (boardId as BoardId);
   const { status: channelStatus } = useRealtimeChannel(boardIdValue, {
     onEvent: handleEvent,
     listIds: listIdsRef.current,
@@ -317,108 +306,6 @@ export function BoardShell({ boardId }: { boardId: string }) {
     stopEditing: stopPresenceEditing,
   } = usePresence({ boardId: boardIdValue });
 
-  const loadComments = useCallback(async (cardIds: readonly CardId[]) => {
-    if (cardIds.length === 0) return;
-    const supabase = createClient();
-    const repo = createCommentRepository(supabase);
-    try {
-      const comments = await repo.list(cardIds);
-      dispatchComments({ type: "hydrate", cardIds, comments });
-    } catch {
-      // A failed read leaves the current rows on screen. The next board load
-      // or realtime event fills the gap.
-    }
-  }, []);
-
-  const onAddComment = useCallback(
-    (cardId: CardId, body: string) => {
-      const userId = userIdRef.current;
-      if (!userId) return;
-      // The id is minted here so the optimistic row and the server row share
-      // one identity. A separate server id would leave the optimistic row
-      // unmatched, and the realtime echo would add a second copy of it.
-      const commentId = ulidToUUID(ulid()).toLowerCase() as CommentId;
-      const optimistic: CardComment = {
-        id: commentId,
-        card_id: cardId,
-        author_id: userId,
-        body,
-        created_at: new Date().toISOString(),
-      };
-      dispatchComments({ type: "upsert", comment: optimistic });
-      const supabase = createClient();
-      const repo = createCommentRepository(supabase);
-      void repo
-        .create({ id: commentId, cardId, body, authorId: userId })
-        .then((created) => {
-          dispatchComments({ type: "upsert", comment: created });
-        })
-        .catch(() => {
-          dispatchComments({
-            type: "remove",
-            cardId,
-            commentId,
-          });
-        });
-    },
-    [],
-  );
-
-  const onDeleteComment = useCallback(
-    (cardId: CardId, commentId: CommentId) => {
-      dispatchComments({ type: "remove", cardId, commentId });
-      const supabase = createClient();
-      const repo = createCommentRepository(supabase);
-      void repo.delete(commentId).catch(() => {
-        void loadComments(cardIdsRef.current);
-      });
-    },
-    [loadComments],
-  );
-
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel("comments-realtime")
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "comments",
-        },
-        (payload) => {
-          const comment = toComment(payload.new);
-          if (!comment) return;
-          dispatchComments({ type: "upsert", comment });
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "comments",
-        },
-        (payload) => {
-          const oldRow = payload.old as
-            | { id?: unknown; card_id?: unknown }
-            | undefined;
-          if (!oldRow || typeof oldRow.id !== "string") return;
-          if (!isCommentId(oldRow.id)) return;
-          if (!isCardId(oldRow.card_id)) return;
-          dispatchComments({
-            type: "remove",
-            cardId: oldRow.card_id,
-            commentId: oldRow.id,
-          });
-        },
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, []);
 
 
   const createCard = useCallback(
