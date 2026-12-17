@@ -20,10 +20,10 @@ interface RoleSelectorProps {
 const ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
 
 const ROLE_BADGE: Record<WorkspaceRole, string> = {
-  owner: "border-[var(--color-border)] bg-[var(--color-primary)] text-[var(--color-primary-foreground)]",
-  admin: "border-[var(--color-border)] bg-[var(--color-accent)] text-[var(--color-accent-foreground)]",
-  member: "border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-surface-foreground)]",
-  viewer: "border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-muted)]",
+  owner: "bg-primary text-primary-foreground",
+  admin: "bg-accent text-accent-foreground",
+  member: "bg-surface-2 text-surface-foreground",
+  viewer: "bg-background text-muted",
 };
 
 export function RoleSelector({
@@ -45,7 +45,7 @@ export function RoleSelector({
   if (!canManage) return null;
 
   return (
-    <section className="rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-brutal-sm)]">
+    <section className="rounded-[3px] border border-border/15 bg-surface p-5">
       <h3 className="text-xs font-extrabold uppercase tracking-widest text-[var(--color-surface-foreground)]">
         Members
       </h3>
@@ -66,22 +66,22 @@ export function RoleSelector({
               return (
                 <tr
                   key={member.userId}
-                  className="border-t-2 border-[var(--color-border)]"
+                  className="border-t border-border/15 first:border-t-0"
                 >
-                  <td className="py-3 font-semibold text-[var(--color-foreground)]">
+                  <td className="py-3 font-semibold text-foreground">
                     {member.displayName || "—"}
                     {isSelf && (
-                      <span className="ml-2 text-xs font-bold uppercase tracking-widest text-[var(--color-muted)]">
+                      <span className="ml-2 text-xs font-bold uppercase tracking-widest text-muted">
                         you
                       </span>
                     )}
                   </td>
-                  <td className="py-3 text-[var(--color-muted)]">
+                  <td className="py-3 text-muted">
                     {member.email || "—"}
                   </td>
                   <td className="py-3">
                     <span
-                      className={`mr-2 inline-block rounded-full border-2 px-2 py-0.5 text-xs font-extrabold uppercase tracking-widest ${ROLE_BADGE[member.role] ?? ""}`}
+                      className={`mr-2 inline-block rounded-[3px] border border-border/20 px-2 py-0.5 text-xs font-extrabold uppercase tracking-widest ${ROLE_BADGE[member.role] ?? ""}`}
                     >
                       {member.role}
                     </span>
@@ -100,7 +100,7 @@ export function RoleSelector({
                         const next = e.target.value;
                         if (isWorkspaceRole(next)) handleChange(member.userId, next);
                       }}
-                      className="rounded-lg border-2 border-[var(--color-border)] bg-[var(--color-background)] px-2 py-1 text-xs font-bold text-[var(--color-foreground)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2"
+                      className="rounded-[3px] border border-border bg-background px-2 py-1 text-xs font-bold text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                     >
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
