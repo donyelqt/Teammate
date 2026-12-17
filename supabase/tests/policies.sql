@@ -513,6 +513,53 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Member directory: the roster exposes display data from auth.users, which
+-- PostgREST cannot read directly. The function must return rows only for a
+-- workspace the caller belongs to, and nothing at all otherwise.
+--
+-- The caller must be a user who is genuinely outside the workspace. The
+-- "outsider" fixture above is later granted the viewer role, so it is a
+-- member by the time this block runs and would legitimately see the roster.
+-- A fourth user, never granted membership, is the real boundary case.
+--
+-- The fixture is created with the owner role because the suite has already
+-- switched to authenticated by this point, and that role cannot insert.
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)
+values ('44444444-4444-4444-4444-444444444444', 'nonmember@example.test',
+        '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now())
+on conflict (id) do nothing;
+
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+do $$
+declare
+  n bigint;
+  ws uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
+begin
+  select count(*) into n
+    from public.workspace_member_directory(ws);
+  if n = 0 then
+    raise exception 'POLICY TEST FAILED: member sees no directory rows for own workspace';
+  end if;
+end;
+$$;
+
+select tests.as_user('44444444-4444-4444-4444-444444444444');
+do $$
+declare
+  n bigint;
+  ws uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
+begin
+  select count(*) into n
+    from public.workspace_member_directory(ws);
+  if n <> 0 then
+    raise exception 'POLICY TEST FAILED: non-member reads % directory rows, expected 0', n;
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Card presence: one row per (card, user, session); sessions coexist.
 -- Guards the composite key the presence repository upserts on.
 -- ---------------------------------------------------------------------------
