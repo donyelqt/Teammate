@@ -1,4 +1,4 @@
-import type { CardId, CommentId, UserId } from "@teammate/shared";
+import type { CardId, CommentId } from "@teammate/shared";
 import { isCardId, isCommentId, isUserId } from "@teammate/shared";
 import type { CardComment } from "./commentReducer";
 
@@ -18,19 +18,26 @@ export function parseCommentRow(
     return fail(mode, "invalid comment row");
   }
   const r = row as Record<string, unknown>;
-  if (!isCommentId(r["id"])) return fail(mode, "invalid comment id");
-  if (!isCardId(r["card_id"])) return fail(mode, "invalid card id");
-  if (!isUserId(r["author_id"])) return fail(mode, "invalid author id");
-  if (typeof r["body"] !== "string") return fail(mode, "invalid body");
-  if (typeof r["created_at"] !== "string") {
+  // Each field is bound once and then narrowed by its guard, so no cast is
+  // needed and the guard cannot drift away from the value it checked.
+  const id = r["id"];
+  const cardId = r["card_id"];
+  const authorId = r["author_id"];
+  const body = r["body"];
+  const createdAt = r["created_at"];
+  if (!isCommentId(id)) return fail(mode, "invalid comment id");
+  if (!isCardId(cardId)) return fail(mode, "invalid card id");
+  if (!isUserId(authorId)) return fail(mode, "invalid author id");
+  if (typeof body !== "string") return fail(mode, "invalid body");
+  if (typeof createdAt !== "string") {
     return fail(mode, "invalid created_at");
   }
   return {
-    id: r["id"] as CommentId,
-    card_id: r["card_id"] as CardId,
-    author_id: r["author_id"] as UserId,
-    body: r["body"] as string,
-    created_at: r["created_at"] as string,
+    id,
+    card_id: cardId,
+    author_id: authorId,
+    body,
+    created_at: createdAt,
   };
 }
 
@@ -60,10 +67,12 @@ export function parseCommentIdentity(row: unknown): {
 } | null {
   if (!row || typeof row !== "object") return null;
   const r = row as Record<string, unknown>;
-  if (!isCommentId(r["id"])) return null;
-  if (!isCardId(r["card_id"])) return null;
+  const id = r["id"];
+  const cardId = r["card_id"];
+  if (!isCommentId(id)) return null;
+  if (!isCardId(cardId)) return null;
   return {
-    commentId: r["id"] as CommentId,
-    cardId: r["card_id"] as CardId,
+    commentId: id,
+    cardId,
   };
 }
