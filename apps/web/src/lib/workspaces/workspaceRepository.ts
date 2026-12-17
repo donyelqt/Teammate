@@ -98,11 +98,17 @@ export function createWorkspaceRepository(
       if (!isWorkspaceId(id)) {
         throw new Error("Invalid workspace id returned from database");
       }
+      if (typeof data.name !== "string" || data.name.length === 0) {
+        throw new Error("Invalid workspace name returned from database");
+      }
+      if (typeof data.slug !== "string" || data.slug.length === 0) {
+        throw new Error("Invalid workspace slug returned from database");
+      }
 
       return {
         id,
-        name: data.name as string,
-        slug: data.slug as string,
+        name: data.name,
+        slug: data.slug,
         role: "owner",
       };
     },
