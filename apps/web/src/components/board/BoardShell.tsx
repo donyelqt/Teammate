@@ -593,6 +593,7 @@ try {
         boardName={boardName}
         pending={cardState.pending.size > 0}
         workspaceId={boardWorkspaceId}
+        boardId={boardId}
       />
       {notice ? (
         <p
