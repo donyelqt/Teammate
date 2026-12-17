@@ -1,10 +1,8 @@
  "use client";
  
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
- import { ulid, ulidToUUID } from "ulid";
- import { z } from "zod";
+import { ulid, ulidToUUID } from "ulid";
 import {
-  isListId,
   type BoardId,
   type CardId,
   type CommentId,
@@ -38,6 +36,11 @@ import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
 import { BoardHeader } from "./BoardHeader";
 import { useCommentSync } from "./useCommentSync";
+import {
+  sortLists,
+  strictParseListRow,
+  type BoardList,
+} from "./listRow";
 import { commentsFor } from "@/lib/cards/commentReducer";
 import {
   usePresence,
@@ -58,24 +61,8 @@ type SavePatch = {
   due_at?: string | null | undefined;
 };
 
-const ListSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  position: z.number(),
-});
-
 /** A queued write older than this is discarded rather than replayed. */
 const STALE_WRITE_MS = 24 * 60 * 60 * 1000;
-
-interface BoardList {
-  id: ListId;
-  name: string;
-  position: number;
-}
-
-function sortLists(lists: BoardList[]): BoardList[] {
-  return lists.slice().sort((a, b) => a.position - b.position);
-}
 
 export function BoardShell({ boardId }: { boardId: BoardId }) {
   const [lists, setLists] = useState<BoardList[]>([]);
@@ -190,11 +177,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       .eq("board_id", boardId);
     if (listError) throw new Error(listError.message);
 
-    const parsedLists = (listRows ?? []).map((row) => {
-      const parsed = ListSchema.parse(row);
-      if (!isListId(parsed.id)) throw new Error("invalid list id");
-      return { id: parsed.id, name: parsed.name, position: parsed.position };
-    });
+    const parsedLists = (listRows ?? []).map((row) =>
+      strictParseListRow(row),
+    );
     const sortedLists = sortLists(parsedLists);
     setLists(sortedLists);
     const { data: boardRow } = await supabase
