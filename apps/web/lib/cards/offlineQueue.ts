@@ -150,7 +150,12 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
     },
     // Replays only what storage validated; unknown writes are already gone.
     restore(writes) {
+      if (writes.length === 0) return;
       pending.push(...writes);
+      // A restored write must be attempted without waiting for the next
+      // watcher tick, or a tab that restored after a reload can stay on
+      // "Saving…" until an unrelated event forces a flush.
+      void drain();
     },
   };
 }
