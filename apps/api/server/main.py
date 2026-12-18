@@ -4,6 +4,7 @@ Routers are mounted under `/api/v1`. The database pool is opened lazily on
 first request and closed on shutdown.
 """
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -15,7 +16,7 @@ from .routers import activity, boards, cards, comments
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
     yield
     await close_db_pool()
