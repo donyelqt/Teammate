@@ -1,7 +1,30 @@
-import { defineConfig } from "vitest/config";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+function resolveWithSrcFallback() {
+  return {
+    name: "resolve-src-then-root",
+    enforce: "pre" as const,
+    resolveId(source: string) {
+      // Mirrors tsconfig's "@/*": ["./src/*", "./*"]. Vite aliases are
+      // first-match, so two roots for one specifier need a resolver.
+      if (!source.startsWith("@/")) return null;
+      const rest = source.slice(2);
+      const roots = ["./src", "."];
+      for (const root of roots) {
+        const abs = fileURLToPath(new URL(`${root}/${rest}`, import.meta.url));
+        for (const candidate of [abs, `${abs}.ts`, `${abs}.tsx`, `${abs}/index.ts`]) {
+          if (existsSync(candidate)) return candidate;
+        }
+      }
+      return null;
+    },
+  };
+}
 
 export default defineConfig({
+  plugins: [resolveWithSrcFallback()],
   oxc: {
     jsx: { runtime: "automatic" },
   },
@@ -34,11 +57,7 @@ export default defineConfig({
   },
 
   resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@teammate/shared": fileURLToPath(
-        new URL("../../packages/shared/src/index.ts", import.meta.url),
-      ),
-    },
+    // No alias entry for "@/": the resolver plugin above is the single
+    // owner of that specifier, so a competing alias cannot intercept it.
   },
 });
