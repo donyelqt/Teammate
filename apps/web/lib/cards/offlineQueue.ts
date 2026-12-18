@@ -30,6 +30,9 @@ export interface OfflineQueue {
 
 interface OfflineQueueOptions {
   run: (write: QueuedWrite) => Promise<void>;
+  /** Reports whether the connection is up. A write is dropped only when it
+   * fails twice while online; while offline it is retried and never dropped. */
+  isOnline?: () => boolean;
 }
 
 /**
@@ -53,6 +56,7 @@ function backoffDelay(fails: number): number {
 }
 
 export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
+  const isOnline = options.isOnline ?? (() => true);
   const pending: QueuedWrite[] = [];
   const failed = new Set<QueuedWrite>();
   let droppedCardIds: CardId[] = [];
@@ -98,7 +102,7 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
             }
           }
         } catch {
-          if (failed.has(write)) {
+          if (failed.has(write) && isOnline()) {
             // Retried and rejected again: the server is reachable and said
             // no. Drop this write and keep draining what is behind it.
             pending.shift();

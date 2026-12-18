@@ -120,6 +120,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   const pendingPositionsRef = useRef<Map<ListId, number[]>>(new Map());
   const offlineQueue = useRef(
     createOfflineQueue({
+      isOnline: () => navigator.onLine,
       run: async (write: QueuedWrite) => {
         const repo = repositoryRef.current;
         if (!repo) throw new Error("repository not ready");
