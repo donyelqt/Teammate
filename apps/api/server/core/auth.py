@@ -92,18 +92,4 @@ async def get_current_user(
     return AuthUser(_verify_token(credentials.credentials))
 
 
-async def get_optional_user(
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)
-    ],
-) -> AuthUser | None:
-    """Like `get_current_user` but returns None instead of raising."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        return None
-    try:
-        return AuthUser(_verify_token(credentials.credentials))
-    except HTTPException:
-        return None
-
-
-__all__ = ["AuthUser", "get_current_user", "get_optional_user"]
+__all__ = ["AuthUser", "get_current_user"]
