@@ -8,7 +8,6 @@ RLS on insert). Deletion is allowed for the author or a workspace admin/owner
 from __future__ import annotations
 
 import logging
-import uuid
 from typing import Annotated
 
 import asyncpg
@@ -17,15 +16,11 @@ from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
 from ..core.db import get_db, set_user
+from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.comments")
 
 
-def _stringify(record: dict) -> dict:
-    """Coerce asyncpg UUID values to str for Pydantic."""
-    return {
-        k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in record.items()
-    }
 
 router = APIRouter()
 
@@ -81,7 +76,7 @@ async def list_comments(
         f"SELECT {Cols} FROM comments WHERE card_id = $1 ORDER BY created_at",
         card_id,
     )
-    return [CommentResponse.model_validate(_stringify(dict(r))) for r in rows]
+    return [CommentResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
 @router.post(
@@ -124,7 +119,7 @@ async def create_comment(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Comment not created."
         )
-    return CommentResponse.model_validate(_stringify(dict(row)))
+    return CommentResponse.model_validate(stringify(dict(row)))
 
 
 @router.delete(

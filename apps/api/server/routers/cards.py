@@ -8,7 +8,6 @@ handler only needs to set the principal and run the query.
 from __future__ import annotations
 
 import logging
-import uuid
 from typing import Annotated
 
 import asyncpg
@@ -17,28 +16,11 @@ from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
 from ..core.db import get_db, set_user
+from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.cards")
 
 
-def _stringify(record: dict) -> dict:
-    """Coerce asyncpg UUID values to str for Pydantic.
-
-    `assignee_ids` is a `uuid[]` column, so asyncpg decodes each element to
-    `UUID` even though the top-level value is a list. A check on the
-    top-level value alone leaves those raw, and
-    `CardResponse.assignee_ids: list[str]` rejects them. Recurse so a list
-    of UUIDs becomes a list of str.
-    """
-    return {k: _coerce(v) for k, v in record.items()}
-
-
-def _coerce(value: object) -> object:
-    if isinstance(value, uuid.UUID):
-        return str(value)
-    if isinstance(value, (list, tuple)):
-        return [_coerce(v) for v in value]
-    return value
 
 router = APIRouter()
 
@@ -142,7 +124,7 @@ async def list_cards_in_board(
         "ORDER BY l.position, c.position",
         board_id,
     )
-    return [CardResponse.model_validate(_stringify(dict(r))) for r in rows]
+    return [CardResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
 @router.get(
@@ -165,7 +147,7 @@ async def list_cards_in_list(
         f"SELECT {CardCols} FROM cards WHERE list_id = $1 ORDER BY position",
         list_id,
     )
-    return [CardResponse.model_validate(_stringify(dict(r))) for r in rows]
+    return [CardResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
 @router.post(
@@ -215,7 +197,7 @@ async def create_card(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Card not created."
         )
-    return CardResponse.model_validate(_stringify(dict(row)))
+    return CardResponse.model_validate(stringify(dict(row)))
 
 
 @router.patch("/cards/{card_id}", response_model=CardResponse, tags=["cards"])
@@ -250,7 +232,7 @@ async def update_card(
         args.append(value)
 
     if not sets:
-        return CardResponse.model_validate(_stringify(dict(existing)))
+        return CardResponse.model_validate(stringify(dict(existing)))
 
     try:
         row = await conn.fetchrow(
@@ -269,7 +251,7 @@ async def update_card(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
         )
-    return CardResponse.model_validate(_stringify(dict(row)))
+    return CardResponse.model_validate(stringify(dict(row)))
 
 
 @router.delete("/cards/{card_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["cards"])
