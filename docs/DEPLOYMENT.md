@@ -12,7 +12,11 @@ The web app is `apps/web`, a Next.js 15 App Router project. Vercel builds and de
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | web | Browser-safe. Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | web | Browser-safe. RLS enforces authorization; a leak costs nothing an attacker cannot reach with a free account. |
-| `SUPABASE_SERVICE_ROLE_KEY` | API only | **Never** prefix with `NEXT_PUBLIC_`. It bypasses every RLS policy. If it ever reaches the browser, authorization becomes a suggestion. |
+
+The API has no Vercel deployment. Its own variables, all prefixed with
+`TEAMMATE_`, are set for the Worker: `TEAMMATE_DATABASE_URL`,
+`TEAMMATE_SUPABASE_JWT_SECRET`, `TEAMMATE_SUPABASE_URL`,
+`TEAMMATE_LOG_LEVEL`. See `apps/api/.env.example`.
 
 **How to deploy**:
 

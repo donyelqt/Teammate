@@ -20,7 +20,7 @@ Product type: productivity tool, B2B team collaboration. Audience: product and e
 | Language | TypeScript | 5.5+ |
 | Styling | Tailwind CSS | 4.x |
 | Runtime | React | 19.x |
-| Motion | Framer Motion | 11.x |
+| Motion | GSAP + Lenis | 3.x / 1.x |
 | Database | PostgreSQL via Supabase | 15.x |
 | Realtime | Supabase Realtime (WAL change streams) | — |
 | Auth | Supabase Auth (email OTP + OAuth) | — |

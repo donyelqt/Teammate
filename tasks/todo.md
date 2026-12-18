@@ -83,7 +83,7 @@
 - [x] Task 11: Optimistic queue with ULID ids and echo dedup
   - Acceptance: remote echo for a queued id updates rather than appends; no duplicate card on reconnect
   - Verify: table-driven unit tests including echo, duplicate echo, and reconnect
-  - Files: `apps/web/lib/realtime/optimisticQueue.ts`
+  - Files: `apps/web/lib/cards/offlineQueue.ts`
   - Scope: Large
 
 - [x] Task 12: Sync state machine
@@ -183,7 +183,7 @@
 - [x] Task 25: FastAPI app skeleton
   - Acceptance: `/health` returns 200; config from env; no secret in source
   - Verify: `uv run pywrangler dev` then `curl localhost:8787/health`
-  - Files: `apps/api/app/main.py`, `core/config.py`
+  - Files: `apps/api/server/main.py`, `core/config.py`
   - Scope: Medium
 
 - [x] Task 26: Routers for boards, cards, comments, activity

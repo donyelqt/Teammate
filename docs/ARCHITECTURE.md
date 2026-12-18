@@ -99,7 +99,7 @@ stateDiagram-v2
 
 ## Optimistic updates
 
-`apps/web/lib/realtime/optimisticQueue.ts` owns a single FIFO of pending mutations. Rules:
+`apps/web/lib/cards/offlineQueue.ts` owns a single FIFO of pending mutations. Rules:
 
 - An optimistic id is a ULID generated client-side, so a card created offline has a stable id before it reaches the server. Never `Math.random()` and never a `Date.now()` counter — both collide across sessions.
 - Each entry carries `origin: "local" | "remote"`. A remote echo for an id already queued locally updates the queued entry rather than appending a second one. This single rule is what prevents duplicate cards on reconnect.
