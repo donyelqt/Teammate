@@ -15,8 +15,17 @@ def get_request_id() -> str:
     return rid
 
 
+class RequestIDFilter(logging.Filter):
+    """Set the request_id attribute on every log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = get_request_id()
+        return True
+
+
 def setup_logging(level: str = "INFO") -> None:
     handler = logging.StreamHandler()
+    handler.addFilter(RequestIDFilter())
     handler.setFormatter(logging.Formatter(
         "%(asctime)s %(levelname)s %(name)s rid=%(request_id)s %(message)s"
     ))
