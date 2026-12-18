@@ -28,6 +28,26 @@ export type CardAction =
   | { type: "remoteUpsert"; card: Card }
   | { type: "remoteDelete"; cardId: CardId };
 
+export interface DropPositionInput {
+  id: string;
+  position: number;
+}
+
+/**
+ * Resolve the positions for a drag-and-drop onto `targetId`.
+ * The dragged card takes the target's position; the target shifts down
+ * one slot so no two cards share a position.
+ */
+export function resolveDropPositions(
+  cards: DropPositionInput[],
+  draggedId: string,
+  targetId: string,
+): { draggedPosition: number; targetPosition: number } {
+  const target = cards.find((c) => c.id === targetId);
+  if (!target) throw new Error(`unknown target ${targetId}`);
+  return { draggedPosition: target.position, targetPosition: target.position + 1 };
+}
+
 export function createCardState(): CardState {
   return { cards: [], pending: new Set() };
 }
