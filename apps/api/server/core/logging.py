@@ -4,6 +4,8 @@ import logging
 import uuid
 from contextvars import ContextVar
 
+from starlette.types import ASGIApp, Receive, Scope, Send
+
 request_id_var: ContextVar[str] = ContextVar("request_id", default="")
 
 
@@ -36,10 +38,10 @@ def setup_logging(level: str = "INFO") -> None:
 
 
 class RequestIDMiddleware:
-    def __init__(self, app):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         token = request_id_var.set(uuid.uuid4().hex)
         try:
             await self.app(scope, receive, send)

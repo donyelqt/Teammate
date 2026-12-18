@@ -138,7 +138,7 @@ async def delete_board(
     board_id: str,
     user: AuthDep,
     conn: DbDep,
-):
+) -> None:
     await set_user(conn, str(user.id))
     row = await _get_board(conn, board_id)
     if row is None:
