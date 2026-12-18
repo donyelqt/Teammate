@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/client";
 import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
   createPresenceRepository,
+  presencePayloadRow,
   toCardPresence,
 } from "@/lib/cards/presenceRepository";
 import {
@@ -89,7 +90,7 @@ export function usePresence(
             new?: unknown;
             old?: unknown;
           };
-          const row = event.new ?? event.old;
+          const row = presencePayloadRow(payload);
           const entry = toCardPresence(row);
           if (!entry) return;
           setPresenceByCard((prev) => {

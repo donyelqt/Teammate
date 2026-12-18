@@ -33,3 +33,19 @@ describe("toCardPresence", () => {
     expect(toCardPresence(undefined)).toBeNull();
   });
 });
+
+import { presencePayloadRow } from "./presenceRepository";
+
+describe("presencePayloadRow", () => {
+  it("selects the old row for DELETE payloads", () => {
+    const oldRow = { ...VALID };
+    const payload = { eventType: "DELETE", new: {}, old: oldRow };
+    expect(presencePayloadRow(payload)).toEqual(oldRow);
+  });
+
+  it("selects the new row for INSERT payloads", () => {
+    const newRow = { ...VALID };
+    const payload = { eventType: "INSERT", new: newRow, old: {} };
+    expect(presencePayloadRow(payload)).toEqual(newRow);
+  });
+});
