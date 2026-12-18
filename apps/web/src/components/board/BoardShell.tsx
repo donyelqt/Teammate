@@ -259,7 +259,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
   const { status: channelStatus } = useRealtimeChannel(boardId, {
     onEvent: handleEvent,
-    listIds: listIdsRef.current,
+    listIds: lists.map((l) => l.id),
   });
   const reconnectedRef = useRef(false);
   useEffect(() => {
