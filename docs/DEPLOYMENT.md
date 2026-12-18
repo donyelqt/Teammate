@@ -36,7 +36,7 @@ pywrangler deploy
 
 **`wrangler.jsonc` config** (`apps/api/wrangler.jsonc`):
 
-- `main`: `app/worker.py` — the entrypoint, which exposes the FastAPI app via `workers.asgi`.
+- `main`: `server/worker.py` — the entrypoint, which exposes the FastAPI app via `workers.asgi`.
 - `compatibility_flags`: `["python_workers"]` — enables the Python Workers runtime.
 - `hyperdrive`: a `HYPERDRIVE` binding pointing at a Hyperdrive config that pools Postgres connections. `id` is the Hyperdrive config ID, set per environment.
 - `observability`: enabled — Cloudflare captures structured logs and metrics for the Worker.
