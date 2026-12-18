@@ -113,7 +113,7 @@ describe("CardItem drag and drop", () => {
     expect(onDrop).toHaveBeenCalledWith("bbbbbbbb-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000001");
   });
 
-  it("falls back to the target card when the dragged payload is not a card id", () => {
+  it("ignores the drop when the dragged payload is not a card id", () => {
     const { onDrop } = renderCard(makeCard({ id: toCardId("aaaaaaaa-0000-4000-8000-000000000001") }));
     const target = screen.getByText("Target card").closest("div")!;
     const dataTransfer = {
@@ -123,7 +123,9 @@ describe("CardItem drag and drop", () => {
 
     fireEvent.drop(target, { dataTransfer });
 
-    expect(onDrop).toHaveBeenCalledTimes(1);
-    expect(onDrop).toHaveBeenCalledWith("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000001");
+    // A payload from outside the board is not a self-drop. Falling back to
+    // the target id would disguise a foreign drop as an internal one and
+    // make the board's handler no-op silently.
+    expect(onDrop).not.toHaveBeenCalled();
   });
 });
