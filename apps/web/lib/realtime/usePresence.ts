@@ -67,6 +67,7 @@ export function usePresence(
 
   // Subscribe to realtime changes on card_presence for this board
   useEffect(() => {
+    let active = true;
     const supabase = createClient();
     const channel = supabase.channel("presence:" + boardId);
 
@@ -80,6 +81,9 @@ export function usePresence(
           filter: "board_id=eq." + boardId,
         },
         (payload: unknown) => {
+          // In-flight deliveries still land after cleanup removes the
+          // channel, so the flag is what actually stops the state update.
+          if (!active) return;
           const event = payload as {
             eventType?: string;
             new?: unknown;
@@ -104,18 +108,24 @@ export function usePresence(
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
   }, [boardId]);
 
   // Periodic prune: drop rows older than ttlMs
   useEffect(() => {
+    let active = true;
     const prune = () => {
+      // The interval can fire after unmount, and the state update would land
+      // on an unmounted component.
+      if (!active) return;
       const cutoff = Date.now() - ttlMs;
       setPresenceByCard((prev) => prunePresence(prev, cutoff));
     };
     const id = setInterval(prune, Math.min(ttlMs, 60000));
     return () => {
+      active = false;
       clearInterval(id);
     };
   }, [ttlMs]);

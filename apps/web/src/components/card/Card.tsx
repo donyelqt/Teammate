@@ -79,10 +79,13 @@ export function CardItem({
       onDrop={(e) => {
         // The drag payload crosses a trust boundary: another page or a
         // tampered transfer can put any string there. Only a card id that
-        // verifies reaches the reorder handler.
+        // verifies reaches the reorder handler. A payload that does not
+        // verify is dropped rather than falling back to this card's id,
+        // which would disguise a foreign drop as a self-drop and make the
+        // board's handler no-op silently.
         const raw = e.dataTransfer.getData("text/plain");
-        const draggedId = isCardId(raw) ? raw : card.id;
-        onDrop(draggedId, card.id);
+        if (!isCardId(raw)) return;
+        onDrop(raw, card.id);
       }}
       className={`group relative cursor-grab rounded-[3px] border border-border/15 bg-surface p-3 transition-[border-color,opacity] duration-150 ease-out hover:border-border/30 active:cursor-grabbing ${
         isDraggingOver ? "ring-2 ring-accent ring-offset-2" : ""
