@@ -40,3 +40,6 @@ apps/web/scripts/
 # Playwright run artifacts
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Local prototype routes (judging scaffolds, not product code)
+apps/web/src/app/prototypes/
