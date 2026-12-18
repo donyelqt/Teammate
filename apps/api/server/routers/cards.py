@@ -87,24 +87,34 @@ class UpdateCardRequest(BaseModel):
 
 
 async def _get_card(conn: asyncpg.Connection, card_id: str) -> dict | None:
-    return await conn.fetchrow(
-        f"SELECT {CardCols} FROM cards WHERE id = $1", card_id
-    )
+    try:
+        return await conn.fetchrow(
+            f"SELECT {CardCols} FROM cards WHERE id = $1", card_id
+        )
+    except asyncpg.DataError:
+        # Malformed uuid: no such card, treat as not found.
+        return None
 
 
 async def _board_visible(conn: asyncpg.Connection, board_id: str) -> bool:
     """True when the caller can see the board under RLS."""
-    row = await conn.fetchrow(
-        "SELECT 1 FROM boards WHERE id = $1", board_id
-    )
+    try:
+        row = await conn.fetchrow(
+            "SELECT 1 FROM boards WHERE id = $1", board_id
+        )
+    except asyncpg.DataError:
+        return False
     return row is not None
 
 
 async def _list_visible(conn: asyncpg.Connection, list_id: str) -> bool:
     """True when the caller can see the list under RLS."""
-    row = await conn.fetchrow(
-        "SELECT 1 FROM lists WHERE id = $1", list_id
-    )
+    try:
+        row = await conn.fetchrow(
+            "SELECT 1 FROM lists WHERE id = $1", list_id
+        )
+    except asyncpg.DataError:
+        return False
     return row is not None
 
 
