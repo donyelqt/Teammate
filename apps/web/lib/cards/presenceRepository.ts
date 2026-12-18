@@ -9,6 +9,20 @@ export interface CardPresence {
   last_seen: string;
 }
 
+/**
+ * Select the row a realtime presence payload carries.
+ *
+ * The realtime transport initializes `new: {}` and only fills `old` for
+ * DELETE payloads, so `new ?? old` never falls back: DELETE must read
+ * `old`. INSERT/UPDATE carry the new row in `new`.
+ */
+export function presencePayloadRow(payload: unknown): unknown {
+  if (!payload || typeof payload !== "object") return null;
+  const p = payload as { eventType?: string; new?: unknown; old?: unknown };
+  if (p.eventType === "DELETE") return p.old;
+  return p.new;
+}
+
 export function toCardPresence(row: unknown): CardPresence | null {
   if (!row || typeof row !== "object") return null;
   const r = row as Record<string, unknown>;
