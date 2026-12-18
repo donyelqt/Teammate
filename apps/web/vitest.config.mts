@@ -20,9 +20,16 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/lib/**", "lib/**"],
-      // Reporting only. No threshold is set yet, because a threshold on a new
-      // suite fails the build before the suite has grown to meet it.
-      thresholds: {},
+      // Measured floor on the suite as it stands today (61.51% statements,
+      // 61.49% branches, 57.43% functions, 63.08% lines). Raise it along
+      // with the suite; a threshold above the floor fails the build until
+      // coverage grows to meet it.
+      thresholds: {
+        statements: 55,
+        branches: 55,
+        functions: 50,
+        lines: 55,
+      },
     },
   },
 
