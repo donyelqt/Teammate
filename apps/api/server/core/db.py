@@ -47,8 +47,7 @@ async def get_db() -> asyncpg.Connection:
         try:
             yield conn
         finally:
-            await conn.execute("RESET ROLE")
-            await conn.execute("SELECT set_config('request.jwt.claim.sub', NULL, false)")
+            await reset_connection(conn)
 
 
 async def close_db_pool() -> None:
@@ -71,8 +70,24 @@ async def set_user(conn: asyncpg.Connection, user_id: str) -> None:
     NULL and every RLS policy denying. The claim survives for the connection's
     lifetime and is cleared when the connection returns to the pool.
     """
-    await conn.execute("SET ROLE authenticated")
-    await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", user_id)
+    await conn.execute(
+        "SELECT set_config('role', 'authenticated', false),"
+        " set_config('request.jwt.claim.sub', $1, false)",
+        user_id,
+    )
 
 
-__all__ = ["close_db_pool", "get_db", "get_db_pool", "set_user"]
+async def reset_connection(conn: asyncpg.Connection) -> None:
+    """Return a connection to the login role with no request claim.
+
+    One statement so the role reset and the claim reset commit or roll back
+    together; two autocommit statements could leak the previous request's
+    role or claim if the connection died between them.
+    """
+    await conn.execute(
+        "SELECT set_config('role', NULL, false),"
+        " set_config('request.jwt.claim.sub', NULL, false)"
+    )
+
+
+__all__ = ["close_db_pool", "get_db", "get_db_pool", "reset_connection", "set_user"]
