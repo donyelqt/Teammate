@@ -25,6 +25,8 @@ import {
   type Card,
   resolveDropPositions,
 } from "@/lib/cards/cardReducer";
+import { blockerNotice, createBlocker } from "@/lib/cards/createGuard";
+import { drainNotice } from "@/lib/cards/drainNotice";
 import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
@@ -298,6 +300,11 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       if (offlineQueue.nextRetryMs() > 0) return;
       if (offlineQueue.size() === 0) return;
       offlineQueue.flush();
+      // A write the server rejected twice leaves the queue here, so the
+      // watcher reports it too. Reading takeDropped only in the reconnect
+      // effect left these drops silent.
+      const dropped = drainNotice(offlineQueue);
+      if (dropped) setNotice(dropped);
     }, 250);
     return () => clearInterval(timer);
   }, [offlineQueue]);
@@ -328,7 +335,23 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       const trimmed = title.trim();
       const repo = repositoryRef.current;
       const userId = userIdRef.current;
-      if (!trimmed || !repo || !userId) return;
+      // Checked before any dispatch, so a create that cannot run says why
+      // instead of dropping the typed title.
+      const blocked = createBlocker({
+        title: trimmed,
+        hasRepository: repo !== null,
+        hasUser: userId !== null,
+      });
+      if (blocked) {
+        const notice = blockerNotice(blocked);
+        if (notice) {
+          setNotice(notice);
+          setAddingToListId(listId);
+          setAddTitle(trimmed);
+        }
+        return;
+      }
+      if (!repo || !userId) return;
 
       const minted = ulidToUUID(ulid()).toLowerCase();
       if (!isCardId(minted)) return;
