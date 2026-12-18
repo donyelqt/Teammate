@@ -316,7 +316,10 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     presenceByCard,
     startEditing: startPresenceEditing,
     stopEditing: stopPresenceEditing,
-  } = usePresence({ boardId: boardId });
+  } = usePresence({
+    boardId: boardId,
+    cardIds: cardState.cards.map((c) => c.id),
+  });
 
 
 

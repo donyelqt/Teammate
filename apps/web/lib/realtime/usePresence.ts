@@ -21,6 +21,7 @@ interface UsePresenceOptions {
   boardId: BoardId;
   intervalMs?: number;
   ttlMs?: number;
+  cardIds?: readonly CardId[];
 }
 
 interface UsePresenceResult {
@@ -33,10 +34,22 @@ type PresenceRepositoryRef = ReturnType<
   typeof createPresenceRepository
 >;
 
+export function pruneEditing(
+  editing: Set<CardId>,
+  cardIds: readonly CardId[] | undefined,
+): Set<CardId> {
+  if (!cardIds) return editing;
+  const visible = new Set<CardId>();
+  for (const cid of editing) {
+    if (cardIds.includes(cid)) visible.add(cid);
+  }
+  return visible;
+}
+
 export function usePresence(
   options: UsePresenceOptions,
 ): UsePresenceResult {
-  const { boardId, intervalMs = 30000, ttlMs = 120000 } = options;
+  const { boardId, intervalMs = 30000, ttlMs = 120000, cardIds } = options;
 
   const [presenceByCard, setPresenceByCard] = useState<PresenceState>(
     emptyPresenceState,
@@ -138,6 +151,7 @@ export function usePresence(
       const userId = userIdRef.current;
       const session = sessionRef.current;
       if (!repo || !userId || !session) return;
+      editingRef.current = pruneEditing(editingRef.current, cardIds);
       for (const cid of editingRef.current) {
         try {
           await repo.upsert(cid, userId, session);
