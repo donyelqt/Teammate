@@ -37,8 +37,8 @@ async def get_db_pool() -> asyncpg.Pool | None:
 async def get_db() -> asyncpg.Connection:
     """Yield a single connection for the duration of one request.
 
-    The connection is reset to its login state on the way out, so a pooled
-    connection never carries the previous request's role or claim.
+    The reset is session-scoped too, so it clears the claim rather than
+    hiding it inside its own transaction.
     """
     pool = await get_db_pool()
     if pool is None:
@@ -48,9 +48,7 @@ async def get_db() -> asyncpg.Connection:
             yield conn
         finally:
             await conn.execute("RESET ROLE")
-            await conn.execute(
-                "SELECT set_config('request.jwt.claim.sub', NULL, true)"
-            )
+            await conn.execute("SELECT set_config('request.jwt.claim.sub', NULL, false)")
 
 
 async def close_db_pool() -> None:
@@ -66,11 +64,15 @@ async def set_user(conn: asyncpg.Connection, user_id: str) -> None:
 
     Must run before any RLS-gated query. `set_config` accepts a parameterised
     value; `SET request.jwt.claim.sub = $1` does not.
+
+    The flag is `false`, session scope. Each `conn.execute` is its own
+    transaction under asyncpg's default autocommit, so a local-scoped setting
+    would commit and vanish before the next statement, leaving `auth.uid()`
+    NULL and every RLS policy denying. The claim survives for the connection's
+    lifetime and is cleared when the connection returns to the pool.
     """
     await conn.execute("SET ROLE authenticated")
-    await conn.execute(
-        "SELECT set_config('request.jwt.claim.sub', $1, true)", user_id
-    )
+    await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", user_id)
 
 
 __all__ = ["close_db_pool", "get_db", "get_db_pool", "set_user"]
