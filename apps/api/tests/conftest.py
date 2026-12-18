@@ -30,7 +30,15 @@ import pytest_asyncio
 from server.core.db import get_db
 from server.main import app
 
-JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
+TEST_JWT_SECRET = "test-only-not-a-real-secret-32-characters"
+
+# The app constructs Settings at import time, so a test-only secret must be
+# in place before any server module is imported.
+os.environ.setdefault(
+    "TEAMMATE_SUPABASE_JWT_SECRET", TEST_JWT_SECRET
+)
+
+JWT_SECRET = os.environ["TEAMMATE_SUPABASE_JWT_SECRET"]
 DB_URL = os.environ.get(
     "TEAMMATE_DATABASE_URL",
     "postgresql://postgres:postgres@127.0.0.1:54322/postgres",

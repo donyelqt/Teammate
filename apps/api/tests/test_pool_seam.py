@@ -21,7 +21,9 @@ import jwt
 
 from server.core.db import set_user
 
-JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
+JWT_SECRET = os.environ.get(
+    "TEAMMATE_SUPABASE_JWT_SECRET", "test-only-not-a-real-secret-32-characters"
+)
 DB_URL = os.environ.get(
     "TEAMMATE_DATABASE_URL",
     "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
