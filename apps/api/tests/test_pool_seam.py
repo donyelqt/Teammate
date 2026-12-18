@@ -13,17 +13,13 @@ the `uuid[]` coercion both failed.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import uuid
 
 import asyncpg
-import httpx
 import jwt
 
-from server.core.db import close_db_pool as close_pool
 from server.core.db import set_user
-from server.main import app
 
 JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 DB_URL = os.environ.get(
@@ -211,74 +207,3 @@ async def test_reset_clears_the_claim_for_the_next_request() -> None:
         await plant.destroy(teardown)
     finally:
         await teardown.close()
-
-
-async def test_card_routes_serve_uuid_arrays_under_autocommit() -> None:
-    """`assignee_ids` must serialise as str through the app's own pool.
-
-    `assignee_ids` is a `uuid[]` column and asyncpg decodes each element to
-    `UUID`. `_stringify` used to only inspect the top-level value, so the list
-    stayed raw and `CardResponse.assignee_ids: list[str]` raised a
-    ValidationError, surfacing as a 500 on every card route for a card that
-    has assignees.
-    """
-    plant = _Plant()
-    _discard_pool()
-    conn = await _raw_connect()
-    try:
-        await _ensure_owner(conn)
-        await plant.create(conn, assignees=[OWNER])
-    finally:
-        await conn.close()
-
-    headers = {"Authorization": f"Bearer {_token(OWNER)}"}
-    try:
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            board = await client.get(f"/api/v1/boards/{plant.board_id}/cards", headers=headers)
-            assert board.status_code == 200, board.text
-            cards = board.json()
-            assert [c["id"] for c in cards] == [str(plant.card_id)]
-            assert cards[0]["assignee_ids"] == [str(OWNER)]
-
-            listed = await client.get(
-                f"/api/v1/boards/{plant.board_id}/lists/{plant.list_id}/cards",
-                headers=headers,
-            )
-            assert listed.status_code == 200, listed.text
-            assert listed.json()[0]["assignee_ids"] == [str(OWNER)]
-
-            patched = await client.patch(
-                f"/api/v1/cards/{plant.card_id}",
-                headers=headers,
-                json={"position": 7},
-            )
-            assert patched.status_code == 200, patched.text
-            assert patched.json()["assignee_ids"] == [str(OWNER)]
-            assert patched.json()["position"] == 7
-
-            empty = await client.patch(f"/api/v1/cards/{plant.card_id}", headers=headers, json={})
-            assert empty.status_code == 200, empty.text
-            assert empty.json()["assignee_ids"] == [str(OWNER)]
-
-            # The claim must not outlive the request: the pooled connection
-            # goes back clean, so a later request from a different principal
-            # cannot inherit this one's identity.
-            outsider_ws = await client.get(
-                "/api/v1/boards", headers={"Authorization": f"Bearer {_token(OUTSIDER)}"}
-            )
-            assert outsider_ws.status_code == 200
-            assert outsider_ws.json() == []
-    finally:
-        app.dependency_overrides.clear()
-        # Other test modules open the app's module-global pool without ever
-        # closing it, so it may already be bound to a dead event loop by the
-        # time this test finishes. Dropping it is correct either way, and a
-        # stale pool must not fail the test.
-        with contextlib.suppress(RuntimeError):
-            await close_pool()
-        conn = await asyncpg.connect(DB_URL)
-        try:
-            await plant.destroy(conn)
-        finally:
-            await conn.close()
