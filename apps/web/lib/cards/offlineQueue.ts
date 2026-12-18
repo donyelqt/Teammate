@@ -19,6 +19,12 @@ export interface OfflineQueue {
   takeDropped(): number;
   snapshot(): QueuedWrite[];
   restore(writes: readonly QueuedWrite[]): void;
+  /**
+   * Milliseconds until the head write may be retried again. 0 when the
+   * head is not held back (ADR-0007: exponential jittered backoff capped
+   * at 30 seconds).
+   */
+  nextRetryMs(): number;
 }
 
 interface OfflineQueueOptions {
@@ -36,11 +42,21 @@ interface OfflineQueueOptions {
  * write cannot block the queue forever. Concurrent flushes are ignored
  * while a drain is busy; the busy drain drains whatever is left.
  */
+const BACKOFF_CAP_MS = 30000;
+
+function backoffDelay(fails: number): number {
+  // Exponential: 1s, 2s, 4s, ... capped at 30s, with jitter (0.5-1.0x).
+  const base = Math.min(BACKOFF_CAP_MS, 1000 * Math.pow(2, fails - 1));
+  const jitter = 0.5 + Math.random() * 0.5;
+  return Math.max(1, Math.floor(base * jitter));
+}
+
 export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
   const pending: QueuedWrite[] = [];
   const failed = new Set<QueuedWrite>();
   let dropped = 0;
   let draining = false;
+  let retryAt = 0;
 
   async function drain(): Promise<void> {
     if (draining) return;
@@ -55,6 +71,7 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
           await options.run(write);
           pending.shift();
           failed.delete(write);
+          if (pending.length === 0) retryAt = 0;
         } catch {
           if (failed.has(write)) {
             // Retried and rejected again: the server is reachable and said
@@ -65,8 +82,11 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
             continue;
           }
           // First failure: most likely still offline. Hold the write and
-          // retry the whole queue on the next flush.
+          // retry the whole queue after an exponential jittered backoff
+          // (ADR-0007: exponential, capped at 30 seconds).
           failed.add(write);
+          const fails = failed.size;
+          retryAt = Date.now() + backoffDelay(fails);
           return;
         }
       }
@@ -93,6 +113,9 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
       const count = dropped;
       dropped = 0;
       return count;
+    },
+    nextRetryMs() {
+      return Math.max(0, retryAt - Date.now());
     },
     snapshot() {
       return [...pending];

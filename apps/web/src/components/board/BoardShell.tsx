@@ -293,9 +293,11 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   useEffect(() => {
     const timer = setInterval(() => {
       if (!navigator.onLine) return;
+      // ADR-0007: wait for the head write's backoff before retrying.
+      if (offlineQueue.nextRetryMs() > 0) return;
       if (offlineQueue.size() === 0) return;
       offlineQueue.flush();
-    }, 1500);
+    }, 250);
     return () => clearInterval(timer);
   }, [offlineQueue]);
   // Mirror the queue into storage so a reload or a closed tab does not
