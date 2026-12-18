@@ -90,16 +90,27 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
   const [addingToListId, setAddingToListId] = useState<ListId | null>(null);
   const [addTitle, setAddTitle] = useState("");
-  const [editingCardId, setEditingCardId] = useState<CardId | null>(null);
-  const [editTitle, setEditTitle] = useState("");
+  // Id and title are captured together so a save always pairs the card it
+  // was started from with the text typed into that card's input.
+  const [editing, setEditing] = useState<{
+    id: CardId;
+    title: string;
+  } | null>(null);
   const [_dragOverCardId, setDragOverCardId] = useState<CardId | null>(null);
-  const draggedCardIdRef = useRef<CardId | null>(null);
 
   const listIdsRef = useRef<ListId[]>([]);
   const repositoryRef = useRef<ReturnType<typeof createCardRepository> | null>(
     null,
   );
   const userIdRef = useRef<UserId | null>(null);
+  // The session's identity as render sees it. A ref alone cannot trigger
+  // the presence filter and comment ownership to re-read after a re-login,
+  // so load() refreshes both the ref (for same-tick reads) and this state.
+  const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
+  // Positions minted locally per list, removed when the server acks the
+  // create. Two creates landing in the same tick both read the same
+  // pre-create card state, so this ref is what separates their positions.
+  const pendingPositionsRef = useRef<Map<ListId, number[]>>(new Map());
   const offlineQueue = useRef(
     createOfflineQueue({
       run: async (write: QueuedWrite) => {
@@ -172,6 +183,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       // RLS error rather than being attributed to a stale identity.
       if (sub) {
         userIdRef.current = sub;
+        setCurrentUserId(sub);
         setUserId(sub);
       }
     }
@@ -255,11 +267,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       reconnectedRef.current = true;
       return;
     }
-    const outcome = reconnectOutcome(
-      channelStatus,
-      reconnectedRef.current,
-      0,
-    );
+    const outcome = reconnectOutcome(channelStatus, reconnectedRef.current);
     if (!outcome) return;
     reconnectedRef.current = false;
     if (outcome.flush) offlineQueue.flush();
@@ -278,15 +286,18 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   // Queued writes are re-attempted whenever the browser reports being
   // online. A low-frequency watcher covers the case the realtime channel
   // cannot: it can stay "subscribed" across a dropped connection, so no
-  // channel-status transition would ever fire a flush. The watcher does
-  // nothing while the queue is empty.
+  // channel-status transition would ever fire a flush.
+  // The queue size is read inside each tick, never once at setup: writes
+  // restored from storage after this effect ran would otherwise be
+  // invisible to the watcher and never flushed.
   useEffect(() => {
-    if (offlineQueue.size() === 0) return;
     const timer = setInterval(() => {
-      if (navigator.onLine) offlineQueue.flush();
+      if (!navigator.onLine) return;
+      if (offlineQueue.size() === 0) return;
+      offlineQueue.flush();
     }, 1500);
     return () => clearInterval(timer);
-  }, [notice, offlineQueue]);
+  }, [offlineQueue]);
   // Mirror the queue into storage so a reload or a closed tab does not
   // lose writes that never reached the server. An empty queue clears it.
   useEffect(() => {
@@ -316,12 +327,16 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       const minted = ulidToUUID(ulid()).toLowerCase();
       if (!isCardId(minted)) return;
       const cardId = minted;
+      // Positions minted for this list are already gone from cardState in
+      // the same tick, so they are added back for the max() below. Two
+      // creates in one tick then get distinct positions instead of both
+      // reading the pre-create state and colliding on the same one.
+      const pendingForList = pendingPositionsRef.current.get(listId) ?? [];
+      const listCards = cardState.cards.filter((c) => c.list_id === listId);
       const position =
-        cardState.cards.filter((c) => c.list_id === listId).length > 0
+        listCards.length > 0 || pendingForList.length > 0
           ? Math.max(
-              ...cardState.cards
-                .filter((c) => c.list_id === listId)
-                .map((c) => c.position),
+              ...[...listCards.map((c) => c.position), ...pendingForList],
             ) + 1
           : 0;
 
@@ -338,6 +353,17 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         type: "optimistic",
         mutation: { kind: "create", card: optimisticCard },
       });
+      const pendingList =
+        pendingPositionsRef.current.get(listId) ?? [];
+      pendingList.push(position);
+      pendingPositionsRef.current.set(listId, pendingList);
+      const retirePendingPosition = () => {
+        const list = pendingPositionsRef.current.get(listId);
+        if (!list) return;
+        const index = list.indexOf(position);
+        if (index >= 0) list.splice(index, 1);
+        if (list.length === 0) pendingPositionsRef.current.delete(listId);
+      };
 
       try {
         await repo.create({
@@ -347,8 +373,10 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
           position,
           userId,
         });
+        retirePendingPosition();
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
+        retirePendingPosition();
         // The card is already on screen. Keep it there and replay the write
         // when the connection returns instead of rolling it back.
         offlineQueue.enqueue({
@@ -463,8 +491,9 @@ try {
 
   const refresh = useCallback(() => {
     setNotice(null);
+    setError(null);
     setAddingToListId(null);
-    setEditingCardId(null);
+    setEditing(null);
     load().catch((err: unknown) => {
       setError(err instanceof Error ? err.message : "Failed to load");
     });
@@ -513,32 +542,38 @@ try {
                     <CardItem
                       key={card.id}
                       card={card}
-                      editing={editingCardId === card.id}
-                      editTitle={editTitle}
+                      editing={editing?.id === card.id}
+                      editTitle={editing?.id === card.id ? editing.title : ""}
                       isPending={isPending(cardState, card.id)}
                       isDraggingOver={_dragOverCardId === card.id}
                       presence={(
                         (presenceByCard.get(card.id) ?? []).filter(
-                          (p: CardPresence) => p.user_id !== userIdRef.current,
+                          (p: CardPresence) => p.user_id !== currentUserId,
                         ).map((p: CardPresence) => p.user_id.slice(0, 8))
                       )}
                       onEditStart={(target) => {
-                        setEditingCardId(target.id);
-                        setEditTitle(target.title);
+                        setEditing({ id: target.id, title: target.title });
                         startPresenceEditing(target.id);
                       }}
-                      onEditChange={setEditTitle}
+                      onEditChange={(title) =>
+                        setEditing((current) =>
+                          current && current.id === card.id
+                            ? { id: current.id, title }
+                            : current,
+                        )
+                      }
                       onEditSave={() => {
-                        if (editingCardId) {
-                          stopPresenceEditing(editingCardId);
-                          void saveCard(editingCardId, { title: editTitle });
-                        }
+                        if (!editing || editing.id !== card.id) return;
+                        stopPresenceEditing(editing.id);
+                        const title = editing.title;
+                        setEditing(null);
+                        void saveCard(editing.id, { title });
                       }}
                       onEditCancel={() => {
-                        if (editingCardId) {
-                          stopPresenceEditing(editingCardId);
+                        if (editing?.id === card.id) {
+                          stopPresenceEditing(editing.id);
                         }
-                        setEditingCardId(null);
+                        setEditing(null);
                       }}
                       onEditLabels={(cardId, labels) =>
                         void onEditLabels(cardId, labels)
@@ -550,8 +585,10 @@ try {
                         void onEditDueDate(cardId, due_at)
                       }
                       onDelete={(target) => void deleteCard(target.id)}
-                      onDragStart={(id) => {
-                        draggedCardIdRef.current = id;
+                      onDragStart={() => {
+                        // Card.tsx re-derives the dragged id from
+                        // dataTransfer, so the drop target needs no
+                        // shared ref.
                       }}
                       onDragOver={(draggedCardId) => {
                         setDragOverCardId(
@@ -578,7 +615,7 @@ try {
                         }
                       }}
                       comments={commentsFor(commentState, card.id)}
-                      currentUserId={userIdRef.current}
+                      currentUserId={currentUserId}
                       onAddComment={(body: string) =>
                         void onAddComment(card.id, body)
                       }

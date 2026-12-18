@@ -87,32 +87,19 @@ describe("buildStaleNotice", () => {
 
 describe("reconnectOutcome", () => {
   it("reports a reconnect when the channel recovers after an error", () => {
-    expect(reconnectOutcome("subscribed", true, 0)).toEqual({
-      flush: true,
-      dropped: 0,
-    });
-  });
-
-  it("reports the dropped count on the same reconnect that flushes", () => {
-    expect(reconnectOutcome("subscribed", true, 3)).toEqual({
-      flush: true,
-      dropped: 3,
-    });
+    expect(reconnectOutcome("subscribed", true)).toEqual({ flush: true });
   });
 
   it("does not flush or report when the channel did not reconnect", () => {
-    expect(reconnectOutcome("subscribed", false, 2)).toBeNull();
+    expect(reconnectOutcome("subscribed", false)).toBeNull();
   });
 
   it("does not flush while the channel is still connecting", () => {
-    expect(reconnectOutcome("subscribing", true, 0)).toBeNull();
-    expect(reconnectOutcome("idle", true, 0)).toBeNull();
+    expect(reconnectOutcome("subscribing", true)).toBeNull();
+    expect(reconnectOutcome("idle", true)).toBeNull();
   });
 
   it("latches a reconnect when the channel errors", () => {
-    expect(reconnectOutcome("error", false, 0)).toEqual({
-      flush: false,
-      dropped: 0,
-    });
+    expect(reconnectOutcome("error", false)).toEqual({ flush: false });
   });
 });
