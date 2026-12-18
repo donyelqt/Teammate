@@ -86,6 +86,11 @@ export function cardReducer(state: CardState, action: CardAction): CardState {
       return { ...state, pending: next };
     }
     case "remoteUpsert": {
+      if (state.pending.has(action.card.id)) {
+        // An optimistic mutation is still in flight; the echo must not
+        // clobber the local card.
+        return state;
+      }
       const exists = state.cards.some((c) => c.id === action.card.id);
       const cards = exists
         ? state.cards.map((c) =>
@@ -95,9 +100,11 @@ export function cardReducer(state: CardState, action: CardAction): CardState {
       return { ...state, cards };
     }
     case "remoteDelete": {
+      const next = new Set(state.pending);
+      next.delete(action.cardId);
       return {
         cards: state.cards.filter((c) => c.id !== action.cardId),
-        pending: state.pending,
+        pending: next,
       };
     }
     default:

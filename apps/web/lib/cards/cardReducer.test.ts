@@ -82,7 +82,7 @@ describe("cardReducer", () => {
 		expect(isPending(next, c.id)).toBe(false);
 	});
 
-	it("remoteUpsert replaces existing card by id", () => {
+	it("remoteUpsert does not clobber a pending optimistic card", () => {
 		const c = card({ title: "Old" });
 		const s = cardReducer(createCardState(), {
 			type: "optimistic",
@@ -90,7 +90,7 @@ describe("cardReducer", () => {
 		});
 		const updated = card({ title: "New" });
 		const next = cardReducer(s, { type: "remoteUpsert", card: updated });
-		expect(next.cards).toEqual([updated]);
+		expect(next.cards).toEqual([c]);
 	});
 
 	it("remoteUpsert appends new card", () => {
@@ -115,5 +115,15 @@ describe("cardReducer", () => {
 		});
 		const next = cardReducer(s, { type: "remoteDelete", cardId: c.id });
 		expect(next.cards).toEqual([]);
+	});
+
+	it("remoteDelete also clears the pending entry for the deleted id", () => {
+		const c = card();
+		const s = cardReducer(createCardState(), {
+			type: "optimistic",
+			mutation: { kind: "create", card: c },
+		});
+		const next = cardReducer(s, { type: "remoteDelete", cardId: c.id });
+		expect(isPending(next, c.id)).toBe(false);
 	});
 });
