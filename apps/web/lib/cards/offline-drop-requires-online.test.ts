@@ -10,7 +10,7 @@ describe("queue drops only when the connection is back", () => {
   afterEach(() => vi.useRealTimers());
 
   it("holds the write while offline even after many retries", async () => {
-    let online = false;
+    const online = false;
     const q = createOfflineQueue({ run: async () => { if (!online) throw new Error("offline"); }, isOnline: () => online });
     q.enqueue({ kind: "create", cardId: C1, listId: L1, title: "t", position: 0, userId: U1 });
     q.flush();
