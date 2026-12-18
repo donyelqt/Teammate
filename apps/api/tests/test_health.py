@@ -26,3 +26,19 @@ def test_unknown_route_returns_404() -> None:
     response = client.get("/does-not-exist")
 
     assert response.status_code == 404
+
+
+def test_unhealthy_check_returns_503(monkeypatch) -> None:
+    """docs/DEPLOYMENT.md promises 503 when a check is down."""
+    from server.core import health as health_module
+
+    async def _down():
+        raise RuntimeError("database unreachable")
+
+    monkeypatch.setattr(health_module, "get_db_pool", _down)
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "down"
+    assert response.json()["checks"]["database"] == "down"

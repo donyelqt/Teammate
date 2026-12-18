@@ -1,14 +1,14 @@
 """Health check endpoint with dependency probes."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 
 from .db import get_db_pool
 
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health", status_code=status.HTTP_200_OK)
-async def health() -> dict:
+@router.get("/health")
+async def health(response: Response) -> dict:
     checks: dict[str, str] = {}
 
     # database probe — only run when a pool is configured
@@ -27,6 +27,13 @@ async def health() -> dict:
     checks["realtime"] = "up"
 
     overall = "ok" if all(v in ("up", "configured") for v in checks.values()) else "down"
+
+
+
+    # docs/DEPLOYMENT.md promises 503 when a check is down.
+    response.status_code = (
+        status.HTTP_200_OK if overall == "ok" else status.HTTP_503_SERVICE_UNAVAILABLE
+    )
 
     return {
         "status": overall,

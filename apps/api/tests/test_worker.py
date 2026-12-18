@@ -47,6 +47,20 @@ def _client() -> httpx.AsyncClient:
     )
 
 
+@pytest.fixture(autouse=True)
+def _close_pool_after_test() -> Generator[None]:
+    """Drop the process-wide pool so it is not left bound to this test's loop.
+
+    The health endpoint builds a pool on first use. Leaving the global
+    pointing at it hands later tests connections on an event loop that no
+    longer runs, which is why pool tests reset the global themselves.
+    """
+    from server.core import db as db_module
+
+    yield
+    db_module._pool = None
+
+
 def test_default_is_callable() -> None:
     from server.worker import Default
 
