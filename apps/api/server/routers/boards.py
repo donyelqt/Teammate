@@ -9,7 +9,6 @@ non-member. The HTTP layer maps that to 404 / 403.
 from __future__ import annotations
 
 import logging
-import uuid
 from typing import Annotated
 
 import asyncpg
@@ -18,15 +17,11 @@ from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
 from ..core.db import get_db, set_user
+from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.boards")
 
 
-def _stringify(record: dict) -> dict:
-    """Coerce asyncpg UUID values to str for Pydantic."""
-    return {
-        k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in record.items()
-    }
 
 router = APIRouter()
 
@@ -73,7 +68,7 @@ async def list_boards(
     rows = await conn.fetch(
         f"SELECT {Cols} FROM boards ORDER BY workspace_id, position"
     )
-    return [BoardResponse.model_validate(_stringify(dict(r))) for r in rows]
+    return [BoardResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
 @router.get("/boards/{board_id}", response_model=BoardResponse, tags=["boards"])
@@ -88,7 +83,7 @@ async def get_board(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Board not found."
         )
-    return BoardResponse.model_validate(_stringify(dict(row)))
+    return BoardResponse.model_validate(stringify(dict(row)))
 
 
 @router.post(
@@ -126,7 +121,7 @@ async def create_board(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Board not created."
         )
-    return BoardResponse.model_validate(_stringify(dict(row)))
+    return BoardResponse.model_validate(stringify(dict(row)))
 
 
 @router.delete(
