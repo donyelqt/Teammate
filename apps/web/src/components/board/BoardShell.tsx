@@ -284,9 +284,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     // because the flush clears it before the second effect reads it in the
     // same commit, which made the dropped-write notice unreachable.
     const timer = setTimeout(() => {
-      if (offlineQueue.takeDropped() > 0) {
-        setNotice("Some offline edits did not reach the server and were dropped.");
-      }
+      const { notice, droppedCardIds } = drainNotice(offlineQueue);
+      for (const cardId of droppedCardIds) acknowledgeReplayRef.current?.(cardId);
+      if (notice) setNotice(notice);
     }, 1000);
     return () => clearTimeout(timer);
   }, [channelStatus, offlineQueue]);
@@ -307,8 +307,11 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       // A write the server rejected twice leaves the queue here, so the
       // watcher reports it too. Reading takeDropped only in the reconnect
       // effect left these drops silent.
-      const dropped = drainNotice(offlineQueue);
-      if (dropped) setNotice(dropped);
+      const { notice, droppedCardIds } = drainNotice(offlineQueue);
+      // A dropped write never replayed, so nothing will fire its ack. Clear
+      // each card's optimistic state here or the header stays "Saving…".
+      for (const cardId of droppedCardIds) acknowledgeReplayRef.current?.(cardId);
+      if (notice) setNotice(notice);
     }, 250);
     return () => clearInterval(timer);
   }, [offlineQueue]);

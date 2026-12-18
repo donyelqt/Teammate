@@ -110,8 +110,8 @@ describe("offline queue", () => {
     queue.flush();
     await vi.waitFor(() => expect(queue.size()).toBe(0));
     expect(queue.dropped()).toBe(1);
-    expect(queue.takeDropped()).toBe(1);
-    expect(queue.takeDropped()).toBe(0);
+    expect(queue.takeDropped()).toEqual([UPDATE.cardId]);
+    expect(queue.takeDropped()).toEqual([]);
   });
 
   it("keeps order across flushes and never sends during a busy flush", async () => {
@@ -151,5 +151,31 @@ describe("offline queue backoff", () => {
     // The first failure schedules a backoff instead of a flat retry.
     expect(queue.nextRetryMs()).toBeGreaterThan(0);
     expect(queue.nextRetryMs()).toBeLessThanOrEqual(30000);
+  });
+});
+
+describe("offlineQueue self-scheduled retry", () => {
+  it("drains the queue when the backoff window expires without another flush", async () => {
+    vi.useFakeTimers();
+    try {
+      let attempts = 0;
+      const queue = createOfflineQueue({
+        run: async () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("offline");
+        },
+      });
+      queue.enqueue(UPDATE);
+      queue.flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(queue.size()).toBe(1);
+
+      // No second flush is ever issued: the queue must retry itself.
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(queue.size()).toBe(0);
+      expect(attempts).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

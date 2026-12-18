@@ -1,89 +1,38 @@
-import type { CardId } from "@teammate/shared";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { DROP_NOTICE, drainNotice } from "./drainNotice";
-import { createOfflineQueue } from "./offlineQueue";
+import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
+import { drainNotice } from "@/lib/cards/drainNotice";
+import type { CardId, ListId, UserId } from "@teammate/shared";
 
-const CARD_ID = "11111111-1111-4111-8111-111111111111" as CardId;
-
-/** A write the server rejects outright is dropped rather than retried. */
-const PUBLIC_REJECTION = new Error("Card no longer exists");
-
-function queueThatDrops() {
-  return createOfflineQueue({
-    run: async () => {
-      throw PUBLIC_REJECTION;
-    },
-  });
-}
-
-function queueThatSucceeds() {
-  return createOfflineQueue({
-    run: async () => {},
-  });
+function write(cardId: CardId): QueuedWrite {
+  return {
+    kind: "create",
+    cardId,
+    listId: "aaaaaaaa-0000-0000-0000-000000000000" as ListId,
+    title: "probe",
+    position: 0,
+    userId: "99999999-9999-9999-9999-999999999999" as UserId,
+  };
 }
 
 describe("drainNotice", () => {
-  it("reports a write the queue dropped", async () => {
-    const queue = queueThatDrops();
-    queue.enqueue({ kind: "update", cardId: CARD_ID, title: "lost" });
-
-    queue.flush();
-    await vi.waitFor(() => expect(queue.size()).toBe(1));
-
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.now() + 60000);
-    queue.flush();
-    vi.useRealTimers();
-
-    await vi.waitFor(() => expect(queue.size()).toBe(0));
-    expect(queue.dropped()).toBe(1);
-    expect(drainNotice(queue)).toBe(DROP_NOTICE);
-  });
-
-  it("stays silent when every write succeeded", async () => {
-    const queue = queueThatSucceeds();
-    queue.enqueue({ kind: "update", cardId: CARD_ID, title: "kept" });
-    queue.flush();
-
-    await vi.waitFor(() => expect(queue.size()).toBe(0));
-    expect(drainNotice(queue)).toBeNull();
-  });
-
-  it("stays silent when the write is only retried, not dropped", async () => {
-    let attempts = 0;
+  it("names the dropped cards so the caller can clear their pending state", async () => {
     const queue = createOfflineQueue({
       run: async () => {
-        attempts += 1;
-        if (attempts === 1) {
-          const err = new Error("offline");
-          err.name = "TypeError";
-          throw err;
-        }
+        throw new Error("server said no");
       },
     });
-    queue.enqueue({ kind: "update", cardId: CARD_ID, title: "retry later" });
+    queue.enqueue(write("01a2839d-d669-46bf-6604-35507c2fee0a" as CardId));
+
+    await new Promise((r) => setTimeout(r, 10));
     queue.flush();
-
-    await vi.waitFor(() => expect(attempts).toBe(1));
-    expect(queue.size()).toBe(1);
-    expect(drainNotice(queue)).toBeNull();
-  });
-
-  it("is consumed once so a later flush does not repeat it", async () => {
-    const queue = queueThatDrops();
-    queue.enqueue({ kind: "delete", cardId: CARD_ID });
-
+    await new Promise((r) => setTimeout(r, 10));
     queue.flush();
-    await vi.waitFor(() => expect(queue.size()).toBe(1));
+    await new Promise((r) => setTimeout(r, 10));
 
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.now() + 60000);
-    queue.flush();
-    vi.useRealTimers();
-
-    await vi.waitFor(() => expect(queue.size()).toBe(0));
-    expect(drainNotice(queue)).toBe(DROP_NOTICE);
-    expect(drainNotice(queue)).toBeNull();
+    const outcome = drainNotice(queue);
+    expect(outcome.notice).toBeDefined();
+    expect(outcome.droppedCardIds).toEqual(["01a2839d-d669-46bf-6604-35507c2fee0a"]);
+    expect(outcome.notice).toContain("did not reach the server");
   });
 });

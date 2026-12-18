@@ -16,7 +16,8 @@ export interface OfflineQueue {
   flush(): void;
   size(): number;
   dropped(): number;
-  takeDropped(): number;
+  /** Ids of writes a flush gave up on, consumed when read. */
+  takeDropped(): CardId[];
   snapshot(): QueuedWrite[];
   restore(writes: readonly QueuedWrite[]): void;
   /**
@@ -54,9 +55,27 @@ function backoffDelay(fails: number): number {
 export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
   const pending: QueuedWrite[] = [];
   const failed = new Set<QueuedWrite>();
-  let dropped = 0;
+  let droppedCardIds: CardId[] = [];
   let draining = false;
   let retryAt = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function nextRetryMs(): number {
+    return Math.max(0, retryAt - Date.now());
+  }
+
+  // The watcher's early return on an unexpired backoff leaves nothing to
+  // fire the flush once the window opens, so the queue schedules its own
+  // retry rather than stranding the write behind a "Saving…" header.
+  function scheduleRetry(): void {
+    if (retryTimer !== null) return;
+    const delay = nextRetryMs();
+    if (delay <= 0) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (pending.length > 0) void drain();
+    }, delay);
+  }
 
   async function drain(): Promise<void> {
     if (draining) return;
@@ -71,14 +90,24 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
           await options.run(write);
           pending.shift();
           failed.delete(write);
-          if (pending.length === 0) retryAt = 0;
+          if (pending.length === 0) {
+            retryAt = 0;
+            if (retryTimer !== null) {
+              clearTimeout(retryTimer);
+              retryTimer = null;
+            }
+          }
         } catch {
           if (failed.has(write)) {
             // Retried and rejected again: the server is reachable and said
             // no. Drop this write and keep draining what is behind it.
             pending.shift();
             failed.delete(write);
-            dropped += 1;
+            droppedCardIds.push(write.cardId);
+            if (pending.length === 0 && retryTimer !== null) {
+              clearTimeout(retryTimer);
+              retryTimer = null;
+            }
             continue;
           }
           // First failure: most likely still offline. Hold the write and
@@ -87,6 +116,7 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
           failed.add(write);
           const fails = failed.size;
           retryAt = Date.now() + backoffDelay(fails);
+          scheduleRetry();
           return;
         }
       }
@@ -106,17 +136,15 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
       return pending.length;
     },
     dropped() {
-      return dropped;
+      return droppedCardIds.length;
     },
     // Consuming so each drop is reported once, not on every later flush.
     takeDropped() {
-      const count = dropped;
-      dropped = 0;
-      return count;
+      const ids = droppedCardIds;
+      droppedCardIds = [];
+      return ids;
     },
-    nextRetryMs() {
-      return Math.max(0, retryAt - Date.now());
-    },
+    nextRetryMs,
     snapshot() {
       return [...pending];
     },
