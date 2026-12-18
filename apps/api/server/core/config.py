@@ -10,12 +10,20 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
     database_url: str = Field(default="")
     supabase_url: str = Field(default="")
+    # Empty by default rather than a forgeable constant. get_settings refuses
+    # to run without a real secret, so a missing variable fails startup.
     supabase_jwt_secret: str = Field(
-        default="super-secret-jwt-token-with-at-least-32-characters-long",
-        description="HS256 secret Supabase signs JWTs with.",
+        default="",
+        description="HS256 secret Supabase signs JWTs with. Required at runtime.",
     )
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    if not settings.supabase_jwt_secret:
+        raise RuntimeError(
+            "TEAMMATE_SUPABASE_JWT_SECRET is not set. "
+            "Refusing to fall back to a default secret."
+        )
+    return settings
