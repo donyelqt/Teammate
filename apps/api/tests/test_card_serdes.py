@@ -1,0 +1,198 @@
+"""Regression tests for the card id-array serialisation path.
+
+`assignee_ids` is a `uuid[]` column, so asyncpg decodes each element to
+`UUID` even though the column value is a list. `CardResponse` declares
+`list[str]`, so the raw UUID objects were rejected and every card route
+raised a 500 for a card that had assignees.
+
+The test drives the app through its own pool, which is the autocommit mode
+the routers run in. The shared-transaction suite cannot see this, because a
+transaction-local `set_config` survives there.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+import asyncpg
+import httpx
+import jwt
+
+from server.core.db import close_db_pool as close_pool
+from server.main import app
+
+JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
+DB_URL = os.environ.get(
+    "TEAMMATE_DATABASE_URL",
+    "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+)
+
+# These tests drive the app's own pool rather than overriding the dependency,
+# so the settings the app reads must resolve to the same database.
+os.environ["TEAMMATE_DATABASE_URL"] = DB_URL
+
+OWNER = uuid.UUID("531eadaa-47b5-4b1e-9d77-30568165b879")
+OUTSIDER = uuid.UUID("33333333-3333-3333-3333-333333333333")
+INSTANCE_ID = uuid.UUID("00000000-0000-0000-0000-000000000000")
+
+
+def _token(user_id: uuid.UUID) -> str:
+    return jwt.encode(
+        {"sub": str(user_id), "role": "authenticated", "exp": 2**31},
+        JWT_SECRET,
+        algorithm="HS256",
+    )
+
+
+async def _connect() -> asyncpg.Connection:
+    conn = await asyncpg.connect(DB_URL)
+    await conn.execute(
+        "INSERT INTO auth.users"
+        " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
+        " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())"
+        " ON CONFLICT (id) DO NOTHING",
+        OWNER,
+        "owner@example.test",
+        INSTANCE_ID,
+    )
+    return conn
+
+
+def _discard_pool() -> None:
+    """Drop the module-global pool before the test uses it.
+
+    Other test modules run the app without closing the pool, so it stays
+    bound to an event loop that is dead by the time an async test acquires
+    from it. Pointing the global back at None makes the next acquire build a
+    pool on the current loop.
+    """
+    import server.core.db as db_module
+
+    db_module._pool = None
+
+
+async def _seed() -> dict[str, str]:
+    conn = await _connect()
+    workspace_id = uuid.uuid4()
+    board_id = uuid.uuid4()
+    list_id = uuid.uuid4()
+    card_id = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO workspaces (id, name, slug, created_by) VALUES ($1, $2, $3, $4)",
+        workspace_id,
+        "Regression Workspace",
+        f"regr-{str(workspace_id)[:8]}",
+        str(OWNER),
+    )
+    await conn.execute(
+        "INSERT INTO workspace_members (workspace_id, user_id, role)"
+        " VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        workspace_id,
+        OWNER,
+        "owner",
+    )
+    await conn.execute(
+        "INSERT INTO boards (id, workspace_id, name, created_by) VALUES ($1, $2, $3, $4)",
+        board_id,
+        workspace_id,
+        "Regression Board",
+        str(OWNER),
+    )
+    await conn.execute(
+        "INSERT INTO lists (id, board_id, name) VALUES ($1, $2, $3)",
+        list_id,
+        board_id,
+        "Backlog",
+    )
+    await conn.execute(
+        "INSERT INTO cards (id, list_id, title, created_by, assignee_ids)"
+        " VALUES ($1, $2, $3, $4, $5)",
+        card_id,
+        list_id,
+        "Regression card",
+        str(OWNER),
+        [OWNER],
+    )
+    await conn.close()
+    return {
+        "board_id": str(board_id),
+        "list_id": str(list_id),
+        "card_id": str(card_id),
+        "workspace_id": str(workspace_id),
+    }
+
+
+async def _destroy(seeded: dict[str, str]) -> None:
+    conn = await asyncpg.connect(DB_URL)
+    try:
+        await conn.execute("DELETE FROM comments WHERE card_id = $1", seeded["card_id"])
+        await conn.execute("DELETE FROM cards WHERE id = $1", seeded["card_id"])
+        await conn.execute("DELETE FROM lists WHERE id = $1", seeded["list_id"])
+        await conn.execute("DELETE FROM boards WHERE id = $1", seeded["board_id"])
+        await conn.execute(
+            "DELETE FROM workspace_members WHERE workspace_id = $1",
+            seeded["workspace_id"],
+        )
+        await conn.execute("DELETE FROM workspaces WHERE id = $1", seeded["workspace_id"])
+    finally:
+        await conn.close()
+
+
+async def test_card_routes_serve_uuid_arrays() -> None:
+    """`assignee_ids` must serialise as str through the app's own pool.
+
+    `_stringify` used to inspect only the top-level value, so a `uuid[]`
+    column stayed a list of `UUID` and `CardResponse.assignee_ids: list[str]`
+    raised a ValidationError, surfacing as a 500 on every card route for a
+    card that has assignees. `update_card`'s no-fields path also skipped the
+    coercion entirely.
+    """
+    seeded = await _seed()
+
+    _discard_pool()
+    headers = {"Authorization": f"Bearer {_token(OUTSIDER)}"}
+    owner_headers = {"Authorization": f"Bearer {_token(OWNER)}"}
+
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            board = await client.get(
+                f"/api/v1/boards/{seeded['board_id']}/cards", headers=owner_headers
+            )
+            assert board.status_code == 200, board.text
+            cards = board.json()
+            assert [c["id"] for c in cards] == [seeded["card_id"]]
+            assert cards[0]["assignee_ids"] == [str(OWNER)]
+
+            listed = await client.get(
+                f"/api/v1/boards/{seeded['board_id']}/lists/{seeded['list_id']}/cards",
+                headers=owner_headers,
+            )
+            assert listed.status_code == 200, listed.text
+            assert listed.json()[0]["assignee_ids"] == [str(OWNER)]
+
+            patched = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}",
+                headers=owner_headers,
+                json={"position": 7},
+            )
+            assert patched.status_code == 200, patched.text
+            assert patched.json()["assignee_ids"] == [str(OWNER)]
+            assert patched.json()["position"] == 7
+
+            empty = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}", headers=owner_headers, json={}
+            )
+            assert empty.status_code == 200, empty.text
+            assert empty.json()["assignee_ids"] == [str(OWNER)]
+
+            # The claim must not leak between requests, or a different
+            # principal would see this owner's boards.
+            outsider = await client.get("/api/v1/boards", headers=headers)
+            assert outsider.status_code == 200, outsider.text
+            assert outsider.json() == []
+    finally:
+        app.dependency_overrides.clear()
+        await close_pool()
+        await _destroy(seeded)
