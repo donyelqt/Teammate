@@ -23,3 +23,15 @@ export function blockerNotice(blocker: CreateBlocker | null): string | null {
   if (!blocker || blocker === "empty") return null;
   return BLOCKER_MESSAGES[blocker];
 }
+
+/** What the composer must do before the create is attempted. */
+export type ComposerRestore = "close" | "keep";
+
+/**
+ * A create the handler cannot run must leave the composer open with the
+ * typed title so the user can retry. Clearing it first destroyed the title
+ * whenever the repository or the session was not ready yet.
+ */
+export function composerRestore(blocker: CreateBlocker | null): ComposerRestore {
+  return blocker === null || blocker === "empty" ? "close" : "keep";
+}
