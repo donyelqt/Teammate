@@ -54,6 +54,25 @@ export function reconnectOutcome(
   return { flush: true };
 }
 
+/**
+ * Decide whether the periodic watcher should flush the offline queue now.
+ *
+ * The queue owns retry timing: its backoff (ADR-0007) and its self-retry
+ * timer are the single source of truth for when a head write may be
+ * attempted. The watcher only asks "may I flush?" and otherwise stands
+ * down, so it never competes with the timer and never strands a write by
+ * returning early on a condition the queue already handles.
+ *
+ * Returning true with an empty queue is harmless: the queue drains to
+ * nothing. Returning false on an empty queue is the common no-op tick.
+ */
+export function shouldFlushQueue(
+  queue: { nextRetryMs(): number; size(): number },
+): boolean {
+  if (queue.size() === 0) return false;
+  return queue.nextRetryMs() <= 0;
+}
+
 export function persistQueue(storage: Storage, writes: readonly QueuedWrite[]): void {
   if (writes.length === 0) {
     try {

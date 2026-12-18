@@ -40,6 +40,7 @@ import {
   persistQueue,
   reconnectOutcome,
   restoreStoredWrites,
+  shouldFlushQueue,
 } from "./useBoardCardSync";
 import { CardItem } from "@/components/card/Card";
 import { AddCard } from "@/components/card/AddCard";
@@ -300,10 +301,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   // invisible to the watcher and never flushed.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!navigator.onLine) return;
-      // ADR-0007: wait for the head write's backoff before retrying.
-      if (offlineQueue.nextRetryMs() > 0) return;
-      if (offlineQueue.size() === 0) return;
+      if (!shouldFlushQueue(offlineQueue)) return;
       offlineQueue.flush();
       // A write the server rejected twice leaves the queue here, so the
       // watcher reports it too. Reading takeDropped only in the reconnect
