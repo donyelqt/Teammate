@@ -22,10 +22,23 @@ log = logging.getLogger("teammate.cards")
 
 
 def _stringify(record: dict) -> dict:
-    """Coerce asyncpg UUID values to str for Pydantic."""
-    return {
-        k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in record.items()
-    }
+    """Coerce asyncpg UUID values to str for Pydantic.
+
+    `assignee_ids` is a `uuid[]` column, so asyncpg decodes each element to
+    `UUID` even though the top-level value is a list. A check on the
+    top-level value alone leaves those raw, and
+    `CardResponse.assignee_ids: list[str]` rejects them. Recurse so a list
+    of UUIDs becomes a list of str.
+    """
+    return {k: _coerce(v) for k, v in record.items()}
+
+
+def _coerce(value: object) -> object:
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [_coerce(v) for v in value]
+    return value
 
 router = APIRouter()
 
@@ -227,7 +240,7 @@ async def update_card(
         args.append(value)
 
     if not sets:
-        return CardResponse.model_validate(dict(existing))
+        return CardResponse.model_validate(_stringify(dict(existing)))
 
     try:
         row = await conn.fetchrow(
