@@ -55,9 +55,13 @@ class CreateBoardRequest(BaseModel):
 
 
 async def _get_board(conn: asyncpg.Connection, board_id: str) -> dict | None:
-    return await conn.fetchrow(
-        f"SELECT {Cols} FROM boards WHERE id = $1", board_id
-    )
+    try:
+        return await conn.fetchrow(
+            f"SELECT {Cols} FROM boards WHERE id = $1", board_id
+        )
+    except asyncpg.DataError:
+        # Malformed uuid: no such board, treat as not found.
+        return None
 
 
 @router.get("/boards", response_model=list[BoardResponse], tags=["boards"])

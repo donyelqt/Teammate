@@ -297,3 +297,10 @@ async def test_malformed_token_is_rejected(client, seeded) -> None:
         headers={"Authorization": "Bearer not-a-jwt"},
     )
     assert response.status_code == 401
+
+
+async def test_get_board_malformed_id_returns_not_found(client, seeded) -> None:
+    response = await client.get(
+        "/api/v1/boards/not-a-uuid", headers=auth_header(MEMBER)
+    )
+    assert response.status_code in (400, 404)
