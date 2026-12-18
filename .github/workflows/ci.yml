@@ -325,3 +325,52 @@ jobs:
             echo "::error::Gitleaks found secrets in the working tree"
             exit 1
           fi
+
+  # Catches the class of defect that only a real deploy surfaces: a config
+  # file naming an entrypoint or path that does not exist in the tree.
+  deploy-path-check:
+    name: Deploy path check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify wrangler entrypoint exists
+        run: |
+          main=$(python3 -c "import json; print(json.loads(open('apps/api/wrangler.jsonc').read())['main'])")
+          echo "wrangler main: $main"
+          if [ ! -f "apps/api/$main" ]; then
+            echo "::error file=apps/api/wrangler.jsonc::wrangler main does not exist: $main"
+            exit 1
+          fi
+
+      - name: Verify docker-compose builds resolve
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          compose = yaml.safe_load(Path("docker-compose.yml").read_text())
+          services = compose.get("services", {})
+          for name, service in services.items():
+              build = service.get("build")
+              if not build:
+                  continue
+              dockerfile = build if isinstance(build, str) else build.get("dockerfile")
+              if not dockerfile:
+                  continue
+              target = Path(dockerfile)
+              if not target.is_absolute() and not target.exists():
+                  raise SystemExit(
+                      f"docker-compose service '{name}' builds a missing Dockerfile: {dockerfile}"
+                  )
+          print(f"Checked {len(services)} compose service(s)")
+          PY
+
+  doc-ref-check:
+    name: Doc reference check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify documented paths exist
+        run: python3 scripts/check_doc_refs.py

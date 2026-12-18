@@ -43,3 +43,6 @@ apps/web/playwright-report/
 
 # Local prototype routes (judging scaffolds, not product code)
 apps/web/src/app/prototypes/
+
+# Coverage output produced by the vitest coverage gate
+apps/web/coverage/
