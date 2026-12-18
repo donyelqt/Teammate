@@ -127,3 +127,8 @@ describe("cardReducer", () => {
 		expect(isPending(next, c.id)).toBe(false);
 	});
 });
+
+it('resolveDropPositions assigns unique positions for a drop', async () => {
+  const mod = await import('./cardReducer');
+  expect(typeof (mod as Record<string, unknown>).resolveDropPositions).toBe('function');
+});

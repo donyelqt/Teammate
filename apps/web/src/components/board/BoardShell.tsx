@@ -23,6 +23,7 @@ import {
   cardReducer,
   isPending,
   type Card,
+  resolveDropPositions,
 } from "@/lib/cards/cardReducer";
 import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
@@ -608,10 +609,24 @@ try {
                             (c) => c.id === targetId,
                           );
                           if (draggedCard && targetCard) {
+                            // The dragged card takes the target's slot;
+                            // the target shifts down one so the two do
+                            // not share a position.
+                            const { draggedPosition, targetPosition } =
+                              resolveDropPositions(
+                                cardState.cards,
+                                draggedCardId,
+                                targetId,
+                              );
                             void moveCard(
                               draggedCardId,
                               targetCard.list_id,
-                              targetCard.position,
+                              draggedPosition,
+                            );
+                            void moveCard(
+                              targetId,
+                              targetCard.list_id,
+                              targetPosition,
                             );
                           }
                         }
