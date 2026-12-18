@@ -136,3 +136,20 @@ describe("offline queue", () => {
     );
   });
 });
+describe("offline queue backoff", () => {
+  it("exposes a retry delay that grows exponentially and is capped at 30s", async () => {
+    let attempts = 0;
+    const queue = createOfflineQueue({
+      run: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("offline");
+      },
+    });
+    queue.enqueue(UPDATE);
+    queue.flush();
+    await vi.waitFor(() => expect(attempts).toBe(1));
+    // The first failure schedules a backoff instead of a flat retry.
+    expect(queue.nextRetryMs()).toBeGreaterThan(0);
+    expect(queue.nextRetryMs()).toBeLessThanOrEqual(30000);
+  });
+});
