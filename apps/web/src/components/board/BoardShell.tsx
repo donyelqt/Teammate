@@ -25,7 +25,11 @@ import {
   type Card,
   resolveDropPositions,
 } from "@/lib/cards/cardReducer";
-import { blockerNotice, createBlocker } from "@/lib/cards/createGuard";
+import {
+  blockerNotice,
+  composerRestore,
+  createBlocker,
+} from "@/lib/cards/createGuard";
 import { drainNotice } from "@/lib/cards/drainNotice";
 import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
@@ -679,12 +683,20 @@ try {
                     onAddChange={setAddTitle}
                     onAddSubmit={() => {
                       const target = addingToListId;
-                      setAddingToListId(null);
                       const title = addTitle;
-                      setAddTitle("");
-                      if (target) {
+                      if (!target) return;
+                      const blocked = createBlocker({
+                        title,
+                        hasRepository: repositoryRef.current !== null,
+                        hasUser: userIdRef.current !== null,
+                      });
+                      if (composerRestore(blocked) === "keep") {
                         void createCard(target, title);
+                        return;
                       }
+                      setAddingToListId(null);
+                      setAddTitle("");
+                      void createCard(target, title);
                     }}
                     onAddCancel={() => setAddingToListId(null)}
                   />

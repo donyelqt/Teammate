@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { blockerNotice, createBlocker } from "./createGuard";
+import { blockerNotice, composerRestore, createBlocker } from "./createGuard";
 
 const READY = { title: "a card", hasRepository: true, hasUser: true };
 
@@ -23,5 +23,25 @@ describe("createBlocker", () => {
     expect(blockerNotice(createBlocker({ ...READY, hasUser: false }))).toMatch(
       /session has not loaded/,
     );
+  });
+});
+
+describe("composerRestore", () => {
+  it("keeps the composer open when the repository is not ready", () => {
+    const blocker = createBlocker({ ...READY, hasRepository: false });
+    expect(composerRestore(blocker)).toBe("keep");
+  });
+
+  it("keeps the composer open when the session is not ready", () => {
+    const blocker = createBlocker({ ...READY, hasUser: false });
+    expect(composerRestore(blocker)).toBe("keep");
+  });
+
+  it("closes only once the create is actually attempted", () => {
+    expect(composerRestore(createBlocker(READY))).toBe("close");
+  });
+
+  it("closes on an empty title, which is not a lost create", () => {
+    expect(composerRestore(createBlocker({ ...READY, title: "  " }))).toBe("close");
   });
 });
