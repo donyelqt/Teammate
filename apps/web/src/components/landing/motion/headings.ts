@@ -1,11 +1,5 @@
 import gsap from "gsap";
 
-/**
- * Split a heading into masked words in place. The heading keeps an
- * aria-label so assistive tech reads the sentence, not the fragments.
- * Plain inline-block masks only — if this never runs, the heading is
- * untouched and fully visible.
- */
 function splitWords(heading: HTMLElement): HTMLElement[] {
   const text = heading.textContent?.trim() ?? "";
   const words = text.split(/\s+/).filter(Boolean);
