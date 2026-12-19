@@ -7,7 +7,6 @@ import { createClient } from "../../src/lib/supabase/client";
 import { parseCardRow } from "../cards/cardRow";
 import type { Card } from "../cards/cardReducer";
 
-// --- Types ---
 
 export type RealtimeStatus =
   | "idle"
@@ -24,10 +23,6 @@ export type RealtimeCardEvent =
 interface UseRealtimeChannelOptions {
   onEvent?: (event: RealtimeCardEvent) => void;
   enabled?: boolean;
-  /**
-   * Lists whose cards this channel should receive. When provided, the
-   * subscription carries a server-side `list_id=in.(...)` filter.
-   */
   listIds?: readonly ListId[] | undefined;
 }
 
@@ -38,23 +33,11 @@ interface UseRealtimeChannelResult {
   unsubscribe(): void;
 }
 
-// --- Pure helpers (exported for direct testing) ---
 
-/**
- * Narrow an external postgres row into a Card using the branded-id guards.
- * Returns null unless every field is present and every id verifies.
- *
- * This is the lenient face of parseCardRow, shared with the repository
- * boundary so one set of field guards serves both.
- */
 export function toCardRow(row: unknown): Card | null {
   return parseCardRow(row, "lenient");
 }
 
-/**
- * Supabase sends `eventType` as a string ("INSERT", "UPDATE", "DELETE").
- * Some transports deliver the legacy numeric codes (1, 2, 3). Accept both.
- */
 export type RealtimeEventKind = "INSERT" | "UPDATE" | "DELETE";
 
 const EVENT_KIND_BY_CODE: Record<number, RealtimeEventKind> = {
@@ -63,10 +46,6 @@ const EVENT_KIND_BY_CODE: Record<number, RealtimeEventKind> = {
   3: "DELETE",
 };
 
-/**
- * Read the event kind from a postgres_changes payload.
- * Returns null when the payload carries no recognizable event type.
- */
 export function toEventKind(payload: unknown): RealtimeEventKind | null {
   if (!payload || typeof payload !== "object") return null;
   const raw = (payload as Record<string, unknown>)["eventType"];
@@ -86,12 +65,6 @@ export function toEventKind(payload: unknown): RealtimeEventKind | null {
   return null;
 }
 
-/**
- * Map a realtime postgres_changes payload onto the typed event union.
- *
- * DELETE carries only the primary key in `old` when the table's replica
- * identity is not FULL, so deletes resolve to a bare card id.
- */
 export function mapRealtimePayload(
   payload: unknown,
 ): RealtimeCardEvent | null {
@@ -123,7 +96,6 @@ export function mapRealtimePayload(
   return null;
 }
 
-/** Extract a human-readable message from whatever shape subscribe reported. */
 export function toErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
@@ -134,7 +106,6 @@ export function toErrorMessage(err: unknown): string {
   return "Subscription error";
 }
 
-/** Dependencies the subscription effect needs, decoupled from React state. */
 export interface RealtimeSubscriptionDeps {
   boardId: BoardId;
   enabled: boolean;
@@ -147,10 +118,6 @@ export interface RealtimeSubscriptionDeps {
   onEventState: (event: RealtimeCardEvent | null) => void;
 }
 
-/**
- * The subscription lifecycle body. Returns the cleanup that unsubscribes
- * exactly once. No React state lives here, so it runs under plain tests.
- */
 export function runRealtimeSubscription(
   deps: RealtimeSubscriptionDeps,
 ): () => void {
@@ -217,7 +184,6 @@ export function runRealtimeSubscription(
   };
 }
 
-// --- Hook ---
 
 export function useRealtimeChannel(
   boardId: BoardId,
