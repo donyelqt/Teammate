@@ -1,8 +1,3 @@
-// Hero shader sources and GL helpers, moved verbatim from HeroField.tsx.
-// Invariant: the traced fallback contours in heroFieldPaths.ts were
-// generated from this exact shader at uTime 0 (levels 9, accent bands
-// 2 and 5 via bandPhase <= 0.18, seed multiplier 3.17). Changing the
-// shader without re-tracing breaks the first-paint match.
 
 export const VERTEX_SOURCE = `
 attribute vec2 aPosition;
