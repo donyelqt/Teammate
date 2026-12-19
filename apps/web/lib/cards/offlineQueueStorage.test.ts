@@ -81,7 +81,6 @@ describe("offline queue storage", () => {
     const restored = readStoredQueue(storage);
     expect(restored[0]!.queuedAt).toBe(earlier);
 
-    // A later save must not restamp a write that is still queued.
     writeStoredQueue(storage, restored.map((e) => e.write), 1800000000000);
     expect(readStoredQueue(storage)[0]!.queuedAt).toBe(earlier);
   });
