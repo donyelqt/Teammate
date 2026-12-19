@@ -11,6 +11,8 @@ dependencies = [
     "pydantic",
     "pydantic-settings",
     "python-ulid",
+    # PyJWT uses it for EC/RSA (ES256/RS256) JWKS verification.
+    "cryptography",
 ]
 
 [dependency-groups]

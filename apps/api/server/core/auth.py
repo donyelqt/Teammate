@@ -1,13 +1,16 @@
 """Authentication dependency.
 
-Verifies the `Authorization: Bearer <token>` header against the Supabase JWT
-secret and returns the authenticated user's id. Supabase access tokens are
-HS256-signed with the project's `JWT_SECRET`; the claim that gates RLS is
-`sub`, so that is the only field we need.
+Verifies the `Authorization: Bearer <token>` header and returns the
+authenticated user's id. Supabase access tokens are verified against the
+project's JWKS endpoint (https://<ref>.supabase.co/auth/v1/.well-known/jwks.json),
+which handles the asymmetric signing keys the project uses (ES256 / RS256). A
+shared HS256 secret is supported as an opt-in fallback for local setups that
+still issue HS256 tokens, but is not required for cloud.
 
-Falling back to a Supabase auth call would add a network round-trip per
-request and a second failure mode (the auth service down) on top of the one
-we already have to report. The secret is local.
+The JWKS is cached by PyJWT's PyJWKClient (with a lifespan), so a warm request
+does not re-fetch per call. A Supabase auth call per request would add a network
+round-trip and a second failure mode on top of the one we already report, so
+verification is local once the keys are cached.
 """
 
 from __future__ import annotations
@@ -26,31 +29,64 @@ log = logging.getLogger("teammate.auth")
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
-
-class AuthUser:
-    """An authenticated request principal."""
-
-    __slots__ = ("id",)
-
-    def __init__(self, id: uuid.UUID) -> None:
-        self.id = id
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, AuthUser) and other.id == self.id
-
-    def __hash__(self) -> int:
-        return hash(self.id)
+# Built once per process; PyJWKClient caches the JWKS and refreshes on kid miss.
+_jwk_client: jwt.PyJWKClient | None = None
 
 
-def _verify_token(token: str) -> uuid.UUID:
-    settings = get_settings()
+def _get_jwk_client() -> jwt.PyJWKClient:
+    global _jwk_client
+    if _jwk_client is None:
+        settings = get_settings()
+        if not settings.supabase_url:
+            raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
+        jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+        _jwk_client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
+    return _jwk_client
+
+
+def _reset_jwk_client() -> None:
+    """Test hook: drop the cached JWKS client so a test can re-point the URL."""
+    global _jwk_client
+    _jwk_client = None
+
+
+def _token_alg(token: str) -> str | None:
     try:
-        payload = jwt.decode(
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError:
+        return None
+    return header.get("alg")
+
+
+def _decode_token(token: str) -> dict:
+    settings = get_settings()
+    # HS256 fallback: only when the project still issues shared-secret tokens
+    # (local) AND a secret is configured. Cloud with asymmetric keys doesn't
+    # need it.
+    if settings.supabase_jwt_secret and _token_alg(token) == "HS256":
+        return jwt.decode(
             token,
             settings.supabase_jwt_secret,
             algorithms=["HS256"],
             options={"require": ["exp", "sub"]},
         )
+
+    # Asymmetric path: resolve the key by kid from the project JWKS and verify
+    # with the algorithm the key implies (ES256/RS256). If the project URL is
+    # unset or the JWKS can't be fetched, the token cannot be verified here;
+    # the caller maps that to 401 (it is not a valid token for this service).
+    signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
+    return jwt.decode(
+        token,
+        signing_key.key,
+        algorithms=[signing_key.algorithm_name],
+        options={"require": ["exp", "sub"]},
+    )
+
+
+def _verify_token(token: str) -> uuid.UUID:
+    try:
+        payload = _decode_token(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -58,6 +94,16 @@ def _verify_token(token: str) -> uuid.UUID:
         ) from None
     except jwt.PyJWTError as exc:
         log.debug("JWT verification failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token.",
+        ) from exc
+    except (RuntimeError, OSError) as exc:
+        # No JWKS URL configured, or the JWKS endpoint is unreachable. Treat
+        # as unverifiable -> 401 rather than a 500 that leaks internals; a
+        # valid asymmetric token with missing config is a deployment error and
+        # will 401 consistently until fixed (logged below).
+        log.warning("JWT verification unavailable: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token.",
@@ -78,10 +124,23 @@ def _verify_token(token: str) -> uuid.UUID:
         ) from None
 
 
+class AuthUser:
+    """An authenticated request principal."""
+
+    __slots__ = ("id",)
+
+    def __init__(self, id: uuid.UUID) -> None:
+        self.id = id
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, AuthUser) and other.id == self.id
+
+    def __hash__(self) -> int:
+        return hash(self.id)
+
+
 async def get_current_user(
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)
-    ],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
 ) -> AuthUser:
     """Require a valid bearer token. 401 on missing or invalid token."""
     if credentials is None or credentials.scheme.lower() != "bearer":
@@ -92,4 +151,4 @@ async def get_current_user(
     return AuthUser(_verify_token(credentials.credentials))
 
 
-__all__ = ["AuthUser", "get_current_user"]
+__all__ = ["AuthUser", "_reset_jwk_client", "get_current_user"]
