@@ -7,7 +7,6 @@ describe("shouldFlushQueue (watcher gate)", () => {
   });
 
   it("does not flush while the head write is in backoff", () => {
-    // Backoff unexpired: the queue's self-retry timer owns the retry.
     expect(shouldFlushQueue({ size: () => 1, nextRetryMs: () => 5000 })).toBe(false);
   });
 
