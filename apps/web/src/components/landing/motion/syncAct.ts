@@ -4,11 +4,6 @@ export function setupSyncAct(
   root: HTMLElement,
   q: <T extends Element>(selector: string) => T[],
 ): void {
-  /*
-   * Sync act: pinned while scroll scrubs the shared card out of In
-   * progress and into Done in both windows at once, with numbered
-   * captions crossfading in the left column. Fully reversible.
-   */
   const syncPinEl = root.querySelector<HTMLElement>("[data-sync-pin]");
   if (syncPinEl) {
     const caps = q<HTMLElement>("[data-sync-caption]");
