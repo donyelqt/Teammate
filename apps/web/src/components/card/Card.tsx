@@ -77,12 +77,6 @@ export function CardItem({
         onDragLeave();
       }}
       onDrop={(e) => {
-        // The drag payload crosses a trust boundary: another page or a
-        // tampered transfer can put any string there. Only a card id that
-        // verifies reaches the reorder handler. A payload that does not
-        // verify is dropped rather than falling back to this card's id,
-        // which would disguise a foreign drop as a self-drop and make the
-        // board's handler no-op silently.
         const raw = e.dataTransfer.getData("text/plain");
         if (!isCardId(raw)) return;
         onDrop(raw, card.id);
@@ -141,7 +135,6 @@ export function CardItem({
 
       <CardMeta card={card} />
 
-      {/* Comments */}
       <div className="mt-2 border-t border-border/10 pt-2">
         <button
           type="button"
