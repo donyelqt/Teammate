@@ -1,8 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The API runs on a Cloudflare Worker at a different origin. Revalidation
-  // and image hosts narrow to that origin rather than a wildcard.
   images: {
     remotePatterns: [
       {
@@ -12,15 +10,12 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Realtime payloads carry user content; keep the framework honest about it.
   poweredByHeader: false,
 
   eslint: {
     dirs: ["src", "app", "components", "lib"],
   },
 
-  // `@teammate/shared` ships TypeScript sources that use `.js` specifiers for
-  // ESM correctness. Webpack must map those back onto the `.ts` files.
   webpack: (config) => {
     config.resolve.extensionAlias = {
       ".js": [".ts", ".tsx", ".js"],
