@@ -2,14 +2,6 @@ import type { UserId } from "@teammate/shared";
 import { isCardId, isListId, isUserId } from "@teammate/shared";
 import type { Card } from "./cardReducer";
 
-/**
- * The cards table row and the realtime carry the same columns, so both
- * boundaries parse with one set of field guards.
- *
- * "strict" is the repository boundary: a malformed row is a caller-visible
- * error and throws. "lenient" is the realtime boundary: a malformed row is
- * dropped from the event stream and returns null.
- */
 export function parseCardRow(
   row: unknown,
   mode: "strict" | "lenient",
@@ -18,8 +10,6 @@ export function parseCardRow(
     return fail(mode, "invalid card row");
   }
   const r = row as Record<string, unknown>;
-  // Each field is bound once and then narrowed by its guard, so no cast is
-  // needed and the guard cannot drift away from the value it checked.
   const id = r["id"];
   const listId = r["list_id"];
   const title = r["title"];
@@ -47,10 +37,6 @@ function fail(mode: "strict" | "lenient", message: string): null {
   return null;
 }
 
-/**
- * The strict face, for the repository boundary. Throws on a malformed row
- * and returns a Card, so callers never handle null.
- */
 export function strictParseCardRow(row: unknown): Card {
   const card = parseCardRow(row, "strict");
   if (card === null) throw new Error("unreachable strict parse");
