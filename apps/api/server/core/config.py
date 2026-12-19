@@ -10,13 +10,18 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
     database_url: str = Field(default="")
     supabase_url: str = Field(default="")
-    # HS256 shared secret, optional. Only needed for local setups that still
-    # issue HS256 tokens; cloud with asymmetric (ES256/RS256) keys verifies via
-    # the project JWKS and does not need this. Empty by default rather than a
-    # forgeable constant.
+    # HS256 shared secret, optional (local fallback for HS256-issued tokens).
+    # Cloud with ES256/RS256 verifies via the JWKS and doesn't need this.
     supabase_jwt_secret: str = Field(
         default="",
         description="Optional HS256 shared secret for local fallback.",
+    )
+    # Audience expected in Supabase access tokens. Supabase issues access
+    # tokens with aud="authenticated"; defaults to that. Set empty to skip
+    # audience validation (not recommended).
+    supabase_jwt_audience: str = Field(
+        default="authenticated",
+        description="Expected aud claim in Supabase access tokens.",
     )
 
 

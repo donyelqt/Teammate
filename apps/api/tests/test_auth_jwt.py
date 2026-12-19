@@ -25,7 +25,7 @@ HS256_SECRET = "test-only-not-a-real-secret-32-characters"
 
 def _hs256_token(user_id: uuid.UUID = USER_ID) -> str:
     return jwt.encode(
-        {"sub": str(user_id), "role": "authenticated", "exp": 2**31},
+        {"sub": str(user_id), "role": "authenticated", "aud": "authenticated", "exp": 2**31},
         HS256_SECRET,
         algorithm="HS256",
     )
@@ -71,7 +71,13 @@ def test_asymmetric_es256_token_verifies(monkeypatch):
     public_key = private_key.public_key()
 
     token = jwt.encode(
-        {"sub": str(USER_ID), "role": "authenticated", "exp": 2**31, "kid": "test-kid"},
+        {
+            "sub": str(USER_ID),
+            "role": "authenticated",
+            "aud": "authenticated",
+            "exp": 2**31,
+            "kid": "test-kid",
+        },
         private_key,
         algorithm="ES256",
         headers={"kid": "test-kid"},
@@ -114,7 +120,7 @@ def test_expired_token_rejected(monkeypatch):
     private_key = ec.generate_private_key(ec.SECP256R1())
     public_key = private_key.public_key()
     token = jwt.encode(
-        {"sub": str(USER_ID), "exp": 1},  # expired
+        {"sub": str(USER_ID), "aud": "authenticated", "exp": 1},  # expired
         private_key,
         algorithm="ES256",
         headers={"kid": "test-kid"},
@@ -132,7 +138,7 @@ def test_missing_subject_rejected(monkeypatch):
     private_key = ec.generate_private_key(ec.SECP256R1())
     public_key = private_key.public_key()
     token = jwt.encode(
-        {"role": "authenticated", "exp": 2**31, "kid": "test-kid"},
+        {"role": "authenticated", "aud": "authenticated", "exp": 2**31, "kid": "test-kid"},
         private_key,
         algorithm="ES256",
         headers={"kid": "test-kid"},
@@ -149,7 +155,7 @@ def test_non_uuid_subject_rejected(monkeypatch):
     private_key = ec.generate_private_key(ec.SECP256R1())
     public_key = private_key.public_key()
     token = jwt.encode(
-        {"sub": "not-a-uuid", "exp": 2**31, "kid": "test-kid"},
+        {"sub": "not-a-uuid", "aud": "authenticated", "exp": 2**31, "kid": "test-kid"},
         private_key,
         algorithm="ES256",
         headers={"kid": "test-kid"},

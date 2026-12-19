@@ -68,6 +68,7 @@ def _decode_token(token: str) -> dict:
             token,
             settings.supabase_jwt_secret,
             algorithms=["HS256"],
+            audience=settings.supabase_jwt_audience or None,
             options={"require": ["exp", "sub"]},
         )
 
@@ -80,6 +81,7 @@ def _decode_token(token: str) -> dict:
         token,
         signing_key.key,
         algorithms=[signing_key.algorithm_name],
+        audience=settings.supabase_jwt_audience or None,
         options={"require": ["exp", "sub"]},
     )
 
