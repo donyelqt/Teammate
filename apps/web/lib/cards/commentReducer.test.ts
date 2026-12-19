@@ -87,8 +87,6 @@ describe("commentReducer hydrate", () => {
       comment: comment({ id: COMMENT_2, body: "Written during load" }),
     });
 
-    // The load answered before the write reached the server, so its snapshot
-    // does not carry the new comment.
     const loaded = commentReducer(written, {
       type: "hydrate",
       cardIds: [CARD_A],
@@ -134,8 +132,6 @@ describe("commentReducer hydrate", () => {
   });
 
   it("keeps a comment that no snapshot has confirmed yet", () => {
-    // The first snapshot already lacks the comment, so the server never had
-    // it for this client.
     const loaded = commentReducer(createCommentState(), {
       type: "hydrate",
       cardIds: [CARD_A],
@@ -153,8 +149,6 @@ describe("commentReducer hydrate", () => {
       comments: [],
     });
 
-    // No snapshot has confirmed the row, so a snapshot that omits it may be
-    // older than the row. Dropping it would lose a comment the user can see.
     expect(commentsFor(reloaded, CARD_A)).toHaveLength(1);
   });
 
@@ -174,8 +168,6 @@ describe("commentReducer hydrate", () => {
       }),
     });
 
-    // A snapshot older than the new row still lists the old row but not the
-    // new one, so the new row must stay.
     const stale = commentReducer(received, {
       type: "hydrate",
       cardIds: [CARD_A],
