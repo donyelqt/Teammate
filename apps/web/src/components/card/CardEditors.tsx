@@ -38,7 +38,6 @@ export function CardEditors({
 
   return (
     <>
-  {/* Edit controls */}
   <div className={`mt-2 flex gap-1 transition-opacity duration-150 ease-out focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 ${editingLabels || editingAssignees || editingDueDate ? "opacity-100" : "opacity-0"}`}>
     <button
       type="button"
@@ -63,7 +62,6 @@ export function CardEditors({
     </button>
   </div>
 
-  {/* Label input */}
   {editingLabels && (
     <div className="mt-2 flex gap-1">
       <input
@@ -87,7 +85,6 @@ export function CardEditors({
     </div>
   )}
 
-  {/* Assignee input */}
   {editingAssignees && (
     <div className="mt-2 flex flex-col gap-1">
       <div className="flex gap-1">
@@ -121,7 +118,6 @@ export function CardEditors({
     </div>
   )}
 
-  {/* Due date input */}
   {editingDueDate && (
     <div className="mt-2 flex gap-1">
       <input
