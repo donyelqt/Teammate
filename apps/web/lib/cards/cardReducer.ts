@@ -33,11 +33,6 @@ export interface DropPositionInput {
   position: number;
 }
 
-/**
- * Resolve the positions for a drag-and-drop onto `targetId`.
- * The dragged card takes the target's position; the target shifts down
- * one slot so no two cards share a position.
- */
 export function resolveDropPositions(
   cards: DropPositionInput[],
   draggedId: string,
