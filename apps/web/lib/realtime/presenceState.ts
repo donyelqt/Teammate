@@ -1,17 +1,6 @@
 import type { CardId, UserId } from "@teammate/shared";
 import type { CardPresence } from "@/lib/cards/presenceRepository";
 
-/**
- * A presence row is one editor session on one card. The database keys it on
- * (card_id, user_id, editor_session), so the client state uses the same key.
- *
- * Keying on the card alone would let the newest session erase the sessions
- * already editing the same card, which is the case the composite primary key
- * was added to support.
- *
- * A Map keys on the card id directly, so no cast is needed to read a card's
- * sessions back.
- */
 export type PresenceState = Map<CardId, CardPresence[]>;
 
 export function emptyPresenceState(): PresenceState {
@@ -31,10 +20,6 @@ function isSameSession(
   );
 }
 
-/**
- * Add or replace one editor session on a card. Other sessions on the same
- * card stay in state.
- */
 export function upsertPresence(
   state: PresenceState,
   entry: CardPresence,
@@ -54,10 +39,6 @@ export function upsertPresence(
   return next;
 }
 
-/**
- * Remove one editor session from a card. Other sessions on the same card
- * stay in state.
- */
 export function removePresence(
   state: PresenceState,
   cardId: CardId,
@@ -79,9 +60,6 @@ export function removePresence(
   return updated;
 }
 
-/**
- * Drop rows whose last heartbeat is older than the cutoff.
- */
 export function prunePresence(
   state: PresenceState,
   cutoff: number,
