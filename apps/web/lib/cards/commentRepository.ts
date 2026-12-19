@@ -6,10 +6,6 @@ import { strictParseCommentRow } from "./commentRow";
 
 const COMMENT_SELECT = "id, card_id, author_id, body, created_at";
 
-// Postgres unique_violation. The comments table has one unique constraint,
-// the primary key on id, so this code on an insert means the row is already
-// there. The client mints the id, so a replayed write must read the existing
-// row back instead of failing.
 const UNIQUE_VIOLATION = "23505";
 
 function isUniqueViolation(error: { code?: string } | null): boolean {
