@@ -10,20 +10,22 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
     database_url: str = Field(default="")
     supabase_url: str = Field(default="")
-    # Empty by default rather than a forgeable constant. get_settings refuses
-    # to run without a real secret, so a missing variable fails startup.
+    # HS256 shared secret, optional. Only needed for local setups that still
+    # issue HS256 tokens; cloud with asymmetric (ES256/RS256) keys verifies via
+    # the project JWKS and does not need this. Empty by default rather than a
+    # forgeable constant.
     supabase_jwt_secret: str = Field(
         default="",
-        description="HS256 secret Supabase signs JWTs with. Required at runtime.",
+        description="Optional HS256 shared secret for local fallback.",
     )
 
 
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    if not settings.supabase_jwt_secret:
+    if not settings.supabase_url and not settings.supabase_jwt_secret:
         raise RuntimeError(
-            "TEAMMATE_SUPABASE_JWT_SECRET is not set. "
-            "Refusing to fall back to a default secret."
+            "TEAMMATE_SUPABASE_URL (and/or TEAMMATE_SUPABASE_JWT_SECRET) "
+            "is not set. Refusing to fall back to defaults."
         )
     return settings
