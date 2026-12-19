@@ -72,7 +72,6 @@ type SavePatch = {
   due_at?: string | null | undefined;
 };
 
-/** A queued write older than this is discarded rather than replayed. */
 const STALE_WRITE_MS = 24 * 60 * 60 * 1000;
 
 export function BoardShell({ boardId }: { boardId: BoardId }) {
@@ -82,12 +81,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     undefined,
     createCardState,
   );
-  // Set before the queue's first replay can land, because the queue is
-  // constructed below and its run callback closes over this ref.
   const acknowledgeReplayRef = useRef<((cardId: CardId) => void) | null>(null);
   acknowledgeReplayRef.current = (cardId: CardId) => {
     dispatch({ type: "ack", cardId });
-    // A successful replay means the offline notice is stale.
     setNotice((current) =>
       current && current.startsWith("Offline.") ? null : current,
     );
@@ -98,8 +94,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
   const [addingToListId, setAddingToListId] = useState<ListId | null>(null);
   const [addTitle, setAddTitle] = useState("");
-  // Id and title are captured together so a save always pairs the card it
-  // was started from with the text typed into that card's input.
   const [editing, setEditing] = useState<{
     id: CardId;
     title: string;
@@ -111,13 +105,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     null,
   );
   const userIdRef = useRef<UserId | null>(null);
-  // The session's identity as render sees it. A ref alone cannot trigger
-  // the presence filter and comment ownership to re-read after a re-login,
-  // so load() refreshes both the ref (for same-tick reads) and this state.
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
-  // Positions minted locally per list, removed when the server acks the
-  // create. Two creates landing in the same tick both read the same
-  // pre-create card state, so this ref is what separates their positions.
   const pendingPositionsRef = useRef<Map<ListId, number[]>>(new Map());
   const offlineQueue = useRef(
     createOfflineQueue({
@@ -150,8 +138,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
             await repo.move(write.cardId, write.listId, write.position);
             break;
         }
-        // Only fire once the repository call has succeeded, so the card
-        // leaves its pending "Saving…" state after a real replay.
         acknowledgeReplayRef.current?.(write.cardId);
       },
     }),
@@ -172,9 +158,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     const supabase = createClient();
     repositoryRef.current = createCardRepository(supabase);
 
-    // Writes queued in a previous tab survive in storage. Replay the ones
-    // still recent; anything older than a day cannot be trusted to not
-    // clobber newer server state, so it is reported and discarded.
     const { fresh, stale } = restoreStoredWrites(
       window.localStorage,
       Date.now(),
@@ -188,8 +171,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     const token = sessionData?.session?.access_token;
     if (token) {
       const sub = resolveJwtUserId(token);
-      // A malformed token leaves userIdRef unset, so writes fail with the
-      // RLS error rather than being attributed to a stale identity.
       if (sub) {
         userIdRef.current = sub;
         setCurrentUserId(sub);
@@ -216,9 +197,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     if (boardRow && typeof boardRow.name === "string" && boardRow.name.length > 0) {
       setBoardName(boardRow.name);
     }
-    // The workspace id reaches the settings link, so it is only set after
-    // the guard. A malformed value leaves the link off instead of building
-    // a URL with a bad id.
     if (boardRow && isWorkspaceId(boardRow.workspace_id)) {
       setBoardWorkspaceId(boardRow.workspace_id);
     }
@@ -229,8 +207,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     dispatch({ type: "hydrate", cards });
 
     const cardIds = cards.map((c) => c.id);
-    // A failed comment read must not fail the board load. The cards are the
-    // board; comments are a layer on top of them.
     void loadComments(cardIds);
   }, [boardId, offlineQueue, loadComments, setUserId]);
 
@@ -280,11 +256,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     if (!outcome) return;
     reconnectedRef.current = false;
     if (outcome.flush) offlineQueue.flush();
-    // A drop only becomes visible after the replay finishes, so read the
-    // queue's counter inside the timer. The flush and the report live in
-    // one effect on purpose: two effects cannot share the reconnect latch,
-    // because the flush clears it before the second effect reads it in the
-    // same commit, which made the dropped-write notice unreachable.
     const timer = setTimeout(() => {
       const { notice, droppedCardIds } = drainNotice(offlineQueue);
       for (const cardId of droppedCardIds) acknowledgeReplayRef.current?.(cardId);
@@ -292,34 +263,19 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     }, 1000);
     return () => clearTimeout(timer);
   }, [channelStatus, offlineQueue]);
-  // Queued writes are re-attempted whenever the browser reports being
-  // online. A low-frequency watcher covers the case the realtime channel
-  // cannot: it can stay "subscribed" across a dropped connection, so no
-  // channel-status transition would ever fire a flush.
-  // The queue size is read inside each tick, never once at setup: writes
-  // restored from storage after this effect ran would otherwise be
-  // invisible to the watcher and never flushed.
   useEffect(() => {
     const timer = setInterval(() => {
       if (!shouldFlushQueue(offlineQueue)) return;
       offlineQueue.flush();
-      // A write the server rejected twice leaves the queue here, so the
-      // watcher reports it too. Reading takeDropped only in the reconnect
-      // effect left these drops silent.
       const { notice, droppedCardIds } = drainNotice(offlineQueue);
-      // A dropped write never replayed, so nothing will fire its ack. Clear
-      // each card's optimistic state here or the header stays "Saving…".
       for (const cardId of droppedCardIds) acknowledgeReplayRef.current?.(cardId);
       if (notice) setNotice(notice);
     }, 250);
     return () => clearInterval(timer);
   }, [offlineQueue]);
-  // Mirror the queue into storage so a reload or a closed tab does not
-  // lose writes that never reached the server. An empty queue clears it.
   useEffect(() => {
     persistQueue(window.localStorage, offlineQueue.snapshot());
   }, [notice, offlineQueue, cardState]);
-  // Persist the restored queue before any tab left open can unload.
   useEffect(() => {
     const persist = () => persistQueue(window.localStorage, offlineQueue.snapshot());
     window.addEventListener("pagehide", persist);
@@ -341,8 +297,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       const trimmed = title.trim();
       const repo = repositoryRef.current;
       const userId = userIdRef.current;
-      // Checked before any dispatch, so a create that cannot run says why
-      // instead of dropping the typed title.
       const blocked = createBlocker({
         title: trimmed,
         hasRepository: repo !== null,
@@ -362,10 +316,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       const minted = ulidToUUID(ulid()).toLowerCase();
       if (!isCardId(minted)) return;
       const cardId = minted;
-      // Positions minted for this list are already gone from cardState in
-      // the same tick, so they are added back for the max() below. Two
-      // creates in one tick then get distinct positions instead of both
-      // reading the pre-create state and colliding on the same one.
       const pendingForList = pendingPositionsRef.current.get(listId) ?? [];
       const listCards = cardState.cards.filter((c) => c.list_id === listId);
       const position =
@@ -412,8 +362,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
         retirePendingPosition();
-        // The card is already on screen. Keep it there and replay the write
-        // when the connection returns instead of rolling it back.
         offlineQueue.enqueue({
           kind: "create",
           cardId,
@@ -453,7 +401,6 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         });
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        // Keep the optimistic edit visible and replay it on reconnect.
         offlineQueue.enqueue({
           kind: "update",
           cardId,
@@ -496,8 +443,6 @@ try {
         await repo.delete(cardId);
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        // The card is gone from the screen already; replay the delete so
-        // the server agrees when the connection returns.
         offlineQueue.enqueue({ kind: "delete", cardId });
         setNotice(isNetworkFailure(err) ? "Offline. Delete will sync when you're back." : "Could not delete card. Reload to resync.");
       }
@@ -515,7 +460,6 @@ try {
         await repo.move(cardId, listId, position);
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        // The card already sits in its new list on screen; replay the move.
         offlineQueue.enqueue({ kind: "move", cardId, listId, position });
         setNotice(isNetworkFailure(err) ? "Offline. Move will sync when you're back." : "Could not move card. Reload to resync.");
       }
@@ -621,9 +565,6 @@ try {
                       }
                       onDelete={(target) => void deleteCard(target.id)}
                       onDragStart={() => {
-                        // Card.tsx re-derives the dragged id from
-                        // dataTransfer, so the drop target needs no
-                        // shared ref.
                       }}
                       onDragOver={(draggedCardId) => {
                         setDragOverCardId(
@@ -641,9 +582,6 @@ try {
                             (c) => c.id === targetId,
                           );
                           if (draggedCard && targetCard) {
-                            // The dragged card takes the target's slot;
-                            // the target shifts down one so the two do
-                            // not share a position.
                             const { draggedPosition, targetPosition } =
                               resolveDropPositions(
                                 cardState.cards,
