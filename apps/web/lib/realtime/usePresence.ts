@@ -62,7 +62,6 @@ export function usePresence(
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Resolve current user id once on mount
   useEffect(() => {
     const supabase = createClient();
     repoRef.current = createPresenceRepository(supabase);
@@ -79,7 +78,6 @@ export function usePresence(
     });
   }, []);
 
-  // Subscribe to realtime changes on card_presence for this board
   useEffect(() => {
     let active = true;
     const supabase = createClient();
@@ -127,7 +125,6 @@ export function usePresence(
     };
   }, [boardId]);
 
-  // Periodic prune: drop rows older than ttlMs
   useEffect(() => {
     let active = true;
     const prune = () => {
@@ -144,7 +141,6 @@ export function usePresence(
     };
   }, [ttlMs]);
 
-  // Heartbeat: upsert presence for every card currently being edited
   useEffect(() => {
     const tick = async () => {
       const repo = repoRef.current;
@@ -156,7 +152,6 @@ export function usePresence(
         try {
           await repo.upsert(cid, userId, session);
         } catch {
-          // best-effort
         }
       }
     };
@@ -169,7 +164,6 @@ export function usePresence(
 
   const startEditing = (cardId: CardId) => {
     editingRef.current.add(cardId);
-    // immediate heartbeat
     const repo = repoRef.current;
     const userId = userIdRef.current;
     const session = sessionRef.current;
