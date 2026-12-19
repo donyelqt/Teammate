@@ -52,7 +52,6 @@ describe("RoleSelector role coverage", () => {
     const options = screen.getByRole("combobox").querySelectorAll("option");
     const rendered = [...options].map((o) => o.textContent ?? "");
 
-    // Every WorkspaceRole must appear, and nothing outside it.
     for (const role of ROLES) expect(rendered).toContain(role);
     for (const value of rendered) expect(isWorkspaceRole(value)).toBe(true);
   });
