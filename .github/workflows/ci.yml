@@ -3,10 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
-  # No branch filter: the delivery workflow is stacked, so a PR's base is
-  # another feature branch, not main. Filtering on `main` would leave every
-  # stacked PR unchecked until the bottom of the stack merges.
   pull_request:
+  # Manual re-run, so a green-on-main check can be re-triggered without a
+  # no-op commit (e.g. to confirm the web-e2e retry helper + canary).
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
