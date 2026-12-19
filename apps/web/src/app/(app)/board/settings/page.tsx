@@ -30,9 +30,6 @@ const NAV_ITEMS = [
 
 export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const resolved = use(searchParams);
-  // The focus object is rebuilt each render, so the effect below depends on
-  // the workspace id primitive instead of the object. A new identity in the
-  // dep array would re-run the effect and refetch on every render.
   const focus = resolveSettingsFocus(resolved.workspaceId);
   const workspaceId = focus.kind === "present" ? focus.workspaceId : null;
   const boardId = resolved.boardId ?? null;
@@ -51,7 +48,6 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       setLoading(false);
       return;
     }
-    // Narrowed once here so the closure keeps a non-null workspace id.
     const targetWorkspaceId = workspaceId;
     let cancelled = false;
 
@@ -74,9 +70,6 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         if (cancelled) return;
 
         setCurrentRole(membership.membership.role);
-        // The session user id is a raw string from Supabase. It only becomes
-        // a UserId after the guard, so an unexpected value leaves the
-        // current user unset rather than widening the type.
         if (isUserId(user.id)) setCurrentUserId(user.id);
 
         const [membersResult, slugResult] = await Promise.all([
@@ -105,9 +98,6 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     return () => {
       cancelled = true;
     };
-    // Depend on the workspace id primitive, not the focus object: the
-    // object is rebuilt each render, and a new identity in the dep array
-    // would re-run this effect and refetch on every render.
   }, [workspaceId]);
 
   const handleRoleChange = async (
