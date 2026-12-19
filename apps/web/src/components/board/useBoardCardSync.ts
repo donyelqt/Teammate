@@ -14,10 +14,6 @@ export interface StoredWriteEntry {
   queuedAt: number;
 }
 
-/**
- * Queue reactivation on load. A write older than a day cannot be trusted to
- * not clobber newer server state, so it is discarded rather than replayed.
- */
 export function restoreStoredWrites(
   storage: Storage,
   now: number,
