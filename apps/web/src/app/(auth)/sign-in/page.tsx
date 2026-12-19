@@ -14,23 +14,10 @@ type Phase =
 
 const RED = "#b3261e";
 
-/* The demo account is the user supabase/seed.sql creates locally
-   (developer@teammate.local) plus the board it seeds. It exists so a
-   visitor can enter the app now, before the OTP email flow is finished
-   wiring on their machine. The credentials are the seed's own local-dev
-   password; against a project without the seed user the grant simply
-   fails with an error state. */
 const DEMO_EMAIL = "developer@teammate.local";
 const DEMO_PASSWORD = "local-dev-password";
 const DEMO_BOARD_ID = "eeeeeeee-9999-9999-9999-999999999999";
 
-/* Flow 2.0 — the landing's WebGL field fills a red brand stage docked
-   left; the sign-in panel stays a quiet paper sheet docked right. The
-   field's shader reads paper/ink/red from the tokens at canvas scope, so
-   on the red ground its contours draw themselves in paper-white. Mobile
-   keeps the same composition stacked: red stage on top, form below. The
-   landing pins this page's tokens to light values so the split stays a
-   deliberate composition in dark mode too. */
 export default function SignInPage() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") ?? "/";
