@@ -129,7 +129,7 @@ async def delete_comment(
     comment_id: str,
     user: AuthDep,
     conn: DbDep,
-):
+) -> None:
     await set_user(conn, str(user.id))
     row = await conn.fetchrow(
         "SELECT id FROM comments WHERE id = $1", comment_id

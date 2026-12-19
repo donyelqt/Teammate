@@ -259,7 +259,7 @@ async def delete_card(
     card_id: str,
     user: AuthDep,
     conn: DbDep,
-):
+) -> None:
     await set_user(conn, str(user.id))
     existing = await _get_card(conn, card_id)
     if existing is None:
