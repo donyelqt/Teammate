@@ -6,11 +6,6 @@ export function setupClockAct(
   root: HTMLElement,
   q: <T extends Element>(selector: string) => T[],
 ): void {
-  /*
-   * Offline clock: pinned while progress scrubs through the outage.
-   * Each beat fills its bar to the step width, tints its timestamp,
-   * and dims the other steps. Scrolling up rewinds the clock.
-   */
   const clockPin = root.querySelector("[data-clock-pin]");
   const clockSteps = q("[data-clock-step]");
   const clockBars = q("[data-clock-bar]");
