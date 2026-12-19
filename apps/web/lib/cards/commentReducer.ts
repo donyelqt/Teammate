@@ -10,15 +10,6 @@ export interface CardComment {
 
 export interface CommentState {
   readonly byCard: ReadonlyMap<CardId, readonly CardComment[]>;
-  /**
-   * Comment ids each card carried in the last server snapshot.
-   *
-   * A snapshot answers with the comments the server had when it was asked,
-   * so it can miss a row written after the query. Replacing every row with a
-   * snapshot would drop that row. These ids say which rows the snapshot is
-   * authoritative about, so a missing row means "deleted" only when the
-   * previous snapshot had it.
-   */
   readonly snapshotIdsByCard: ReadonlyMap<CardId, ReadonlySet<CommentId>>;
 }
 
@@ -74,9 +65,6 @@ export function commentReducer(
           state.snapshotIdsByCard.get(cardId) ?? new Set<CommentId>();
         const currentRows = state.byCard.get(cardId) ?? [];
 
-        // A row the snapshot omits is gone from the server only when the
-        // previous snapshot carried it. Otherwise the snapshot is older than
-        // the row, so the row stays.
         const tooNewToBeMissing = currentRows.filter(
           (row) =>
             !snapshotIds.has(row.id) && !previousSnapshotIds.has(row.id),
