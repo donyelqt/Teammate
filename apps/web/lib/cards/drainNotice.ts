@@ -7,8 +7,6 @@ export interface DropOutcome {
   readonly droppedCardIds: readonly CardId[];
 }
 
-/** Builds the notice for writes a flush gave up on, and names them so the
- * caller can clear each card's optimistic pending state. */
 export function drainNotice(queue: OfflineQueue): DropOutcome {
   const droppedCardIds = queue.takeDropped();
   if (droppedCardIds.length === 0) return { notice: null, droppedCardIds };
