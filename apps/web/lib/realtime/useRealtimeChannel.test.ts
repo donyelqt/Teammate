@@ -34,10 +34,6 @@ function makeClient(channel: MockChannel): MockClient {
   return { channel: vi.fn(() => channel) };
 }
 
-/**
- * Mock clients stand in for the Supabase client surface this hook touches.
- * The structural gap is bridged in one place rather than per call site.
- */
 function toSupabaseClient(mock: MockClient): SupabaseClient {
   return mock as unknown as SupabaseClient;
 }
