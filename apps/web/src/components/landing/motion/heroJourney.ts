@@ -1,15 +1,6 @@
 import gsap from "gsap";
 
 export function setupHeroJourney(root: HTMLElement): void {
-  /*
-   * Hero board journey (desktop only, about ten seconds of
-   * scrolling): the hero pins while its copy exits and the whole
-   * board travels to the stage centre, scaled up. Inside it, the
-   * red card travels from Now to Done while captions swap. The
-   * board then settles as the pin releases into the sync act.
-   * Fully scrubbed both ways. Below 1024px the preview already
-   * stacks centred, so no pin is created there.
-   */
   const heroMm = gsap.matchMedia();
   heroMm.add("(min-width: 1024px)", () => {
     const heroPin = root.querySelector<HTMLElement>("[data-hero-pin]");
