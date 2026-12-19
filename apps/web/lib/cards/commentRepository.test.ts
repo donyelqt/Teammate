@@ -126,8 +126,6 @@ describe("comment create", () => {
       authorId: toUserId(USER_ID),
     });
 
-    // The optimistic row and the server row must share one identity, or the
-    // optimistic row is never replaced and a second copy appears.
     expect(created.id).toBe(captured.inserted?.["id"]);
   });
 
@@ -141,7 +139,6 @@ describe("comment create", () => {
       authorId: toUserId(USER_ID),
     });
 
-    // A replayed write must report the row that is already there, not fail.
     expect(created.id).toBe(COMMENT_ID);
     expect(created.body).toBe("One comment");
   });
