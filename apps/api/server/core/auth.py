@@ -72,7 +72,9 @@ def _decode_token(token: str) -> dict:
         )
 
     # Asymmetric path: resolve the key by kid from the project JWKS and verify
-    # with the algorithm the key implies (ES256/RS256).
+    # with the algorithm the key implies (ES256/RS256). If the project URL is
+    # unset or the JWKS can't be fetched, the token cannot be verified here;
+    # the caller maps that to 401 (it is not a valid token for this service).
     signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
     return jwt.decode(
         token,
@@ -92,6 +94,16 @@ def _verify_token(token: str) -> uuid.UUID:
         ) from None
     except jwt.PyJWTError as exc:
         log.debug("JWT verification failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token.",
+        ) from exc
+    except (RuntimeError, OSError) as exc:
+        # No JWKS URL configured, or the JWKS endpoint is unreachable. Treat
+        # as unverifiable -> 401 rather than a 500 that leaks internals; a
+        # valid asymmetric token with missing config is a deployment error and
+        # will 401 consistently until fixed (logged below).
+        log.warning("JWT verification unavailable: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token.",

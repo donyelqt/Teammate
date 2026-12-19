@@ -158,3 +158,14 @@ def test_non_uuid_subject_rejected(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         auth._verify_token(token)
     assert exc.value.status_code == 401
+
+
+def test_unverifiable_token_is_401_not_500(monkeypatch):
+    # No JWKS URL and no HS256 secret: a non-HS256 token cannot be verified
+    # and must be 401, not a 500 raised by a missing-config RuntimeError.
+    monkeypatch.delenv("TEAMMATE_SUPABASE_URL", raising=False)
+    monkeypatch.delenv("TEAMMATE_SUPABASE_JWT_SECRET", raising=False)
+    get_settings.cache_clear()
+    with pytest.raises(HTTPException) as exc:
+        auth._verify_token("not-a-jwt")
+    assert exc.value.status_code == 401
