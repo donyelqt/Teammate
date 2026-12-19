@@ -4,12 +4,8 @@ import { useEffect, useState } from "react";
 
 export type Theme = "light" | "dark";
 
-/* Must match the cookie the root layout init script reads. */
 export const THEME_COOKIE = "teammate-theme";
 
-/* The explicit attribute wins over the OS preference. Anything else
-   (unset, or a value the init script would never write) falls back to
-   the OS. */
 export function resolveTheme(attr: string | null, prefersDark: boolean): Theme {
   if (attr === "dark" || attr === "light") return attr;
   return prefersDark ? "dark" : "light";
