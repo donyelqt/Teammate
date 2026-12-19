@@ -116,8 +116,6 @@ describe("offline queue", () => {
 
   it("keeps order across flushes and never sends during a busy flush", async () => {
     const sent: string[] = [];
-    // The first write blocks the drain; the second flush call must not start
-    // a parallel drain while the first is still busy.
     const gate = Promise.withResolvers<void>();
     const queue = createOfflineQueue({
       run: async (m) => {
@@ -148,7 +146,6 @@ describe("offline queue backoff", () => {
     queue.enqueue(UPDATE);
     queue.flush();
     await vi.waitFor(() => expect(attempts).toBe(1));
-    // The first failure schedules a backoff instead of a flat retry.
     expect(queue.nextRetryMs()).toBeGreaterThan(0);
     expect(queue.nextRetryMs()).toBeLessThanOrEqual(30000);
   });
@@ -170,7 +167,6 @@ describe("offlineQueue self-scheduled retry", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(queue.size()).toBe(1);
 
-      // No second flush is ever issued: the queue must retry itself.
       await vi.advanceTimersByTimeAsync(30000);
       expect(queue.size()).toBe(0);
       expect(attempts).toBe(2);
