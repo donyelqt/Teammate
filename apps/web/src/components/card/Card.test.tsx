@@ -123,9 +123,6 @@ describe("CardItem drag and drop", () => {
 
     fireEvent.drop(target, { dataTransfer });
 
-    // A payload from outside the board is not a self-drop. Falling back to
-    // the target id would disguise a foreign drop as an internal one and
-    // make the board's handler no-op silently.
     expect(onDrop).not.toHaveBeenCalled();
   });
 });
