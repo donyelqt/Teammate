@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -86,7 +86,7 @@ def _decode_token(token: str) -> dict:
 
 def _decode_and_check_aud(
     token: str,
-    key,
+    key: Any,
     algorithms: list[str],
     expected_audience: str,
 ) -> dict:
