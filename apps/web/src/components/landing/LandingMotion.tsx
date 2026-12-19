@@ -48,15 +48,6 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       Array.from(root.querySelectorAll<T>(selector));
 
 
-    /*
-     * Header chrome: hide while travelling down, reveal on the way
-     * back up, hide again on the next down-wave. Direction travel is
-     * accumulated with hysteresis (56px down, 12px up) so trackpad
-     * jitter and momentum wiggle never flap it. Near the top the
-     * header always rests visible. Focus inside the header forces it
-     * visible so keyboard users never tab into hidden chrome.
-     * Reduced motion returned before setup, so it never hides there.
-     */
     const siteHeader = root.querySelector<HTMLElement>("[data-site-header]");
     if (siteHeader) {
       let headerHidden = false;
@@ -91,7 +82,6 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       });
     }
     const ctx = gsap.context(() => {
-      /* Whole-page progress hairline (decorative). */
       gsap.fromTo(
         q("[data-progress]"),
         { scaleX: 0 },
@@ -110,7 +100,6 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       setupHeroJourney(root);
 
 
-      /* Section headings: masked word reveal, once. */
       setupHeadings(q);
 
       setupReveals(q);
