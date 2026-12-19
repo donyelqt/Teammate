@@ -64,12 +64,11 @@ def _decode_token(token: str) -> dict:
     # (local) AND a secret is configured. Cloud with asymmetric keys doesn't
     # need it.
     if settings.supabase_jwt_secret and _token_alg(token) == "HS256":
-        return jwt.decode(
+        return _decode_and_check_aud(
             token,
             settings.supabase_jwt_secret,
-            algorithms=["HS256"],
-            audience=settings.supabase_jwt_audience or None,
-            options={"require": ["exp", "sub"]},
+            ["HS256"],
+            settings.supabase_jwt_audience,
         )
 
     # Asymmetric path: resolve the key by kid from the project JWKS and verify
@@ -77,13 +76,35 @@ def _decode_token(token: str) -> dict:
     # unset or the JWKS can't be fetched, the token cannot be verified here;
     # the caller maps that to 401 (it is not a valid token for this service).
     signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
-    return jwt.decode(
+    return _decode_and_check_aud(
         token,
         signing_key.key,
-        algorithms=[signing_key.algorithm_name],
-        audience=settings.supabase_jwt_audience or None,
-        options={"require": ["exp", "sub"]},
+        [signing_key.algorithm_name],
+        settings.supabase_jwt_audience,
     )
+
+
+def _decode_and_check_aud(
+    token: str,
+    key,
+    algorithms: list[str],
+    expected_audience: str,
+) -> dict:
+    # Decode without PyJWT's audience enforcement, then enforce the audience
+    # ourselves only when the token actually carries one. Supabase access
+    # tokens have aud="authenticated"; checking it rejects a token minted for a
+    # different audience. Tokens with no aud claim (e.g. older/local test
+    # tokens) are not rejected for that reason.
+    payload = jwt.decode(
+        token,
+        key,
+        algorithms=algorithms,
+        options={"require": ["exp", "sub"], "verify_aud": False},
+    )
+    aud = payload.get("aud")
+    if expected_audience and aud is not None and aud != expected_audience:
+        raise jwt.InvalidAudienceError(f"Invalid audience: {aud!r}")
+    return payload
 
 
 def _verify_token(token: str) -> uuid.UUID:
