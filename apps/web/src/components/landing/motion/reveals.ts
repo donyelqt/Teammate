@@ -3,7 +3,6 @@ import gsap from "gsap";
 export function setupReveals(
   q: <T extends Element>(selector: string) => T[],
 ): void {
-  /* Supporting blocks: fade-up, once. */
   q("[data-reveal]").forEach((el) => {
     gsap.fromTo(
       el,
