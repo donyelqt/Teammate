@@ -131,9 +131,6 @@ describe("card row parsing", () => {
 });
 
 describe("card row boundary", () => {
-  // A malformed row is a server contract violation, not a row to hide.
-  // The repository reports it instead of quietly dropping the card, so a
-  // board never silently loses a card.
   function clientWithRows(rows: Record<string, unknown>[]): SupabaseClient {
     const builder = {
       select: () => ({
@@ -198,8 +195,6 @@ describe("card row boundary", () => {
 });
 
 describe("card create when the row already exists", () => {
-  // Simulates the server having committed the insert and the response being
-  // lost: the insert reports the unique violation, the read finds the row.
   function clientWithExistingRow(): SupabaseClient {
     const existing = {
       id: CARD_ID,
