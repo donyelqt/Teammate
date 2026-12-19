@@ -6,7 +6,6 @@ export const OFFLINE_QUEUE_KEY = "offline-card-queue";
 
 export interface StoredWrite {
   write: QueuedWrite;
-  /** When the write was queued, used to decide if it is too old to replay. */
   queuedAt: number;
 }
 
@@ -22,10 +21,6 @@ interface StoredWriteShape {
   due_at?: unknown;
 }
 
-/**
- * Validate one stored write the same way the repository boundary does, so
- * corrupt or hostile storage can never inject a malformed write.
- */
 function toQueuedWrite(raw: unknown): QueuedWrite | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as StoredWriteShape;
@@ -91,11 +86,6 @@ function toStoredWrite(raw: unknown): StoredWrite | null {
   return { write, queuedAt: r.queuedAt };
 }
 
-/**
- * Persist the pending writes. A write already in storage keeps its
- * original timestamp, so re-saving an unchanged queue never makes a write
- * look fresh and defeats the staleness rule.
- */
 export function writeStoredQueue(
   storage: Storage,
   writes: readonly QueuedWrite[],
@@ -110,8 +100,6 @@ export function writeStoredQueue(
   try {
     storage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(entries));
   } catch {
-    // A full or blocked store must not break the board; the queue still
-    // works in memory and simply will not outlive this tab.
   }
 }
 
@@ -140,10 +128,6 @@ export function readStoredQueue(storage: Storage): StoredWrite[] {
   return entries;
 }
 
-/**
- * Split restored writes by age. Older than `maxAgeMs` means the board has
- * moved on while offline, so replaying it could clobber newer state.
- */
 export function partitionStaleWrites(
   entries: readonly StoredWrite[],
   now: number,
@@ -152,7 +136,6 @@ export function partitionStaleWrites(
   const fresh: StoredWrite[] = [];
   const stale: StoredWrite[] = [];
   for (const entry of entries) {
-    // A clock skewing forward yields a negative age, which is fresh.
     if (now - entry.queuedAt > maxAgeMs) stale.push(entry);
     else fresh.push(entry);
   }
@@ -160,8 +143,6 @@ export function partitionStaleWrites(
 }
 
 function sameWrite(a: QueuedWrite, b: QueuedWrite): boolean {
-  // The kind discriminant narrows both sides, so no cast is needed and the
-  // comparison cannot drift away from the shape it checks.
   if (a.kind !== b.kind) return false;
   if (a.kind === "create" && b.kind === "create") {
     return (
