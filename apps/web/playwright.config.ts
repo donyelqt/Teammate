@@ -11,7 +11,6 @@ export default defineConfig({
     command: "pnpm dev",
     url: "http://localhost:3000",
     timeout: 120_000,
-    // Reuse a running server when present; otherwise start `pnpm dev`.
     reuseExistingServer: true,
   },
 });
