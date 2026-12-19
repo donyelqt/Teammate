@@ -1,11 +1,3 @@
-// Contour geometry traced from the HeroField fragment shader itself:
-// the same flowField evaluated on GPU at uTime 0, marching squares at
-// field levels k/9 (k=1..8), simplified. Accent paths are bands 2 and 5
-// per the shader bandPhase rule. Wide space is 2600x1000 (p.x in
-// [-1.3, 1.3], p.y in [-0.5, 0.5] at 1000 units per p-unit); portrait
-// space is 1000x1300 (p.x in [-0.5, 0.5], p.y in [-0.65, 0.65]). Both
-// match the shader mapping p = (frag - 0.5 * res) / min(res) under
-// preserveAspectRatio slice in their aspect range.
 
 export const HERO_FIELD_INK_PATHS: readonly string[] = [
   "M1529 1000L1522 945L1489 894L1464 834L1443 817L1383 796L1388 794",
