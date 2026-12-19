@@ -58,11 +58,8 @@ describe("SettingsPage load", () => {
 
     await waitFor(() => expect(listCalls).toBeGreaterThan(0), { timeout: 3000 });
 
-    // Let any render-triggered refetch land.
     await new Promise((resolve) => setTimeout(resolve, 800));
 
-    // A single load. A refetch loop keeps this climbing, so report the
-    // count rather than timing out on an unbounded loop.
     expect(listCalls).toBe(1);
   });
 
