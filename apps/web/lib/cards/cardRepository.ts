@@ -6,8 +6,6 @@ import { strictParseCardRow } from "./cardRow";
 const CARD_SELECT =
   "id, list_id, title, position, labels, assignee_ids, due_at";
 
-// Postgres unique_violation. The cards table has one unique constraint, the
-// primary key on id, so this code on an insert means the row is already there.
 const UNIQUE_VIOLATION = "23505";
 
 function isUniqueViolation(error: { code?: string } | null): boolean {
@@ -62,17 +60,12 @@ export function createCardRepository(
         .single();
       if (!error) return strictParseCardRow(data);
       if (isUniqueViolation(error)) {
-        // The write may already be on the server: the response was lost
-        // after the insert committed. A replay must not re-insert, so read
-        // the row that exists and treat that as the write landing.
         const { data: existing, error: selectError } = await client
           .from("cards")
           .select(CARD_SELECT)
           .eq("id", input.id)
           .maybeSingle();
         if (selectError) throw new Error(selectError.message);
-        // A row that cannot be read back is not the row that was written, so
-        // the replay stays unresolved and the original error surfaces.
         if (existing) return strictParseCardRow(existing);
       }
       throw new Error(error.message);
