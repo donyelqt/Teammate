@@ -11,10 +11,6 @@ import { ClockSection } from "@/components/landing/ClockSection";
 import { SyncSection } from "@/components/landing/SyncSection";
 import { HeroSection } from "@/components/landing/HeroSection";
 
-/* The landing page is specified light (white, ink, one red) regardless of the
-   app theme, so pin the semantic tokens for this subtree to their light
-   values. The app follows the operating system color scheme. The landing
-   page does not. */
 const LANDING_LIGHT_TOKENS = {
   "--color-primary": "#b3261e",
   "--color-primary-foreground": "#ffffff",
