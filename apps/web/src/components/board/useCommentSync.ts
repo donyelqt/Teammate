@@ -53,8 +53,6 @@ export function useCommentSync({
         const comments = await repo.list(cardIds);
         dispatchComments({ type: "hydrate", cardIds, comments });
       } catch {
-        // A failed read leaves the current rows on screen. The next board
-        // load or realtime event fills the gap.
       }
     },
     [],
@@ -64,9 +62,6 @@ export function useCommentSync({
     (cardId: CardId, body: string) => {
       const userId = userIdRef.current;
       if (!userId) return;
-      // The id is minted here so the optimistic row and the server row share
-      // one identity. A separate server id would leave the optimistic row
-      // unmatched, and the realtime echo would add a second copy of it.
       const minted = ulidToUUID(ulid()).toLowerCase();
       if (!isCommentId(minted)) return;
       const commentId = minted;
@@ -110,11 +105,6 @@ export function useCommentSync({
 
   useEffect(() => {
     const supabase = createClient();
-    // The comments table has no board column, so row level security scopes
-    // rows by workspace, not by board. A comment written on another board in
-    // the same workspace would otherwise enter this board's state. The card
-    // ids on this board are the only comment ids this screen owns, so the
-    // payload is gated on them.
     const belongsToBoard = (cardId: CardId): boolean =>
       commentBelongsToBoard(cardIdsRef.current, cardId);
     const channel = supabase
