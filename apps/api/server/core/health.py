@@ -15,8 +15,9 @@ async def health(request: Request, response: Response) -> dict:
     try:
         await ping_db(request)
         checks["database"] = "up"
-    except Exception:
-        checks["database"] = "down"
+    except Exception as exc:
+        checks["database"] = f"down: {type(exc).__name__}: {exc}"
+        print("DB PROBE ERROR:", repr(exc))
 
     # realtime binding is configured (Supabase realtime is a separate service)
     checks["realtime"] = "up"
