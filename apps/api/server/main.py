@@ -56,6 +56,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.get("/_dbg/jsfetch")
+async def _dbg_jsfetch() -> dict:
+    # Minimal probe: does awaiting js.globalThis.fetch work at all here?
+    try:
+        import js
+        resp = await js.globalThis.fetch("https://example.com", {"method": "HEAD"})
+        return {"ok": True, "status": resp.status}
+    except Exception as exc:
+        return {"ok": False, "err": f"{type(exc).__name__}: {exc}"}
+
+
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
