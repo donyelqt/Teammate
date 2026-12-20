@@ -4,6 +4,7 @@ Routers are mounted under `/api/v1`. The database pool is opened lazily on
 first request and closed on shutdown.
 """
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,6 +16,8 @@ from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import RequestIDMiddleware, setup_logging
 from .routers import activity, boards, cards, comments
+
+log = logging.getLogger("teammate.main")
 
 
 class RequestEnvMiddleware:
@@ -43,6 +46,14 @@ class RequestEnvMiddleware:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
+    # Warm the Supabase JWKS once at startup so per-request token verification
+    # stays synchronous and does no network I/O (the Workers fetch is async).
+    try:
+        from .core.auth import _refresh_jwks
+
+        await _refresh_jwks()
+    except Exception as exc:
+        log.warning("JWKS warm-up skipped: %s", exc)
     yield
     await close_db_pool()
 
