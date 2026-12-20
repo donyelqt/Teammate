@@ -10,7 +10,10 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel an in-progress run: a manual dispatch or a rapid follow-up
+  # must not cancel the automatic push run that is mid-flight (that produced
+  # the spurious "cancelled" checks on main). Queuing is cheap here.
+  cancel-in-progress: false
 
 env:
   NODE_VERSION: "23"
