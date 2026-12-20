@@ -27,27 +27,76 @@ from .config import get_settings
 
 log = logging.getLogger("teammate.auth")
 
+def _fetch_stub(url: str, **kwargs: Any) -> Any:
+    raise RuntimeError("fetch is only available in the Workers runtime")
+
+
+# The Workers runtime provides a global ``fetch``. Bind it when present so the
+# code path uses it; otherwise fall back to the stub (local/tests only).
+fetch: Any = globals().get("fetch", _fetch_stub)
+
 _bearer_scheme = HTTPBearer(auto_error=False)
 
-# Built once per process; PyJWKClient caches the JWKS and refreshes on kid miss.
-_jwk_client: jwt.PyJWKClient | None = None
+# JWKS is fetched with the Workers ``fetch`` API (PyJWT's PyJWKClient uses
+# urllib, which fails in the Workers runtime with "Connection refused" on this
+# host) and cached per process. Keys are selected by the token's ``kid``.
+_jwks_cache: dict[str, Any] | None = None
+_jwks_url: str | None = None
 
 
-def _get_jwk_client() -> jwt.PyJWKClient:
-    global _jwk_client
-    if _jwk_client is None:
-        settings = get_settings()
-        if not settings.supabase_url:
-            raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
-        jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-        _jwk_client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
-    return _jwk_client
+def _fetch_jwks() -> dict[str, Any]:
+    global _jwks_cache, _jwks_url
+    settings = get_settings()
+    if not settings.supabase_url:
+        raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
+    url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    if _jwks_cache is not None and _jwks_url == url:
+        return _jwks_cache
+    # Workers ``fetch`` (global). PyJWKClient's urllib path is unreachable here.
+    resp = fetch(url, headers={"accept": "application/json"})
+    if resp.status != 200:
+        raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
+    data = resp.json()
+    _jwks_cache = data
+    _jwks_url = url
+    return data
+
+
+class _FetchJWKClient:
+    """PyJWKClient-shaped adapter that fetches the JWKS via Workers ``fetch``.
+
+    Exposes ``get_signing_key_from_jwt`` so the rest of the auth code (and the
+    test double seam) is unchanged while the actual HTTP goes through ``fetch``.
+    """
+
+    def get_signing_key_from_jwt(self, token: str) -> Any:
+        import jwt as _jwt
+
+        header = _jwt.get_unverified_header(token)
+        kid = header.get("kid")
+        jwks = _fetch_jwks()
+        for key in jwks.get("keys", []):
+            if kid is None or key.get("kid") == kid:
+                from jwt.PyJWK import PyJWK
+
+                return PyJWK(key, algorithm=header.get("alg"))
+        raise jwt.InvalidTokenError("No matching JWK for kid")
+
+
+def _get_jwk_client() -> _FetchJWKClient:
+    global _jwks_url
+    settings = get_settings()
+    if not settings.supabase_url:
+        raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
+    _jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    return _FetchJWKClient()
 
 
 def _reset_jwk_client() -> None:
-    """Test hook: drop the cached JWKS client so a test can re-point the URL."""
-    global _jwk_client
-    _jwk_client = None
+    """Test hook: drop the cached JWKS so a test can re-point the URL."""
+    global _jwks_cache, _jwks_url
+    _jwks_cache = None
+    _jwks_url = None
 
 
 def _token_alg(token: str) -> str | None:
@@ -71,10 +120,8 @@ def _decode_token(token: str) -> dict:
             settings.supabase_jwt_audience,
         )
 
-    # Asymmetric path: resolve the key by kid from the project JWKS and verify
-    # with the algorithm the key implies (ES256/RS256). If the project URL is
-    # unset or the JWKS can't be fetched, the token cannot be verified here;
-    # the caller maps that to 401 (it is not a valid token for this service).
+    # Asymmetric path: resolve the key by kid from the project JWKS (fetched
+    # via the Workers fetch API) and verify with the algorithm the key implies.
     signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
     return _decode_and_check_aud(
         token,
