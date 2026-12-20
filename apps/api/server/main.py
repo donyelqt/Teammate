@@ -72,7 +72,21 @@ async def _dbg_jsfetch2() -> dict:
         t2 = {"created": True, "is_promise": hasattr(p, "__await__") or str(type(p))}
     except Exception as exc:
         t2 = {"err": f"{type(exc).__name__}: {exc}"}
-    return {"trivial_awaited": t1, "no_await": t2}
+    # Test 3: fetch the actual Supabase JWKS and parse json
+    try:
+        import js as _js
+        jwks_url = "https://rqolfxohhzjozyfityvd.supabase.co/auth/v1/.well-known/jwks.json"
+        r3 = await _js.globalThis.fetch(jwks_url, {"headers": {"accept": "application/json"}})
+        status3 = r3.status
+        try:
+            data3 = await r3.json()
+            n3 = len(data3.get("keys", []))
+        except Exception as e2:
+            n3 = f"json_err:{type(e2).__name__}"
+        t3 = {"ok": True, "status": status3, "n_keys": n3}
+    except Exception as exc:
+        t3 = {"ok": False, "err": f"{type(exc).__name__}: {exc}"}
+    return {"trivial_awaited": t1, "no_await": t2, "supabase_jwks": t3}
 
 
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
