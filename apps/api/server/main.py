@@ -63,6 +63,24 @@ async def _unhandled(request, exc):
     )
 
 
+@app.get("/_dbg/fetch")
+async def _dbg_fetch():
+    import json
+    probes = {}
+    for name in ["fetch"]:
+        probes[name] = "defined" if name in globals() else "undefined-in-globals"
+    try:
+        import js
+        probes["js_globalThis_fetch"] = type(js.globalThis.get("fetch")).__name__
+    except Exception as e:
+        probes["js_err"] = str(e)
+    try:
+        probes["self_fetch"] = type(self.__class__).__name__ if "self" in globals() else "no-self"
+    except Exception:
+        pass
+    return json.dumps(probes)
+
+
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
