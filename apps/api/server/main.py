@@ -47,6 +47,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await close_db_pool()
 
 
+app = FastAPI()
+
+
+@app.exception_handler(Exception)
+async _dbg_unhandled(request, exc):  # noqa: F821
+    import traceback
+
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"{type(exc).__name__}: {exc}", "tb": traceback.format_exc()[-1500:]},
+    )
+
+
 app = FastAPI(
     title="Teammate API",
     version="0.1.0",
