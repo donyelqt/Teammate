@@ -71,9 +71,18 @@ async def _dbg_fetch():
         probes[name] = "defined" if name in globals() else "undefined-in-globals"
     try:
         import js
-        probes["js_globalThis_fetch"] = type(js.globalThis.get("fetch")).__name__
+        for label, expr in [
+            ("js_globalThis_fetch", "js.globalThis.fetch"),
+            ("js_globalThis_bracket", "js.globalThis['fetch']"),
+            ("js_self_fetch", "js.self.fetch"),
+            ("js_global_fetch", "js.global.fetch"),
+        ]:
+            try:
+                probes[label] = type(eval(expr)).__name__
+            except Exception as e:
+                probes[label] = f"err:{type(e).__name__}"
     except Exception as e:
-        probes["js_err"] = str(e)
+        probes["js_import_err"] = str(e)
     try:
         probes["self_fetch"] = type(self.__class__).__name__ if "self" in globals() else "no-self"
     except Exception:
