@@ -10,38 +10,38 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import get_db, set_user
+from ..core.db import (
+    Conn,
+    DataError,
+    InsufficientPrivilegeError,
+    PostgresError,
+    get_db,
+    set_user,
+)
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.comments")
 
 
-
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[asyncpg.Connection, Depends(get_db)]
+DbDep = Annotated[Conn, Depends(get_db)]
 
 Cols = "id, card_id, author_id, body, created_at::text, updated_at::text"
 
 
-
-async def _card_visible(conn: asyncpg.Connection, card_id: str) -> bool:
+async def _card_visible(conn: Conn, card_id: str) -> bool:
     """True when the caller can see the card under RLS."""
     try:
-        row = await conn.fetchrow(
-            "SELECT 1 FROM cards WHERE id = $1", card_id
-        )
-    except asyncpg.DataError:
+        row = await conn.fetchrow("SELECT 1 FROM cards WHERE id = $1", card_id)
+    except DataError:
         return False
     return row is not None
-
-
 
 
 class CommentResponse(BaseModel):
@@ -69,9 +69,7 @@ async def list_comments(
 ) -> list[CommentResponse]:
     await set_user(conn, str(user.id))
     if not await _card_visible(conn, card_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     rows = await conn.fetch(
         f"SELECT {Cols} FROM comments WHERE card_id = $1 ORDER BY created_at",
         card_id,
@@ -93,54 +91,40 @@ async def create_comment(
 ) -> CommentResponse:
     await set_user(conn, str(user.id))
     if not await _card_visible(conn, card_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     try:
         row = await conn.fetchrow(
-            f"INSERT INTO comments (card_id, author_id, body) "
-            f"VALUES ($1, $2, $3) "
-            f"RETURNING {Cols}",
+            f"INSERT INTO comments (card_id, author_id, body) VALUES ($1, $2, $3) RETURNING {Cols}",
             card_id,
             str(user.id),
             body.body,
         )
-    except asyncpg.InsufficientPrivilegeError as exc:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this workspace.",
         ) from exc
-    except asyncpg.PostgresError as exc:
+    except PostgresError as exc:
         log.warning("create_comment failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Comment not created."
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment not created.")
     return CommentResponse.model_validate(stringify(dict(row)))
 
 
-@router.delete(
-    "/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["comments"]
-)
+@router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["comments"])
 async def delete_comment(
     comment_id: str,
     user: AuthDep,
     conn: DbDep,
 ) -> None:
     await set_user(conn, str(user.id))
-    row = await conn.fetchrow(
-        "SELECT id FROM comments WHERE id = $1", comment_id
-    )
+    row = await conn.fetchrow("SELECT id FROM comments WHERE id = $1", comment_id)
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found.")
     try:
         result = await conn.execute("DELETE FROM comments WHERE id = $1", comment_id)
-    except asyncpg.InsufficientPrivilegeError as exc:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the author or a workspace admin may delete this comment.",

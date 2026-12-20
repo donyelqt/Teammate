@@ -1,25 +1,20 @@
 """Health check endpoint with dependency probes."""
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Request, Response, status
 
-from .db import get_db_pool
+from .db import ping_db
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
-async def health(response: Response) -> dict:
+async def health(request: Request, response: Response) -> dict:
     checks: dict[str, str] = {}
 
-    # database probe — only run when a pool is configured
+    # database probe through the same connection path as real requests
     try:
-        pool = await get_db_pool()
-        if pool is None:
-            checks["database"] = "configured"
-        else:
-            async with pool.acquire() as conn:
-                await conn.execute("SELECT 1")
-            checks["database"] = "up"
+        await ping_db(request)
+        checks["database"] = "up"
     except Exception:
         checks["database"] = "down"
 
@@ -27,8 +22,6 @@ async def health(response: Response) -> dict:
     checks["realtime"] = "up"
 
     overall = "ok" if all(v in ("up", "configured") for v in checks.values()) else "down"
-
-
 
     # docs/DEPLOYMENT.md promises 503 when a check is down.
     response.status_code = (

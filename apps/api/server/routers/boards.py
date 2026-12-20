@@ -11,27 +11,29 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import get_db, set_user
+from ..core.db import (
+    Conn,
+    DataError,
+    InsufficientPrivilegeError,
+    PostgresError,
+    get_db,
+    set_user,
+)
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.boards")
 
 
-
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[asyncpg.Connection, Depends(get_db)]
+DbDep = Annotated[Conn, Depends(get_db)]
 
-Cols = (
-    "id, workspace_id, name, position, created_by, "
-    "created_at::text, updated_at::text"
-)
+Cols = "id, workspace_id, name, position, created_by, created_at::text, updated_at::text"
 
 
 class BoardResponse(BaseModel):
@@ -49,12 +51,10 @@ class CreateBoardRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
 
 
-async def _get_board(conn: asyncpg.Connection, board_id: str) -> dict | None:
+async def _get_board(conn: Conn, board_id: str) -> dict | None:
     try:
-        return await conn.fetchrow(
-            f"SELECT {Cols} FROM boards WHERE id = $1", board_id
-        )
-    except asyncpg.DataError:
+        return await conn.fetchrow(f"SELECT {Cols} FROM boards WHERE id = $1", board_id)
+    except DataError:
         # Malformed uuid: no such board, treat as not found.
         return None
 
@@ -65,9 +65,7 @@ async def list_boards(
     conn: DbDep,
 ) -> list[BoardResponse]:
     await set_user(conn, str(user.id))
-    rows = await conn.fetch(
-        f"SELECT {Cols} FROM boards ORDER BY workspace_id, position"
-    )
+    rows = await conn.fetch(f"SELECT {Cols} FROM boards ORDER BY workspace_id, position")
     return [BoardResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
@@ -80,9 +78,7 @@ async def get_board(
     await set_user(conn, str(user.id))
     row = await _get_board(conn, board_id)
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Board not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
     return BoardResponse.model_validate(stringify(dict(row)))
 
 
@@ -107,20 +103,16 @@ async def create_board(
             body.name,
             str(user.id),
         )
-    except asyncpg.InsufficientPrivilegeError as exc:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this workspace.",
         ) from exc
-    except asyncpg.PostgresError as exc:
+    except PostgresError as exc:
         log.warning("create_board failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Board not created."
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Board not created.")
     return BoardResponse.model_validate(stringify(dict(row)))
 
 
@@ -137,12 +129,10 @@ async def delete_board(
     await set_user(conn, str(user.id))
     row = await _get_board(conn, board_id)
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Board not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
     try:
         result = await conn.execute("DELETE FROM boards WHERE id = $1", board_id)
-    except asyncpg.InsufficientPrivilegeError as exc:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only workspace owners and admins may delete boards.",
