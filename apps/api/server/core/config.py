@@ -43,15 +43,21 @@ class Settings(BaseSettings):
     )
 
 
-def _settings_from_mapping(mapping: Mapping[str, Any]) -> Settings:
+def _settings_from_mapping(mapping: Any) -> Settings:
     """Build Settings from an explicit mapping (the Worker ``env``).
 
     Only ``TEAMMATE_*`` keys are considered; everything else is ignored so the
-    raw env object (bindings, etc.) can be passed through unchanged.
+    raw env object (bindings, etc.) can be passed through unchanged. The Worker
+    ``env`` is mapping-like but not guaranteed to expose ``items()``, so fall
+    back to ``dict()`` when needed.
     """
 
     prefix = Settings.model_config.get("env_prefix", "TEAMMATE_")
-    values = {k[len(prefix) :].lower(): v for k, v in mapping.items() if k.startswith(prefix)}
+    try:
+        items = mapping.items()  # type: ignore[union-attr]
+    except AttributeError:
+        items = dict(mapping).items()  # type: ignore[arg-type]
+    values = {str(k)[len(prefix) :].lower(): v for k, v in items if str(k).startswith(prefix)}
     # Merge with os.environ so any non-Worker overrides still apply.
     for k, v in os.environ.items():
         if k.startswith(prefix):
