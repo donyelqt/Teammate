@@ -72,29 +72,15 @@ async def _refresh_jwks() -> None:
         log.warning("JWKS prefetch failed: %s", exc)
 
 
-async def _get_jwks() -> dict[str, Any]:
-    """Return the JWKS, fetching (and awaiting it) on a cache miss.
+def _fetch_jwks() -> dict[str, Any]:
+    """Return the cached JWKS (populated by the startup warm-up).
 
-    The Workers ``fetch`` returns a Promise, so this is async and awaits it.
-    The result is cached for subsequent requests.
+    The warm-up (`_refresh_jwks`, awaited in lifespan) fetches and awaits the
+    Workers ``fetch`` once. The sync verification path only reads the cache, so
+    there is no un-awaited Promise and no network I/O per request.
     """
-    global _jwks_data, _jwks_url
-    settings = get_settings()
-    if not settings.supabase_url:
-        raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
-    url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-    if _jwks_data is not None and _jwks_url == url:
-        return _jwks_data
-    try:
-        import js  # type: ignore[import-not-found]
-    except ImportError as exc:  # CPython/local: no Workers JS bridge
-        raise RuntimeError("Workers JS bridge (js) unavailable; cannot fetch JWKS") from exc
-
-    resp = await js.globalThis.fetch(url, {"headers": {"accept": "application/json"}})
-    if resp.status != 200:
-        raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
-    _jwks_data = await resp.json()
-    _jwks_url = url
+    if _jwks_data is None:
+        raise RuntimeError("JWKS not warmed (startup fetch did not complete).")
     return _jwks_data
 
 
@@ -119,9 +105,8 @@ class _FetchJWKClient:
     shape, just awaited.
     """
 
-    async def get_signing_key_from_jwt(self, token: str) -> Any:
-        jwks = await _get_jwks()
-        return _key_for_kid(jwks, token)
+    def get_signing_key_from_jwt(self, token: str) -> Any:
+        return _key_for_kid(_fetch_jwks(), token)
 
 
 def _get_jwk_client() -> _FetchJWKClient:
@@ -147,7 +132,7 @@ def _token_alg(token: str) -> str | None:
     return header.get("alg")
 
 
-async def _decode_token(token: str) -> dict:
+def _decode_token(token: str) -> dict:
     settings = get_settings()
     # HS256 fallback: only when the project still issues shared-secret tokens
     # (local) AND a secret is configured. Cloud with asymmetric keys doesn't
@@ -164,7 +149,7 @@ async def _decode_token(token: str) -> dict:
     # with the algorithm the key implies. The adapter awaits the JWKS fetch
     # (the Workers fetch is a Promise) and caches it. _get_jwk_client is the
     # seam the tests patch.
-    signing_key = await _get_jwk_client().get_signing_key_from_jwt(token)
+    signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
     return _decode_and_check_aud(
         token,
         signing_key.key,
@@ -196,9 +181,9 @@ def _decode_and_check_aud(
     return payload
 
 
-async def _verify_token(token: str) -> uuid.UUID:
+def _verify_token(token: str) -> uuid.UUID:
     try:
-        payload = await _decode_token(token)
+        payload = _decode_token(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -260,7 +245,7 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing bearer token.",
         )
-    return AuthUser(await _verify_token(credentials.credentials))
+    return AuthUser(_verify_token(credentials.credentials))
 
 
 __all__ = ["AuthUser", "_reset_jwk_client", "get_current_user"]
