@@ -119,7 +119,7 @@ def _verify_token(token: str) -> uuid.UUID:
         log.debug("JWT verification failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {type(exc).__name__}: {exc}",
+            detail=f"Invalid token: {type(exc).__name__}: {exc} | aud_url={get_settings().supabase_url}/auth/v1/.well-known/jwks.json",
         ) from exc
     except (RuntimeError, OSError) as exc:
         # No JWKS URL configured, or the JWKS endpoint is unreachable. Treat
