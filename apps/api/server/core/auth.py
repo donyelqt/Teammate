@@ -119,7 +119,7 @@ def _verify_token(token: str) -> uuid.UUID:
         log.debug("JWT verification failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token.",
+            detail=f"Invalid token: {type(exc).__name__}: {exc}",
         ) from exc
     except (RuntimeError, OSError) as exc:
         # No JWKS URL configured, or the JWKS endpoint is unreachable. Treat
@@ -129,7 +129,7 @@ def _verify_token(token: str) -> uuid.UUID:
         log.warning("JWT verification unavailable: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token.",
+            detail=f"Unverifiable: {type(exc).__name__}: {exc}",
         ) from exc
 
     sub = payload.get("sub")
