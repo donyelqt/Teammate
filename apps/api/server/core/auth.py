@@ -27,13 +27,9 @@ from .config import get_settings
 
 log = logging.getLogger("teammate.auth")
 
-def _fetch_stub(url: str, **kwargs: Any) -> Any:
-    raise RuntimeError("fetch is only available in the Workers runtime")
-
-
-# The Workers runtime provides a global ``fetch``. Bind it when present so the
-# code path uses it; otherwise fall back to the stub (local/tests only).
-fetch: Any = globals().get("fetch", _fetch_stub)
+# The Workers runtime provides a global ``fetch``. _fetch_jwks calls it by
+# name; that name is resolved at call time (present in the Worker, absent in
+# CPython where this path isn't reached because the JWK client is patched).
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -53,7 +49,7 @@ def _fetch_jwks() -> dict[str, Any]:
     if _jwks_cache is not None and _jwks_url == url:
         return _jwks_cache
     # Workers ``fetch`` (global). PyJWKClient's urllib path is unreachable here.
-    resp = fetch(url, headers={"accept": "application/json"})
+    resp = fetch(url, headers={"accept": "application/json"})  # type: ignore[name-defined]  # noqa: F821 - Workers global
     if resp.status != 200:
         raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
     data = resp.json()
