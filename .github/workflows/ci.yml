@@ -571,4 +571,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: uv run pywrangler deploy
+        run: |
+          set -euo pipefail
+          uv run pywrangler sync
+          # Wrango bundles the whole app dir, dragging in the .venv/ and
+          # .venv-workers build venvs (tens of MB) alongside the real deps in
+          # python_modules/. Strip them so the bundle stays under the size
+          # limit; pywrango already installed the deps into python_modules/.
+          rm -rf .venv .venv-workers
+          npx --yes wrangler deploy
