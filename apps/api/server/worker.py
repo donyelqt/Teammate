@@ -14,6 +14,6 @@ from workers import asgi
 try:  # pragma: no cover - depends on the bundle layout
     from server.main import app
 except ImportError:  # pragma: no cover - flattened bundle
-    from main import app  # type: ignore[no-redef]
+    from main import app  # type: ignore[no-redef,import-not-found]
 
 Default = asgi.entrypoint(app)
