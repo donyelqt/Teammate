@@ -42,14 +42,15 @@ pywrangler deploy
 
 - `main`: `server/worker.py` — the entrypoint, which exposes the FastAPI app via `workers.asgi`.
 - `compatibility_flags`: `["python_workers"]` — enables the Python Workers runtime.
-- `hyperdrive`: a `HYPERDRIVE` binding pointing at a Hyperdrive config that pools Postgres connections. `id` is the Hyperdrive config ID, set per environment.
+- `hyperdrive`: a `HYPERDRIVE` binding pointing at a Hyperdrive config that pools Postgres connections. `id` is the Hyperdrive config ID, set per environment. Required — the Worker has no other way to reach Postgres.
+- `compatibility_date`: must be `>= 2026-09-08` for Hyperdrive + Python Workers (Cloudflare requirement).
 - `observability`: enabled — Cloudflare captures structured logs and metrics for the Worker.
 
 **Environment variables** (set via `wrangler secrets put` or the Cloudflare dashboard):
 
 | Variable | Notes |
 |---|---|
-| `TEAMMATE_DATABASE_URL` | Pooled Postgres connection from Cloudflare Hyperdrive. Never hardcoded. |
+| `TEAMMATE_DATABASE_URL` | Direct Postgres connection for **local dev only** (no Hyperdrive locally). The Worker uses `HYPERDRIVE`, never this. Never hardcoded. |
 | `TEAMMATE_SUPABASE_JWT_SECRET` | JWT secret used to verify Supabase-issued access tokens. Must match the Supabase project's configured secret, or every token verifies as invalid. |
 | `TEAMMATE_SUPABASE_URL` | Supabase project URL, used for token verification and admin calls. |
 

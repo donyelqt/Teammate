@@ -50,7 +50,7 @@ What Cloudflare provides:
 | WAF and rate-limit write endpoints | Give a conventional process lifetime |
 | Cache marked API GETs | Stream realtime (that is Supabase's job) |
 
-The data layer is where the runtime bites. **Async SQLAlchemy is unsupported**, which is why no async ORM appears anywhere in this system. Postgres is reached with `asyncpg` directly against SQL, through Hyperdrive for pooling.
+The data layer is where the runtime bites. **Async SQLAlchemy is unsupported**, which is why no async ORM appears anywhere in this system. Postgres is reached with `pg8000` (pure Python, Pyodide-compatible) directly against SQL, through Hyperdrive for pooling. `asyncpg` is used only outside the Worker runtime and is not packaged for Pyodide.
 
 ### Rule 2: realtime goes through the database, not through FastAPI
 
