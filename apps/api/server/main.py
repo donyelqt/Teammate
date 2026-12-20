@@ -53,6 +53,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.exception_handler(Exception)
+async def _unhandled(request, exc):
+    import traceback
+    from fastapi.responses import JSONResponse
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"{type(exc).__name__}: {exc}", "tb": traceback.format_exc()[-1200:]},
+    )
+
+
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
