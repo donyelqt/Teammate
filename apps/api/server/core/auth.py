@@ -129,7 +129,7 @@ def _verify_token(token: str) -> uuid.UUID:
         log.warning("JWT verification unavailable: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Unverifiable: {type(exc).__name__}: {exc}",
+            detail=f"Unverifiable: {type(exc).__name__}: {exc} | url={get_settings().supabase_url}",
         ) from exc
 
     sub = payload.get("sub")
