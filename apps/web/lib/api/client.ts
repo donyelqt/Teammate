@@ -1,8 +1,14 @@
 import { z } from "zod";
 
+import { readPublicEnvSafe } from "@/lib/env";
+
 export interface ApiClientOptions {
   baseUrl?: string;
 }
+
+// API base URL comes from the validated public env (NEXT_PUBLIC_API_URL),
+// falling back to the local dev server. Kept in one place (src/lib/env.ts).
+const API_BASE = readPublicEnvSafe().apiBaseUrl;
 
 export class ApiError extends Error {
   constructor(
@@ -18,7 +24,7 @@ export class ApiClient {
   private readonly baseUrl: string;
 
   constructor(options?: ApiClientOptions) {
-    this.baseUrl = options?.baseUrl ?? "http://127.0.0.1:8787";
+    this.baseUrl = options?.baseUrl ?? API_BASE;
   }
 
   async get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
@@ -26,12 +32,13 @@ export class ApiClient {
     if (!res.ok) {
       let detail = res.statusText;
       try {
-        const body = (await res.json()) as unknown;
+        const body: unknown = await res.json();
         if (typeof body === "object" && body !== null && "detail" in body) {
-          const d = (body as { detail: unknown }).detail;
+          const d: unknown = body.detail;
           if (typeof d === "string") detail = d;
         }
       } catch {
+        // non-JSON error body; keep statusText
       }
       throw new ApiError(res.status, detail);
     }
