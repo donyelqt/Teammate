@@ -44,21 +44,44 @@ class Settings(BaseSettings):
 
 
 def _settings_from_mapping(mapping: Any) -> Settings:
-    """Build Settings from an explicit mapping (the Worker ``env``).
+    """Build Settings from the Worker ``env`` or an explicit mapping.
 
-    Only ``TEAMMATE_*`` keys are considered; everything else is ignored so the
-    raw env object (bindings, etc.) can be passed through unchanged. The Worker
-    ``env`` is mapping-like but not guaranteed to expose ``items()``, so fall
-    back to ``dict()`` when needed.
+    The Worker ``env`` is a wrapper object that may not expose ``items()`` or
+    support iteration; a plain dict does. Read the known ``TEAMMATE_*`` keys
+    accordingly, falling back to ``getattr``/indexing for wrapper objects, and
+    omit missing keys so pydantic applies defaults. Merge in ``os.environ`` so
+    local/test runs still work.
     """
 
     prefix = Settings.model_config.get("env_prefix", "TEAMMATE_")
-    try:
-        items = mapping.items()  # type: ignore[union-attr]
-    except AttributeError:
-        items = dict(mapping).items()  # type: ignore[arg-type]
-    values = {str(k)[len(prefix) :].lower(): v for k, v in items if str(k).startswith(prefix)}
-    # Merge with os.environ so any non-Worker overrides still apply.
+    known = (
+        "DATABASE_URL",
+        "SUPABASE_URL",
+        "SUPABASE_JWT_SECRET",
+        "SUPABASE_JWT_AUDIENCE",
+    )
+    full_keys = [prefix + k for k in known]
+
+    def _read(key: str) -> Any:
+        try:
+            items = mapping.items()  # type: ignore[union-attr]
+        except (AttributeError, TypeError):
+            items = None
+        if items is not None:
+            for k, v in items:
+                if str(k) == key:
+                    return v
+            return None
+        value = getattr(mapping, key, None)
+        if value is None:
+            try:
+                value = mapping[key]  # type: ignore[index]
+            except (TypeError, KeyError, AttributeError):
+                value = None
+        return value
+
+    values = {k[len(prefix) :].lower(): v for k in full_keys if (v := _read(k)) is not None}
+    # Merge with os.environ so non-Worker overrides still apply.
     for k, v in os.environ.items():
         if k.startswith(prefix):
             values.setdefault(k[len(prefix) :].lower(), v)
