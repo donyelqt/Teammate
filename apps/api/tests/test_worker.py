@@ -42,9 +42,7 @@ def _mock_pyodide_modules() -> Generator[None]:
 def _client() -> httpx.AsyncClient:
     from server.main import app
 
-    return httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://testserver"
-    )
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
 
 
 @pytest.fixture(autouse=True)
@@ -55,10 +53,8 @@ def _close_pool_after_test() -> Generator[None]:
     pointing at it hands later tests connections on an event loop that no
     longer runs, which is why pool tests reset the global themselves.
     """
-    from server.core import db as db_module
-
     yield
-    db_module._pool = None
+    # per-request connections: nothing to reset
 
 
 def test_default_is_callable() -> None:
@@ -72,9 +68,7 @@ async def test_health_through_worker() -> None:
     async with _client() as client:
         response = await client.get("/health")
 
-    assert response.status_code == 200, (
-        f"expected 200, got {response.status_code}"
-    )
+    assert response.status_code == 200, f"expected 200, got {response.status_code}"
     body = response.json()
     assert body["version"] == "0.1.0"
     assert body["checks"]["realtime"] == "up"
@@ -85,6 +79,4 @@ async def test_unknown_route_through_worker() -> None:
     async with _client() as client:
         response = await client.get("/does-not-exist")
 
-    assert response.status_code == 404, (
-        f"expected 404, got {response.status_code}"
-    )
+    assert response.status_code == 404, f"expected 404, got {response.status_code}"
