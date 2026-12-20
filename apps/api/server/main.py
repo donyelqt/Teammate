@@ -46,14 +46,6 @@ class RequestEnvMiddleware:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
-    # Warm the Supabase JWKS once at startup so per-request token verification
-    # stays synchronous and does no network I/O (the Workers fetch is async).
-    try:
-        from .core.auth import _refresh_jwks
-
-        await _refresh_jwks()
-    except Exception as exc:
-        log.warning("JWKS warm-up skipped: %s", exc)
     yield
     await close_db_pool()
 

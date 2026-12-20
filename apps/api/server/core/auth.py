@@ -15,6 +15,7 @@ verification is local once the keys are cached.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from typing import Annotated, Any
@@ -34,54 +35,41 @@ log = logging.getLogger("teammate.auth")
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 # JWKS is fetched with the Workers ``fetch`` API (PyJWT's PyJWKClient uses
-# urllib, which fails in the Workers runtime with "Connection refused" on this
-# host) and cached per process. Keys are selected by the token's ``kid``.
-_jwks_cache: dict[str, Any] | None = None
+# urllib, which fails in the Workers runtime) and cached per process. Keys are
+# selected by the token's ``kid``. The fetch is async (it returns a Promise)
+# and is awaited in the async request path; the result is cached.
 _jwks_url: str | None = None
-# The JWKS is fetched once at startup (async) and cached; the hot path
-# (_fetch_jwks) is synchronous and reads the cache, so token verification does
-# no network I/O per request. The Workers fetch is a JS Promise and must be
-# awaited in async code, which is why the fetch happens in the lifespan, not
-# the per-request sync path.
 _jwks_data: dict[str, Any] | None = None
+_jwks_lock: asyncio.Lock | None = None
 
 
-async def _refresh_jwks() -> None:
-    """Fetch the project JWKS via the Workers ``fetch`` API and cache it.
+async def _ensure_jwks() -> dict[str, Any]:
+    """Return the JWKS, fetching+awaiting it once on first use and caching.
 
-    Called once during startup. Failures here leave the cache empty; requests
-    then fail closed (401) rather than crashing, which is the correct behavior
-    when the signing-key set is unreachable.
+    Runs in the async request path and is cached, so later requests read the
+    cache. A lock ensures a single in-flight fetch. If unavailable it raises,
+    which the caller maps to 401 (never a 500).
     """
-    global _jwks_data, _jwks_url
-    settings = get_settings()
-    if not settings.supabase_url:
-        # Leave unset; verification will raise via the missing-URL path.
-        return
-    url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-    try:
-        import js  # type: ignore[import-not-found]
-
+    global _jwks_data, _jwks_url, _jwks_lock
+    if _jwks_data is not None:
+        return _jwks_data
+    if _jwks_lock is None:
+        _jwks_lock = asyncio.Lock()
+    async with _jwks_lock:
+        settings = get_settings()
+        if not settings.supabase_url:
+            raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
+        url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+        try:
+            import js  # type: ignore[import-not-found]
+        except ImportError as exc:  # CPython/local: no Workers JS bridge
+            raise RuntimeError("Workers JS bridge (js) unavailable; cannot fetch JWKS") from exc
         resp = await js.globalThis.fetch(url, {"headers": {"accept": "application/json"}})
         if resp.status != 200:
-            log.warning("JWKS fetch failed: HTTP %s", resp.status)
-            return
+            raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
         _jwks_data = await resp.json()
         _jwks_url = url
-    except Exception as exc:
-        log.warning("JWKS prefetch failed: %s", exc)
-
-
-def _fetch_jwks() -> dict[str, Any]:
-    """Return the cached JWKS (populated by the startup warm-up).
-
-    The warm-up (`_refresh_jwks`, awaited in lifespan) fetches and awaits the
-    Workers ``fetch`` once. The sync verification path only reads the cache, so
-    there is no un-awaited Promise and no network I/O per request.
-    """
-    if _jwks_data is None:
-        raise RuntimeError("JWKS not warmed (startup fetch did not complete).")
-    return _jwks_data
+        return _jwks_data
 
 
 def _key_for_kid(jwks: dict[str, Any], token: str) -> Any:
@@ -105,8 +93,8 @@ class _FetchJWKClient:
     shape, just awaited.
     """
 
-    def get_signing_key_from_jwt(self, token: str) -> Any:
-        return _key_for_kid(_fetch_jwks(), token)
+    async def get_signing_key_from_jwt(self, token: str) -> Any:
+        return _key_for_kid(await _ensure_jwks(), token)
 
 
 def _get_jwk_client() -> _FetchJWKClient:
@@ -132,7 +120,7 @@ def _token_alg(token: str) -> str | None:
     return header.get("alg")
 
 
-def _decode_token(token: str) -> dict:
+async def _decode_token(token: str) -> dict:
     settings = get_settings()
     # HS256 fallback: only when the project still issues shared-secret tokens
     # (local) AND a secret is configured. Cloud with asymmetric keys doesn't
@@ -149,7 +137,7 @@ def _decode_token(token: str) -> dict:
     # with the algorithm the key implies. The adapter awaits the JWKS fetch
     # (the Workers fetch is a Promise) and caches it. _get_jwk_client is the
     # seam the tests patch.
-    signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
+    signing_key = await _get_jwk_client().get_signing_key_from_jwt(token)
     return _decode_and_check_aud(
         token,
         signing_key.key,
@@ -181,9 +169,10 @@ def _decode_and_check_aud(
     return payload
 
 
-def _verify_token(token: str) -> uuid.UUID:
+async def _verify_token(token: str) -> uuid.UUID:
+    # Caller must have awaited _ensure_jwks() so the cache is populated.
     try:
-        payload = _decode_token(token)
+        payload = await _decode_token(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -245,7 +234,7 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing bearer token.",
         )
-    return AuthUser(_verify_token(credentials.credentials))
+    return AuthUser(await _verify_token(credentials.credentials))
 
 
 __all__ = ["AuthUser", "_reset_jwk_client", "get_current_user"]
