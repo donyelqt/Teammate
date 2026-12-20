@@ -8,11 +8,36 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .core.config import reset_request_env, set_request_env
 from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import RequestIDMiddleware, setup_logging
 from .routers import activity, boards, cards, comments
+
+
+class RequestEnvMiddleware:
+    """Expose the Worker ``env`` (secrets) to the app via a contextvar.
+
+    Cloudflare secrets live on the request ``env``, not ``os.environ``, so the
+    settings reader needs them here. Local/test runs have no ``env`` and fall
+    back to ``os.environ``.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            env = scope.get("env")
+            token = set_request_env(env)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                reset_request_env(token)
+        else:
+            await self.app(scope, receive, send)
 
 
 @asynccontextmanager
@@ -35,3 +60,4 @@ app.include_router(activity.router, prefix="/api/v1", tags=["activity"])
 app.include_router(health_router)
 
 app.add_middleware(RequestIDMiddleware)
+app.add_middleware(RequestEnvMiddleware)

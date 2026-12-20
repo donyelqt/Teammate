@@ -54,3 +54,32 @@ def test_jwt_secret_default_is_empty_and_refused() -> None:
     assert secret_field is not None
     body = secret_field.group(1)
     assert re.search(r'default\s*=\s*""', body), body
+
+
+def test_settings_read_from_request_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Worker exposes secrets on the request env, not os.environ.
+
+    Regression: get_settings() used to read os.environ only, so the Worker
+    saw no TEAMMATE_SUPABASE_URL and raised at startup. With a request env
+    present (simulating the Worker), settings must resolve from it even when
+    the same keys are absent from os.environ.
+    """
+    from server.core.config import (
+        get_settings,
+        reset_request_env,
+        set_request_env,
+    )
+
+    # Ensure the process env does NOT carry the keys, proving they must come
+    # from the request env.
+    monkeypatch.delenv(URL, raising=False)
+    monkeypatch.delenv(KEY, raising=False)
+    get_settings.cache_clear()
+
+    token = set_request_env({URL: "https://worker.supabase.co", KEY: ""})
+    try:
+        settings = get_settings()
+        assert settings.supabase_url == "https://worker.supabase.co"
+    finally:
+        reset_request_env(token)
+        get_settings.cache_clear()
