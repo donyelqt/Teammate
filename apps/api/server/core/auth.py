@@ -38,28 +38,45 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 # host) and cached per process. Keys are selected by the token's ``kid``.
 _jwks_cache: dict[str, Any] | None = None
 _jwks_url: str | None = None
+# The JWKS is fetched once at startup (async) and cached; the hot path
+# (_fetch_jwks) is synchronous and reads the cache, so token verification does
+# no network I/O per request. The Workers fetch is a JS Promise and must be
+# awaited in async code, which is why the fetch happens in the lifespan, not
+# the per-request sync path.
+_jwks_data: dict[str, Any] | None = None
+
+
+async def _refresh_jwks() -> None:
+    """Fetch the project JWKS via the Workers ``fetch`` API and cache it.
+
+    Called once during startup. Failures here leave the cache empty; requests
+    then fail closed (401) rather than crashing, which is the correct behavior
+    when the signing-key set is unreachable.
+    """
+    global _jwks_data, _jwks_url
+    settings = get_settings()
+    if not settings.supabase_url:
+        # Leave unset; verification will raise via the missing-URL path.
+        return
+    url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    try:
+        import js  # type: ignore[import-not-found]
+
+        resp = await js.globalThis.fetch(url, {"headers": {"accept": "application/json"}})
+        if resp.status != 200:
+            log.warning("JWKS fetch failed: HTTP %s", resp.status)
+            return
+        _jwks_data = await resp.json()
+        _jwks_url = url
+    except Exception as exc:
+        log.warning("JWKS prefetch failed: %s", exc)
 
 
 def _fetch_jwks() -> dict[str, Any]:
-    global _jwks_cache, _jwks_url
-    settings = get_settings()
-    if not settings.supabase_url:
-        raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
-    url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-    if _jwks_cache is not None and _jwks_url == url:
-        return _jwks_cache
-    # Pyodide does not expose the Workers ``fetch`` global by bare name; reach
-    # it via the JS global object. (PyJWKClient's urllib path is unreachable
-    # here; CPython/tests never call this because the JWK client is patched.)
-    import js  # type: ignore[import-not-found]
-
-    resp = js.globalThis.fetch(url, {"headers": {"accept": "application/json"}})
-    if resp.status != 200:
-        raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
-    data = resp.json()
-    _jwks_cache = data
-    _jwks_url = url
-    return data
+    """Return the cached JWKS (populated at startup). Raises if unavailable."""
+    if _jwks_data is None:
+        raise RuntimeError("JWKS not warmed (startup fetch did not complete).")
+    return _jwks_data
 
 
 class _FetchJWKClient:
@@ -93,10 +110,9 @@ def _get_jwk_client() -> _FetchJWKClient:
 
 
 def _reset_jwk_client() -> None:
-    """Test hook: drop the cached JWKS so a test can re-point the URL."""
-    global _jwks_cache, _jwks_url
-    _jwks_cache = None
-    _jwks_url = None
+    """Test hook: drop the cached JWKS so a test can re-populate it."""
+    global _jwks_data
+    _jwks_data = None
 
 
 def _token_alg(token: str) -> str | None:
