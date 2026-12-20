@@ -6,8 +6,7 @@ dependencies = [
     "fastapi",
     "asyncpg",
     "PyJWT",
-    "workers-py",
-    "workers-runtime-sdk",
+    "workers-runtime-sdk==1.9.7",
     "pydantic",
     "pydantic-settings",
     "python-ulid",
@@ -22,6 +21,8 @@ dev = [
     "httpx",
     "mypy",
     "ruff",
+    # Build tool for pywrangler (Cloudflare Python Workers).
+    "workers-py==1.17.9",
 ]
 
 [tool.uv]

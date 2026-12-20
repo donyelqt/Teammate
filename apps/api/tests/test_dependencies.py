@@ -19,8 +19,7 @@ import pytest
 
 # Modules that exist only inside the Cloudflare Workers Pyodide runtime
 # and must be mocked in a host venv.
-_PYODIDE_MOCKS = ("js", "_pyodide_entrypoint_helper",
-                  "_cloudflare_compat_flags")
+_PYODIDE_MOCKS = ("js", "_pyodide_entrypoint_helper", "_cloudflare_compat_flags")
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -46,17 +45,24 @@ def _parse_pyproject_dependencies() -> list[str]:
     return list(data["project"]["dependencies"])
 
 
-def _import_name(dist_name: str) -> str:
-    """Map a distribution name to its import name."""
+def _import_name(dep: str) -> str:
+    """Map a dependency spec (e.g. 'pkg==1.2.3' or 'pkg[extra]') to its
+    import name. Version markers/extras are stripped before mapping so a
+    pinned specifier isn't mistaken for an import path."""
+    # Strip version specifier, environment marker, and extras.
+    name = dep.split(";", 1)[0]
+    for sep in ("==", ">=", "<=", "~=", "!=", ">", "<", "["):
+        name = name.split(sep, 1)[0]
+    name = name.strip()
     mapping = {
         "workers-py": "workers",
         "workers-runtime-sdk": "workers",
         "python-ulid": "ulid",
         "PyJWT": "jwt",
     }
-    if dist_name in mapping:
-        return mapping[dist_name]
-    return dist_name.replace("-", "_").lower()
+    if name in mapping:
+        return mapping[name]
+    return name.replace("-", "_").lower()
 
 
 @pytest.mark.parametrize("dep", _parse_pyproject_dependencies())

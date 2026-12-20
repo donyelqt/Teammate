@@ -2,8 +2,8 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "teammate-api",
   "main": "server/worker.py",
-  "compatibility_date": "2026-10-31",
-  "compatibility_flags": ["python_workers"],
+  "compatibility_date": "2025-09-29",
+  "compatibility_flags": ["python_workers", "python_workers_20250116"],
 
   "vars": {
     "LOG_LEVEL": "INFO"
