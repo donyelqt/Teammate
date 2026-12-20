@@ -5,7 +5,7 @@ BEGIN and never commits). A session-scoped `set_config` call survives inside
 that transaction, so those tests cannot see a bug where the claim is dropped
 between statements.
 
-These tests acquire the connection through the app's own pool, where asyncpg
+These tests acquire the connection through the app's own pool, where pg8000
 runs in autocommit and every `conn.execute` is its own transaction. That is
 the mode production actually uses, and it is the mode in which the claim and
 the `uuid[]` coercion both failed.
@@ -16,10 +16,9 @@ from __future__ import annotations
 import os
 import uuid
 
-import asyncpg
 import jwt
 
-from server.core.db import set_user
+from server.core.db import Conn, open_conn, set_user
 
 JWT_SECRET = os.environ.get(
     "TEAMMATE_SUPABASE_JWT_SECRET", "test-only-not-a-real-secret-32-characters"
@@ -46,12 +45,16 @@ def _token(user_id: uuid.UUID) -> str:
     )
 
 
-async def _raw_connect() -> asyncpg.Connection:
-    """A fresh, private connection. Used only to seed and tear down rows."""
-    return await asyncpg.connect(DB_URL)
+async def _raw_connect() -> Conn:
+    """A fresh, private connection. Used only to seed and tear down rows.
+
+    Autocommit on: these tests exercise per-statement claim survival under
+    autocommit, the production mode for the Worker (no shared transaction).
+    """
+    return open_conn(DB_URL, autocommit=True)
 
 
-async def _ensure_owner(conn: asyncpg.Connection) -> None:
+async def _ensure_owner(conn: Conn) -> None:
     await conn.execute(
         "INSERT INTO auth.users"
         " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
@@ -64,16 +67,8 @@ async def _ensure_owner(conn: asyncpg.Connection) -> None:
 
 
 def _discard_pool() -> None:
-    """Drop the module-global pool before this test uses it.
-
-    `test_health` and `test_worker` run the app inside their own portals and
-    never close the pool, so it stays bound to an event loop that is dead by
-    the time an async test acquires from it. Pointing the global back at None
-    makes the next acquire build a pool on the current loop.
-    """
-    import server.core.db as db_module
-
-    db_module._pool = None
+    """No-op: the adapter opens per-request connections, so there is no
+    process-wide pool to discard. Kept as a seam for callers."""
 
 
 def _make_url(seed: uuid.UUID) -> str:
@@ -89,7 +84,7 @@ class _Plant:
         self.list_id = uuid.uuid4()
         self.card_id = uuid.uuid4()
 
-    async def create(self, conn: asyncpg.Connection, *, assignees: list[uuid.UUID]) -> None:
+    async def create(self, conn: Conn, *, assignees: list[uuid.UUID]) -> None:
         await conn.execute(
             "INSERT INTO workspaces (id, name, slug, created_by) VALUES ($1, $2, $3, $4)",
             self.workspace_id,
@@ -127,7 +122,7 @@ class _Plant:
             assignees,
         )
 
-    async def destroy(self, conn: asyncpg.Connection) -> None:
+    async def destroy(self, conn: Conn) -> None:
         await conn.execute("DELETE FROM comments WHERE card_id = $1", self.card_id)
         await conn.execute("DELETE FROM cards WHERE id = $1", self.card_id)
         await conn.execute("DELETE FROM lists WHERE id = $1", self.list_id)

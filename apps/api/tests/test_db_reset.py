@@ -7,6 +7,8 @@ if the connection died between them.
 
 from __future__ import annotations
 
+from typing import Any
+
 from server.core.db import set_user
 
 
@@ -14,8 +16,9 @@ class FakeConn:
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    async def execute(self, sql: str, *args: object, **kwargs: object) -> None:
-        self.calls.append(sql)
+    async def execute(self, query: str, *args: Any, **kwargs: Any) -> Any:
+        self.calls.append(query)
+        return None
 
 
 async def test_set_user_is_a_single_statement() -> None:

@@ -536,9 +536,24 @@ jobs:
         working-directory: apps/api
         run: uv sync --frozen
 
+      # The Worker needs a real Hyperdrive config. Until one is created and its
+      # ID is written into wrangler.jsonc, skip the deploy so main stays green;
+      # the job announces why.
+      - name: Check Hyperdrive configured
+        id: hyperdrive
+        working-directory: apps/api
+        run: |
+          if grep -q '<HYPERDRIVE_CONFIG_ID>' wrangler.jsonc; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Hyperdrive not configured (<HYPERDRIVE_CONFIG_ID> placeholder still present); skipping Worker deploy. Create a Hyperdrive config and set its ID in wrangler.jsonc to enable deployment."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # Set/refresh the Worker secrets from repo secrets so a fresh deploy is
       # reproducible. The Worker reads TEAMMATE_* (see apps/api config prefix).
       - name: Set Worker secrets
+        if: steps.hyperdrive.outputs.configured == 'true'
         working-directory: apps/api
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -551,6 +566,7 @@ jobs:
           printf '%s' "$TEAMMATE_DATABASE_URL" | npx --yes wrangler secret put TEAMMATE_DATABASE_URL
 
       - name: Deploy Worker
+        if: steps.hyperdrive.outputs.configured == 'true'
         working-directory: apps/api
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

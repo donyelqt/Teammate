@@ -10,22 +10,27 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import get_db, set_user
+from ..core.db import (
+    Conn,
+    DataError,
+    InsufficientPrivilegeError,
+    PostgresError,
+    get_db,
+    set_user,
+)
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.cards")
 
 
-
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[asyncpg.Connection, Depends(get_db)]
+DbDep = Annotated[Conn, Depends(get_db)]
 
 CardCols = (
     "id, list_id, title, description, position, assignee_ids, "
@@ -68,34 +73,28 @@ class UpdateCardRequest(BaseModel):
     list_id: str | None = None
 
 
-async def _get_card(conn: asyncpg.Connection, card_id: str) -> dict | None:
+async def _get_card(conn: Conn, card_id: str) -> dict | None:
     try:
-        return await conn.fetchrow(
-            f"SELECT {CardCols} FROM cards WHERE id = $1", card_id
-        )
-    except asyncpg.DataError:
+        return await conn.fetchrow(f"SELECT {CardCols} FROM cards WHERE id = $1", card_id)
+    except DataError:
         # Malformed uuid: no such card, treat as not found.
         return None
 
 
-async def _board_visible(conn: asyncpg.Connection, board_id: str) -> bool:
+async def _board_visible(conn: Conn, board_id: str) -> bool:
     """True when the caller can see the board under RLS."""
     try:
-        row = await conn.fetchrow(
-            "SELECT 1 FROM boards WHERE id = $1", board_id
-        )
-    except asyncpg.DataError:
+        row = await conn.fetchrow("SELECT 1 FROM boards WHERE id = $1", board_id)
+    except DataError:
         return False
     return row is not None
 
 
-async def _list_visible(conn: asyncpg.Connection, list_id: str) -> bool:
+async def _list_visible(conn: Conn, list_id: str) -> bool:
     """True when the caller can see the list under RLS."""
     try:
-        row = await conn.fetchrow(
-            "SELECT 1 FROM lists WHERE id = $1", list_id
-        )
-    except asyncpg.DataError:
+        row = await conn.fetchrow("SELECT 1 FROM lists WHERE id = $1", list_id)
+    except DataError:
         return False
     return row is not None
 
@@ -112,9 +111,7 @@ async def list_cards_in_board(
 ) -> list[CardResponse]:
     await set_user(conn, str(user.id))
     if not await _board_visible(conn, board_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Board not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
     rows = await conn.fetch(
         "SELECT c.id, c.list_id, c.title, c.description, c.position, "
         "c.assignee_ids, c.due_at::text, c.labels, c.archived_at::text, "
@@ -140,9 +137,7 @@ async def list_cards_in_list(
 ) -> list[CardResponse]:
     await set_user(conn, str(user.id))
     if not await _list_visible(conn, list_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="List not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
     rows = await conn.fetch(
         f"SELECT {CardCols} FROM cards WHERE list_id = $1 ORDER BY position",
         list_id,
@@ -165,9 +160,7 @@ async def create_card(
 ) -> CardResponse:
     await set_user(conn, str(user.id))
     if not await _list_visible(conn, list_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="List not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
     try:
         row = await conn.fetchrow(
             "INSERT INTO cards "
@@ -183,20 +176,16 @@ async def create_card(
             body.labels,
             str(user.id),
         )
-    except asyncpg.InsufficientPrivilegeError as exc:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this workspace.",
         ) from exc
-    except asyncpg.PostgresError as exc:
+    except PostgresError as exc:
         log.warning("create_card failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Card not created."
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Card not created.")
     return CardResponse.model_validate(stringify(dict(row)))
 
 
@@ -210,9 +199,7 @@ async def update_card(
     await set_user(conn, str(user.id))
     existing = await _get_card(conn, card_id)
     if existing is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
 
     sets: list[str] = []
     args: list[object] = []
@@ -236,21 +223,15 @@ async def update_card(
 
     try:
         row = await conn.fetchrow(
-            f"UPDATE cards SET {', '.join(sets)} "
-            f"WHERE id = $1 "
-            f"RETURNING {CardCols}",
+            f"UPDATE cards SET {', '.join(sets)} WHERE id = $1 RETURNING {CardCols}",
             card_id,
             *args,
         )
-    except asyncpg.PostgresError as exc:
+    except PostgresError as exc:
         log.warning("update_card failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     return CardResponse.model_validate(stringify(dict(row)))
 
 
@@ -263,12 +244,10 @@ async def delete_card(
     await set_user(conn, str(user.id))
     existing = await _get_card(conn, card_id)
     if existing is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     try:
         result = await conn.execute("DELETE FROM cards WHERE id = $1", card_id)
-    except asyncpg.InsufficientPrivilegeError as exc:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to delete this card.",

@@ -32,10 +32,10 @@ def test_unhealthy_check_returns_503(monkeypatch) -> None:
     """docs/DEPLOYMENT.md promises 503 when a check is down."""
     from server.core import health as health_module
 
-    async def _down():
+    async def _down(request):
         raise RuntimeError("database unreachable")
 
-    monkeypatch.setattr(health_module, "get_db_pool", _down)
+    monkeypatch.setattr(health_module, "ping_db", _down)
 
     response = client.get("/health")
 

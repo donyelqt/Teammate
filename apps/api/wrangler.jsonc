@@ -2,13 +2,17 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "teammate-api",
   "main": "server/worker.py",
-  "compatibility_date": "2025-09-29",
+  "compatibility_date": "2026-12-19",
   "compatibility_flags": ["python_workers", "python_workers_20250116"],
-
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "<HYPERDRIVE_CONFIG_ID>"
+    }
+  ],
   "vars": {
     "LOG_LEVEL": "INFO"
   },
-
   "observability": {
     "enabled": true
   }

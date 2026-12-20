@@ -15,11 +15,10 @@ from __future__ import annotations
 import os
 import uuid
 
-import asyncpg
 import httpx
 import jwt
 
-from server.core.db import close_db_pool as close_pool
+from server.core.db import Conn, open_conn
 from server.main import app
 
 JWT_SECRET = os.environ.get(
@@ -47,8 +46,8 @@ def _token(user_id: uuid.UUID) -> str:
     )
 
 
-async def _connect() -> asyncpg.Connection:
-    conn = await asyncpg.connect(DB_URL)
+async def _connect() -> Conn:
+    conn = open_conn(DB_URL, autocommit=True)
     await conn.execute(
         "INSERT INTO auth.users"
         " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
@@ -61,17 +60,14 @@ async def _connect() -> asyncpg.Connection:
     return conn
 
 
+async def close_pool() -> None:
+    """No-op: the adapter opens per-request connections, so there is no
+    process-wide pool to close. Kept as a seam for callers."""
+
+
 def _discard_pool() -> None:
-    """Drop the module-global pool before the test uses it.
-
-    Other test modules run the app without closing the pool, so it stays
-    bound to an event loop that is dead by the time an async test acquires
-    from it. Pointing the global back at None makes the next acquire build a
-    pool on the current loop.
-    """
-    import server.core.db as db_module
-
-    db_module._pool = None
+    """No-op: the adapter opens per-request connections, so there is no
+    process-wide pool to discard. Kept as a seam for callers."""
 
 
 async def _seed() -> dict[str, str]:
@@ -126,7 +122,7 @@ async def _seed() -> dict[str, str]:
 
 
 async def _destroy(seeded: dict[str, str]) -> None:
-    conn = await asyncpg.connect(DB_URL)
+    conn = open_conn(DB_URL, autocommit=True)
     try:
         await conn.execute("DELETE FROM comments WHERE card_id = $1", seeded["card_id"])
         await conn.execute("DELETE FROM cards WHERE id = $1", seeded["card_id"])

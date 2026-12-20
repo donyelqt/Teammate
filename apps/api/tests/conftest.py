@@ -22,21 +22,18 @@ import os
 import uuid
 from collections.abc import AsyncIterator
 
-import asyncpg
 import httpx
 import jwt
 import pytest_asyncio
 
-from server.core.db import get_db
+from server.core.db import Conn, get_db, open_conn
 from server.main import app
 
 TEST_JWT_SECRET = "test-only-not-a-real-secret-32-characters"
 
 # The app constructs Settings at import time, so a test-only secret must be
 # in place before any server module is imported.
-os.environ.setdefault(
-    "TEAMMATE_SUPABASE_JWT_SECRET", TEST_JWT_SECRET
-)
+os.environ.setdefault("TEAMMATE_SUPABASE_JWT_SECRET", TEST_JWT_SECRET)
 
 JWT_SECRET = os.environ["TEAMMATE_SUPABASE_JWT_SECRET"]
 DB_URL = os.environ.get(
@@ -75,28 +72,29 @@ def auth_header(user_id: uuid.UUID) -> dict[str, str]:
 # Database fixtures
 # ---------------------------------------------------------------------------
 @pytest_asyncio.fixture
-async def db_pool() -> AsyncIterator[asyncpg.Pool]:
-    pool = await asyncpg.create_pool(DB_URL, min_size=1, max_size=5)
+async def db_pool() -> AsyncIterator[Conn]:
+    # pg8000 has no pool in this adapter; the "pool" is one connection per
+    # test transaction, exposed so the override can share it.
+    conn = open_conn(DB_URL, autocommit=False)
     try:
-        yield pool
+        yield conn
     finally:
-        await pool.close()
+        conn._conn.close()
 
 
 @pytest_asyncio.fixture
-async def db_conn(db_pool: asyncpg.Pool) -> AsyncIterator[asyncpg.Connection]:
-    async with db_pool.acquire() as conn:
-        await conn.execute("BEGIN")
-        try:
-            yield conn
-        finally:
-            await conn.execute("ROLLBACK")
+async def db_conn(db_pool: Conn) -> AsyncIterator[Conn]:
+    # pg8000 runs in a transaction by default (autocommit=False); the db_pool
+    # fixture rolls it back / closes at the end so the suite never mutates the
+    # database. db_conn only exposes it to the client override.
+    yield db_pool
 
 
 @pytest_asyncio.fixture
-async def client(db_conn: asyncpg.Connection) -> AsyncIterator[httpx.AsyncClient]:
+async def client(db_conn: Conn) -> AsyncIterator[httpx.AsyncClient]:
     """An async test client whose requests share the fixture's transaction."""
-    async def _override_get_db() -> AsyncIterator[asyncpg.Connection]:
+
+    async def _override_get_db() -> AsyncIterator[Conn]:
         yield db_conn
 
     app.dependency_overrides[get_db] = _override_get_db
@@ -110,7 +108,7 @@ async def client(db_conn: asyncpg.Connection) -> AsyncIterator[httpx.AsyncClient
 # Seeded data
 # ---------------------------------------------------------------------------
 @pytest_asyncio.fixture
-async def seeded(db_conn: asyncpg.Connection) -> dict[str, str]:
+async def seeded(db_conn: Conn) -> dict[str, str]:
     """A board owned by OWNER, with one list, one card, and one comment."""
 
     list_id = uuid.uuid4()
@@ -127,61 +125,83 @@ async def seeded(db_conn: asyncpg.Connection) -> dict[str, str]:
         " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
         " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())"
         " ON CONFLICT (id) DO NOTHING",
-        OWNER, "owner@example.test", INSTANCE_ID,
+        OWNER,
+        "owner@example.test",
+        INSTANCE_ID,
     )
     await db_conn.execute(
         "INSERT INTO auth.users"
         " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
         " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())"
         " ON CONFLICT (id) DO NOTHING",
-        MEMBER, "member@example.test", INSTANCE_ID,
+        MEMBER,
+        "member@example.test",
+        INSTANCE_ID,
     )
     await db_conn.execute(
         "INSERT INTO auth.users"
         " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
         " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())"
         " ON CONFLICT (id) DO NOTHING",
-        OUTSIDER, "outsider@example.test", INSTANCE_ID,
+        OUTSIDER,
+        "outsider@example.test",
+        INSTANCE_ID,
     )
 
     await db_conn.execute(
         "INSERT INTO workspaces (id, name, slug, created_by) VALUES ($1, $2, $3, $4)"
         " ON CONFLICT DO NOTHING",
-        WORKSPACE_ID, "Test Workspace", "test-workspace", str(OWNER),
+        WORKSPACE_ID,
+        "Test Workspace",
+        "test-workspace",
+        str(OWNER),
     )
     await db_conn.execute(
         "INSERT INTO boards (id, workspace_id, name, created_by) VALUES ($1, $2, $3, $4)"
         " ON CONFLICT DO NOTHING",
-        BOARD_ID, WORKSPACE_ID, "Test Board", str(OWNER),
+        BOARD_ID,
+        WORKSPACE_ID,
+        "Test Board",
+        str(OWNER),
     )
     await db_conn.execute(
         "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)"
         " ON CONFLICT DO NOTHING",
-        WORKSPACE_ID, OWNER, "owner",
+        WORKSPACE_ID,
+        OWNER,
+        "owner",
     )
     await db_conn.execute(
         "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)"
         " ON CONFLICT DO NOTHING",
-        WORKSPACE_ID, MEMBER, "member",
+        WORKSPACE_ID,
+        MEMBER,
+        "member",
     )
 
     await db_conn.execute(
         "INSERT INTO lists (id, board_id, name) VALUES ($1, $2, $3)",
-        list_id, BOARD_ID, "Backlog",
+        list_id,
+        BOARD_ID,
+        "Backlog",
     )
     await db_conn.execute(
         "INSERT INTO cards (id, list_id, title, created_by) VALUES ($1, $2, $3, $4)",
-        card_id, list_id, "Wire the board shell", str(OWNER),
+        card_id,
+        list_id,
+        "Wire the board shell",
+        str(OWNER),
     )
     await db_conn.execute(
         "INSERT INTO comments (id, card_id, author_id, body) VALUES ($1, $2, $3, $4)",
-        comment_id, card_id, str(OWNER), "Looks good.",
+        comment_id,
+        card_id,
+        str(OWNER),
+        "Looks good.",
     )
 
     await db_conn.execute("SET ROLE authenticated")
-    await db_conn.execute(
-        "SELECT set_config('request.jwt.claim.sub', $1, true)", str(OWNER)
-    )
+    await db_conn.execute("SELECT set_config('request.jwt.claim.sub', $1, true)", str(OWNER))
 
     return {
         "workspace_id": str(WORKSPACE_ID),

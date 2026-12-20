@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi",
-    "asyncpg",
+    "pg8000",
     "PyJWT",
     "workers-runtime-sdk==1.9.7",
     "pydantic",
@@ -50,7 +50,7 @@ explicit_package_bases = true
 module = "workers.*"
 ignore_missing_imports = true
 [[tool.mypy.overrides]]
-module = "asyncpg.*"
+module = "pg8000.*"
 ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "jwt.*"
