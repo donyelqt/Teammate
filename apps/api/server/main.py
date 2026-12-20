@@ -56,25 +56,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-@app.get("/_dbg/jsfetch2")
-async def _dbg_jsfetch2() -> dict:
-    # Test 1: trivial js fetch (non-supabase) awaited
-    try:
-        import js
-        r = await js.globalThis.fetch("https://example.com", {"method": "HEAD"})
-        t1 = {"ok": True, "status": r.status}
-    except Exception as exc:
-        t1 = {"ok": False, "err": f"{type(exc).__name__}: {exc}"}
-    # Test 2: fetch without awaiting (just create the promise)
-    try:
-        import js as _js
-        p = _js.globalThis.fetch("https://example.com", {"method": "HEAD"})
-        t2 = {"created": True, "is_promise": hasattr(p, "__await__") or str(type(p))}
-    except Exception as exc:
-        t2 = {"err": f"{type(exc).__name__}: {exc}"}
-    return {"trivial_awaited": t1, "no_await": t2}
-
-
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
