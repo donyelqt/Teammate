@@ -48,8 +48,12 @@ def _fetch_jwks() -> dict[str, Any]:
     url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
     if _jwks_cache is not None and _jwks_url == url:
         return _jwks_cache
-    # Workers ``fetch`` (global). PyJWKClient's urllib path is unreachable here.
-    resp = fetch(url, headers={"accept": "application/json"})  # type: ignore[name-defined]  # noqa: F821 - Workers global
+    # Pyodide does not expose the Workers ``fetch`` global by bare name; reach
+    # it via the JS global object. (PyJWKClient's urllib path is unreachable
+    # here; CPython/tests never call this because the JWK client is patched.)
+    import js  # type: ignore[import-not-found]
+
+    resp = js.globalThis.fetch(url, {"headers": {"accept": "application/json"}})
     if resp.status != 200:
         raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
     data = resp.json()
