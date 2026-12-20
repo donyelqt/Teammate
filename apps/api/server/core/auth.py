@@ -43,6 +43,23 @@ _jwks_data: dict[str, Any] | None = None
 _jwks_lock: asyncio.Lock | None = None
 
 
+async def _workers_fetch(url: str) -> Any:
+    """Fetch ``url`` with the Workers ``fetch`` API and return the resolved Response."""
+    try:
+        import js  # type: ignore[import-not-found]
+    except ImportError as exc:  # CPython/local: no Workers JS bridge
+        raise RuntimeError("Workers JS bridge unavailable; cannot fetch JWKS") from exc
+    return await js.globalThis.fetch(url)
+
+
+async def _resp_json(resp: Any) -> Any:
+    """Parse a Workers Response JSON (its .json() is a coroutine)."""
+    data = resp.json()
+    if hasattr(data, "__await__"):
+        data = await data
+    return data
+
+
 async def _ensure_jwks() -> dict[str, Any]:
     """Return the JWKS, fetching+awaiting it once on first use and caching.
 
@@ -60,14 +77,7 @@ async def _ensure_jwks() -> dict[str, Any]:
         if not settings.supabase_url:
             raise RuntimeError("TEAMMATE_SUPABASE_URL is not set.")
         url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-        try:
-            import js  # type: ignore[import-not-found]
-        except ImportError as exc:  # CPython/local: no Workers JS bridge
-            raise RuntimeError("Workers JS bridge (js) unavailable; cannot fetch JWKS") from exc
-        resp = await js.globalThis.fetch(url, {"headers": {"accept": "application/json"}})
-        if resp.status != 200:
-            raise RuntimeError(f"JWKS fetch failed: HTTP {resp.status}")
-        _jwks_data = await resp.json()
+        _jwks_data = await _resp_json(await _workers_fetch(url))
         _jwks_url = url
         return _jwks_data
 
