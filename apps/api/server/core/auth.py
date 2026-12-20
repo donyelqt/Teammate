@@ -53,11 +53,20 @@ async def _workers_fetch(url: str) -> Any:
 
 
 async def _resp_json(resp: Any) -> Any:
-    """Parse a Workers Response JSON (its .json() is a coroutine)."""
-    data = resp.json()
-    if hasattr(data, "__await__"):
-        data = await data
-    return data
+    """Parse a Workers Response JSON into a plain Python object.
+
+    The js bridge returns a PyProxy for ``resp.json()``/awaited promises, which
+    does not expose dict methods (``.get``) reliably; parse the raw text instead
+    so the result is a real dict/list usable by the auth logic.
+    """
+    text = resp.text()
+    if hasattr(text, "__await__"):
+        text = await text
+    if hasattr(text, "toString"):
+        text = text.toString()
+    import json as _json
+
+    return _json.loads(text)
 
 
 async def _ensure_jwks() -> dict[str, Any]:
