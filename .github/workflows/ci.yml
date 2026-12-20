@@ -516,6 +516,11 @@ jobs:
     if: |
       github.event_name == 'push' && github.ref == 'refs/heads/main' ||
       github.event_name == 'workflow_dispatch'
+    # Job-level so pywrango's internal `wrangler` (in the deploy step and any
+    # subprocess) inherits the Cloudflare credentials.
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -536,6 +541,8 @@ jobs:
       - name: Set Worker secrets
         working-directory: apps/api
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TEAMMATE_SUPABASE_URL: ${{ secrets.TEAMMATE_SUPABASE_URL }}
           TEAMMATE_DATABASE_URL: ${{ secrets.TEAMMATE_DATABASE_URL }}
         run: |
