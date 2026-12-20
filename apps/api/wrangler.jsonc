@@ -10,7 +10,8 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "a25c00c24d264f978aa8b72ed4faf880"
+      "id": "07ab1d81c7be48aa8838dc01ecebdeab",
+      "port": 6543
     }
   ],
   "vars": {
