@@ -16,4 +16,17 @@ try:  # pragma: no cover - depends on the bundle layout
 except ImportError:  # pragma: no cover - flattened bundle
     from main import app  # type: ignore[no-redef,import-not-found]
 
+@app.get("/_dbg/jwks")
+async def _dbg_jwks() -> dict:
+    import urllib.request
+
+    url = f"{get_settings().supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            body = r.read(200)
+            return {"ok": True, "status": r.status, "head": body[:80].decode("utf-8", "ignore")}
+    except Exception as exc:
+        return {"ok": False, "err": f"{type(exc).__name__}: {exc}", "url": url}
+
+
 Default = asgi.entrypoint(app)
