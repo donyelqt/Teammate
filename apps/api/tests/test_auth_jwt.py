@@ -44,7 +44,7 @@ class _FakeJWKClient:
         self._key = key
         self._algorithm_name = algorithm_name
 
-    def get_signing_key_from_jwt(self, token: str) -> _FakeSigningKey:
+    async def get_signing_key_from_jwt(self, token: str) -> _FakeSigningKey:
         # Honour kid: a token with an unknown kid must fail (like PyJWKClient).
         kid = jwt.get_unverified_header(token).get("kid")
         if kid != "test-kid":
@@ -63,7 +63,7 @@ def _reset(monkeypatch):
     get_settings.cache_clear()
 
 
-def test_asymmetric_es256_token_verifies(monkeypatch):
+async def test_asymmetric_es256_token_verifies(monkeypatch):
     # ES256 keys are asymmetric; PyJWT can sign with an EC key for the test.
     from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -84,17 +84,17 @@ def test_asymmetric_es256_token_verifies(monkeypatch):
     )
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
 
-    assert auth._verify_token(token) == USER_ID
+    assert await auth._verify_token(token) == USER_ID
 
 
-def test_hs256_token_uses_secret_fallback(monkeypatch):
+async def test_hs256_token_uses_secret_fallback(monkeypatch):
     monkeypatch.setenv("TEAMMATE_SUPABASE_JWT_SECRET", HS256_SECRET)
     get_settings.cache_clear()
 
-    assert auth._verify_token(_hs256_token()) == USER_ID
+    assert await auth._verify_token(_hs256_token()) == USER_ID
 
 
-def test_hs256_token_rejected_when_no_secret_and_not_in_jwks(monkeypatch):
+async def test_hs256_token_rejected_when_no_secret_and_not_in_jwks(monkeypatch):
     # No secret, and the JWKS client rejects this HS256 token (unknown kid).
     token = _hs256_token()
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(None, "RS256"))
@@ -102,7 +102,7 @@ def test_hs256_token_rejected_when_no_secret_and_not_in_jwks(monkeypatch):
     # The fake refuses because the token alg is HS256 but key is RS256 -> ensure
     # a genuine failure: make the client raise for HS256.
     class _RejectHS256(_FakeJWKClient):
-        def get_signing_key_from_jwt(self, token: str):
+        async def get_signing_key_from_jwt(self, token: str):
             if auth._token_alg(token) == "HS256":
                 raise jwt.PyJWTError("asymmetric key cannot verify HS256")
             return super().get_signing_key_from_jwt(token)
@@ -110,11 +110,11 @@ def test_hs256_token_rejected_when_no_secret_and_not_in_jwks(monkeypatch):
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _RejectHS256(None, "RS256"))
 
     with pytest.raises(HTTPException) as exc:
-        auth._verify_token(token)
+        await auth._verify_token(token)
     assert exc.value.status_code == 401
 
 
-def test_expired_token_rejected(monkeypatch):
+async def test_expired_token_rejected(monkeypatch):
     from cryptography.hazmat.primitives.asymmetric import ec
 
     private_key = ec.generate_private_key(ec.SECP256R1())
@@ -127,12 +127,12 @@ def test_expired_token_rejected(monkeypatch):
     )
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
     with pytest.raises(HTTPException) as exc:
-        auth._verify_token(token)
+        await auth._verify_token(token)
     assert exc.value.status_code == 401
     assert "expired" in exc.value.detail.lower()
 
 
-def test_missing_subject_rejected(monkeypatch):
+async def test_missing_subject_rejected(monkeypatch):
     from cryptography.hazmat.primitives.asymmetric import ec
 
     private_key = ec.generate_private_key(ec.SECP256R1())
@@ -145,11 +145,11 @@ def test_missing_subject_rejected(monkeypatch):
     )
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
     with pytest.raises(HTTPException) as exc:
-        auth._verify_token(token)
+        await auth._verify_token(token)
     assert exc.value.status_code == 401
 
 
-def test_non_uuid_subject_rejected(monkeypatch):
+async def test_non_uuid_subject_rejected(monkeypatch):
     from cryptography.hazmat.primitives.asymmetric import ec
 
     private_key = ec.generate_private_key(ec.SECP256R1())
@@ -162,16 +162,16 @@ def test_non_uuid_subject_rejected(monkeypatch):
     )
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
     with pytest.raises(HTTPException) as exc:
-        auth._verify_token(token)
+        await auth._verify_token(token)
     assert exc.value.status_code == 401
 
 
-def test_unverifiable_token_is_401_not_500(monkeypatch):
+async def test_unverifiable_token_is_401_not_500(monkeypatch):
     # No JWKS URL and no HS256 secret: a non-HS256 token cannot be verified
     # and must be 401, not a 500 raised by a missing-config RuntimeError.
     monkeypatch.delenv("TEAMMATE_SUPABASE_URL", raising=False)
     monkeypatch.delenv("TEAMMATE_SUPABASE_JWT_SECRET", raising=False)
     get_settings.cache_clear()
     with pytest.raises(HTTPException) as exc:
-        auth._verify_token("not-a-jwt")
+        await auth._verify_token("not-a-jwt")
     assert exc.value.status_code == 401
