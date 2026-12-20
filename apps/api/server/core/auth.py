@@ -92,16 +92,41 @@ async def _ensure_jwks() -> dict[str, Any]:
 
 
 def _key_for_kid(jwks: dict[str, Any], token: str) -> Any:
+    """Select the JWK matching the token's kid and build a signing key.
+
+    The Workers pyjwt build does not ship ``jwt.PyJWK``, so fall back to the
+    algorithm's ``from_jwk`` (which needs no extra module) and wrap the result
+    in a tiny object exposing ``key``/``algorithm_name``.
+    """
     import jwt as _jwt
 
     header = _jwt.get_unverified_header(token)
     kid = header.get("kid")
+    alg = header.get("alg")
     for key in jwks.get("keys", []):
-        if kid is None or key.get("kid") == kid:
+        if kid is not None and key.get("kid") != kid:
+            continue
+        if kid is None and alg != key.get("alg"):
+            continue
+        if not isinstance(alg, str):
+            raise jwt.InvalidTokenError("Token header missing alg")
+        try:
             from jwt.PyJWK import PyJWK
 
-            return PyJWK(key, algorithm=header.get("alg"))
+            return PyJWK(key, algorithm=alg)
+        except ImportError:
+            algorithm = _jwt.algorithms.get_default_algorithms()[alg]
+            public_key = algorithm.from_jwk(key)
+            return _Key(public_key, alg)
     raise jwt.InvalidTokenError("No matching JWK for kid")
+
+
+class _Key:
+    """Minimal stand-in exposing ``.key``/``.algorithm_name`` like PyJWK."""
+
+    def __init__(self, key: Any, algorithm_name: str) -> None:
+        self.key = key
+        self.algorithm_name = algorithm_name
 
 
 class _FetchJWKClient:
