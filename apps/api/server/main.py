@@ -46,6 +46,12 @@ class RequestEnvMiddleware:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
+    try:
+        from .core import auth as _a
+        await _a._ensure_jwks()
+        log.warning("lifespan warm done")
+    except Exception as exc:
+        log.warning("lifespan warm failed: %s", exc)
     yield
     await close_db_pool()
 
@@ -55,6 +61,16 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+@app.get("/_dbg/jwks")
+async def _dbg_jwks() -> dict:
+    try:
+        from .core import auth as _a
+        jwks = await _a._ensure_jwks()
+        return {"ok": True, "n_keys": len(jwks.get("keys", [])), "kids": [k.get("kid") for k in jwks.get("keys", [])][:5]}
+    except Exception as exc:
+        return {"ok": False, "err": f"{type(exc).__name__}: {exc}"}
+
 
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
