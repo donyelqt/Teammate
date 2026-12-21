@@ -1,20 +1,37 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { CardId, ListId, UserId } from "@teammate/shared";
+import { z } from "zod";
+
+import { isListId, type CardId, type ListId, type UserId } from "@teammate/shared";
+
 import type { Card } from "./cardReducer";
 import { strictParseCardRow } from "./cardRow";
+import type { ApiClient } from "@/lib/api/client";
 
-const CARD_SELECT =
-  "id, list_id, title, position, labels, assignee_ids, due_at";
+// The API's CardResponse shape (matches the row parser's snake_case fields).
+const CardResponseSchema = z.object({
+  id: z.string(),
+  list_id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  position: z.number(),
+  assignee_ids: z.array(z.string()),
+  due_at: z.string().nullable(),
+  labels: z.array(z.string()),
+  archived_at: z.string().nullable(),
+  created_by: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
 
-const UNIQUE_VIOLATION = "23505";
+type CardResponse = z.infer<typeof CardResponseSchema>;
 
-function isUniqueViolation(error: { code?: string } | null): boolean {
-  return error?.code === UNIQUE_VIOLATION;
+function toCard(row: CardResponse): Card {
+  return strictParseCardRow(row);
 }
 
 interface CardRepository {
-  list(listIds: readonly ListId[]): Promise<Card[]>;
+  list(boardId: string, listIds: readonly ListId[]): Promise<Card[]>;
   create(input: {
+    boardId: string;
     id: CardId;
     listId: ListId;
     title: string;
@@ -26,78 +43,71 @@ interface CardRepository {
   delete(cardId: CardId): Promise<void>;
 }
 
-export function createCardRepository(
-  client: SupabaseClient,
-): CardRepository {
+/**
+ * Card persistence over the FastAPI backend. The backend enforces RLS against
+ * the caller's Supabase-verified JWT, so the web sends only the access token
+ * and never touches Supabase directly for data.
+ */
+export function createCardRepository(api: ApiClient): CardRepository {
   return {
-    async list(listIds: readonly ListId[]): Promise<Card[]> {
+    async list(boardId: string, listIds: readonly ListId[]): Promise<Card[]> {
       if (listIds.length === 0) return [];
-      const { data, error } = await client
-        .from("cards")
-        .select(CARD_SELECT)
-        .in("list_id", listIds)
-        .is("archived_at", null);
-      if (error) throw new Error(error.message);
-      return (data ?? []).map((row) => strictParseCardRow(row));
+      const rows = await api.get(
+        `/api/v1/boards/${boardId}/cards`,
+        z.array(CardResponseSchema),
+      );
+      const allowed = new Set<ListId>(listIds);
+      return rows
+        .filter(
+          (row) =>
+            row.archived_at === null && isListId(row.list_id) && allowed.has(row.list_id),
+        )
+        .map(toCard);
     },
     async create(input: {
+      boardId: string;
       id: CardId;
       listId: ListId;
       title: string;
       position: number;
       userId: UserId;
     }): Promise<Card> {
-      const { data, error } = await client
-        .from("cards")
-        .insert({
+      const row = await api.post(
+        `/api/v1/boards/${input.boardId}/lists/${input.listId}/cards`,
+        {
           id: input.id,
-          list_id: input.listId,
           title: input.title,
           position: input.position,
-          created_by: input.userId,
-        })
-        .select(CARD_SELECT)
-        .single();
-      if (!error) return strictParseCardRow(data);
-      if (isUniqueViolation(error)) {
-        const { data: existing, error: selectError } = await client
-          .from("cards")
-          .select(CARD_SELECT)
-          .eq("id", input.id)
-          .maybeSingle();
-        if (selectError) throw new Error(selectError.message);
-        if (existing) return strictParseCardRow(existing);
-      }
-      throw new Error(error.message);
+        },
+        CardResponseSchema,
+      );
+      return toCard(row);
     },
-    async update(cardId: CardId, patch: { title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined }): Promise<Card> {
-      const { data, error } = await client
-        .from("cards")
-        .update({
-          ...(patch.title !== undefined ? { title: patch.title } : {}),
-          ...(patch.labels !== undefined ? { labels: patch.labels } : {}),
-          ...(patch.assignee_ids !== undefined ? { assignee_ids: patch.assignee_ids } : {}),
-          ...(patch.due_at !== undefined ? { due_at: patch.due_at } : {}),
-        })
-        .eq("id", cardId)
-        .select(CARD_SELECT)
-        .single();
-      if (error) throw new Error(error.message);
-      return strictParseCardRow(data);
+    async update(
+      cardId: CardId,
+      patch: { title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined },
+    ): Promise<Card> {
+      const body: Record<string, unknown> = {};
+      if (patch.title !== undefined) body["title"] = patch.title;
+      if (patch.labels !== undefined) body["labels"] = patch.labels;
+      if (patch.assignee_ids !== undefined) body["assignee_ids"] = patch.assignee_ids;
+      if (patch.due_at !== undefined) body["due_at"] = patch.due_at;
+      const row = await api.patch(
+        `/api/v1/cards/${cardId}`,
+        body,
+        CardResponseSchema,
+      );
+      return toCard(row);
     },
     async move(cardId: CardId, listId: ListId, position: number): Promise<void> {
-      const { error } = await client
-        .from("cards")
-        .update({ list_id: listId, position })
-        .eq("id", cardId);
-      if (error) throw new Error(error.message);
+      await api.patch(
+        `/api/v1/cards/${cardId}`,
+        { list_id: listId, position },
+        z.object({ id: z.string() }),
+      );
     },
     async delete(cardId: CardId): Promise<void> {
-      const { error } = await client
-        .from("cards")
-        .delete()
-        .eq("id", cardId);
-      if (error) throw new Error(error.message);
+      await api.delete(`/api/v1/cards/${cardId}`);
     },
   };
 }

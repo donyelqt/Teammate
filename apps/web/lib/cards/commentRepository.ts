@@ -1,19 +1,28 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
 import type { CardId, CommentId, UserId } from "@teammate/shared";
 
 import type { CardComment } from "./commentReducer";
 import { strictParseCommentRow } from "./commentRow";
+import type { ApiClient } from "@/lib/api/client";
 
-const COMMENT_SELECT = "id, card_id, author_id, body, created_at";
+const CommentResponseSchema = z.object({
+  id: z.string(),
+  card_id: z.string(),
+  author_id: z.string(),
+  body: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
 
-const UNIQUE_VIOLATION = "23505";
+type CommentResponse = z.infer<typeof CommentResponseSchema>;
 
-function isUniqueViolation(error: { code?: string } | null): boolean {
-  return error?.code === UNIQUE_VIOLATION;
+function toComment(row: CommentResponse): CardComment {
+  return strictParseCommentRow(row);
 }
 
 export interface CommentRepository {
-  list(cardIds: readonly CardId[]): Promise<CardComment[]>;
+  list(cardId: CardId): Promise<CardComment[]>;
   create(input: {
     id: CommentId;
     cardId: CardId;
@@ -23,19 +32,18 @@ export interface CommentRepository {
   delete(commentId: CommentId): Promise<void>;
 }
 
-export function createCommentRepository(
-  client: SupabaseClient,
-): CommentRepository {
+/**
+ * Comment persistence over the FastAPI backend (single-card list; the caller
+ * merges per card). RLS is enforced against the caller's JWT server-side.
+ */
+export function createCommentRepository(api: ApiClient): CommentRepository {
   return {
-    async list(cardIds: readonly CardId[]): Promise<CardComment[]> {
-      if (cardIds.length === 0) return [];
-      const { data, error } = await client
-        .from("comments")
-        .select(COMMENT_SELECT)
-        .in("card_id", cardIds)
-        .order("created_at", { ascending: true });
-      if (error) throw new Error(error.message);
-      return (data ?? []).map((row) => strictParseCommentRow(row));
+    async list(cardId: CardId): Promise<CardComment[]> {
+      const rows = await api.get(
+        `/api/v1/cards/${cardId}/comments`,
+        z.array(CommentResponseSchema),
+      );
+      return rows.map(toComment);
     },
     async create(input: {
       id: CommentId;
@@ -43,41 +51,15 @@ export function createCommentRepository(
       body: string;
       authorId: UserId;
     }): Promise<CardComment> {
-      const { data, error } = await client
-        .from("comments")
-        .insert({
-          id: input.id,
-          card_id: input.cardId,
-          body: input.body,
-          author_id: input.authorId,
-        })
-        .select(COMMENT_SELECT)
-        .single();
-      if (error) {
-        if (!isUniqueViolation(error)) throw new Error(error.message);
-        return readExisting(client, input.id);
-      }
-      return strictParseCommentRow(data);
+      const row = await api.post(
+        `/api/v1/cards/${input.cardId}/comments`,
+        { id: input.id, body: input.body },
+        CommentResponseSchema,
+      );
+      return toComment(row);
     },
     async delete(commentId: CommentId): Promise<void> {
-      const { error } = await client
-        .from("comments")
-        .delete()
-        .eq("id", commentId);
-      if (error) throw new Error(error.message);
+      await api.delete(`/api/v1/comments/${commentId}`);
     },
   };
-}
-
-async function readExisting(
-  client: SupabaseClient,
-  commentId: CommentId,
-): Promise<CardComment> {
-  const { data, error } = await client
-    .from("comments")
-    .select(COMMENT_SELECT)
-    .eq("id", commentId)
-    .single();
-  if (error) throw new Error(error.message);
-  return strictParseCommentRow(data);
 }

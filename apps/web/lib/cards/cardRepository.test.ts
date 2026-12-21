@@ -1,63 +1,41 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-import type { CardId, ListId, UserId } from "@teammate/shared";
+import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
 
 import { createCardRepository } from "./cardRepository";
 import { strictParseCardRow } from "./cardRow";
+import { fakeApi } from "@/lib/api/fakeApi";
 
 const CARD_ID = "aaaaaaaa-1111-4111-8111-111111111111" as CardId;
 const LIST_ID = "bbbbbbbb-2222-4222-8222-222222222222" as ListId;
+const BOARD_ID = "eeeeeeee-5555-4555-8555-555555555555" as BoardId;
 const USER_ID = "cccccccc-3333-4333-8333-333333333333" as UserId;
 
-function fakeClient(captured: {
-  row?: Record<string, unknown>;
-  selectCols?: string;
-  rows?: Record<string, unknown>[];
-}): SupabaseClient {
-  const builder = {
-    insert: (row: Record<string, unknown>) => {
-      captured.row = row;
-      return {
-        select: () => ({
-          single: async () => ({ data: row, error: null }),
-        }),
-      };
-    },
-    select: (cols: string) => {
-      captured.selectCols = cols;
-      return {
-        in: () => ({
-          is: async () => ({ data: captured.rows ?? [], error: null }),
-        }),
-      };
-    },
+function cardRow(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: CARD_ID,
+    list_id: LIST_ID,
+    title: "One card",
+    description: "",
+    position: 7,
+    assignee_ids: [],
+    due_at: null,
+    labels: [],
+    archived_at: null,
+    created_by: USER_ID,
+    created_at: "2026-12-16T12:00:00.000Z",
+    updated_at: "2026-12-16T12:00:00.000Z",
+    ...over,
   };
-  return { from: () => builder } as unknown as SupabaseClient;
 }
 
 describe("card create", () => {
-  it("inserts the caller-provided id, not a freshly minted one", async () => {
-    const captured: { row?: Record<string, unknown> } = {};
-    const repo = createCardRepository(fakeClient(captured));
-
-    const created = await repo.create({
-      id: CARD_ID,
-      listId: LIST_ID,
-      title: "One card",
-      position: 7,
-      userId: USER_ID,
-    });
-
-    expect(captured.row?.["id"]).toBe(CARD_ID);
-    expect(created.id).toBe(CARD_ID);
-  });
-
-  it("inserts the caller-provided position", async () => {
-    const captured: { row?: Record<string, unknown> } = {};
-    const repo = createCardRepository(fakeClient(captured));
+  it("POSTs to the list's card endpoint with the caller-provided id and position", async () => {
+    const api = fakeApi(() => cardRow());
+    const repo = createCardRepository(api);
 
     await repo.create({
+      boardId: BOARD_ID,
       id: CARD_ID,
       listId: LIST_ID,
       title: "One card",
@@ -65,39 +43,95 @@ describe("card create", () => {
       userId: USER_ID,
     });
 
-    expect(captured.row?.["position"]).toBe(7);
+    const call = api.calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.path).toBe(`/api/v1/boards/${BOARD_ID}/lists/${LIST_ID}/cards`);
+    expect(call.body).toMatchObject({ id: CARD_ID, title: "One card", position: 7 });
+  });
+
+  it("returns the created card parsed", async () => {
+    const api = fakeApi(() => cardRow({ labels: ["bug"], assignee_ids: [USER_ID] }));
+    const repo = createCardRepository(api);
+
+    const created = await repo.create({
+      boardId: BOARD_ID,
+      id: CARD_ID,
+      listId: LIST_ID,
+      title: "One card",
+      position: 7,
+      userId: USER_ID,
+    });
+
+    expect(created.id).toBe(CARD_ID);
+    expect(created.labels).toEqual(["bug"]);
+    expect(created.assignee_ids).toEqual([USER_ID]);
   });
 });
 
 describe("card list", () => {
-  it("requests label, assignee, and due fields and parses them onto cards", async () => {
-    const captured: {
-      selectCols?: string;
-      rows?: Record<string, unknown>[];
-    } = {
-      rows: [
-        {
-          id: CARD_ID,
-          list_id: LIST_ID,
-          title: "Labeled",
-          position: 3,
-          labels: ["bug"],
-          assignee_ids: [USER_ID],
-          due_at: "2026-12-31T00:00:00.000Z",
-        },
-      ],
-    };
-    const repo = createCardRepository(fakeClient(captured));
+  it("GETs the board's cards and filters to the requested lists and non-archived", async () => {
+    const api = fakeApi(() => [
+      cardRow({ id: CARD_ID, list_id: LIST_ID }),
+      cardRow({ id: "ffffffff-6666-4666-8666-666666666666" as CardId, list_id: "aaaaaaaa-7777-4777-8777-777777777777" as ListId }),
+      cardRow({ id: "eeeeeeee-8888-4888-8888-888888888888" as CardId, list_id: LIST_ID, archived_at: "2026-01-01T00:00:00Z" }),
+    ]);
+    const repo = createCardRepository(api);
 
-    const cards = await repo.list([LIST_ID]);
+    const cards = await repo.list(BOARD_ID, [LIST_ID]);
 
-    expect(captured.selectCols).toContain("labels");
-    expect(captured.selectCols).toContain("assignee_ids");
-    expect(captured.selectCols).toContain("due_at");
+    expect(api.calls[0]!.method).toBe("GET");
+    expect(api.calls[0]!.path).toBe(`/api/v1/boards/${BOARD_ID}/cards`);
     expect(cards).toHaveLength(1);
-    expect(cards[0]?.labels).toEqual(["bug"]);
-    expect(cards[0]?.assignee_ids).toEqual([USER_ID]);
-    expect(cards[0]?.due_at).toBe("2026-12-31T00:00:00.000Z");
+    expect(cards[0]?.id).toBe(CARD_ID);
+  });
+
+  it("returns [] without a request when there are no lists", async () => {
+    const api = fakeApi(() => []);
+    const repo = createCardRepository(api);
+
+    const cards = await repo.list(BOARD_ID, []);
+
+    expect(cards).toEqual([]);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
+describe("card update", () => {
+  it("PATCHes /cards/{id} with only the provided fields", async () => {
+    const api = fakeApi(() => cardRow({ title: "Renamed" }));
+    const repo = createCardRepository(api);
+
+    await repo.update(CARD_ID, { title: "Renamed", labels: ["bug"] });
+
+    const call = api.calls[0]!;
+    expect(call.method).toBe("PATCH");
+    expect(call.path).toBe(`/api/v1/cards/${CARD_ID}`);
+    expect(call.body).toEqual({ title: "Renamed", labels: ["bug"] });
+  });
+});
+
+describe("card move", () => {
+  it("PATCHes list_id and position", async () => {
+    const api = fakeApi(() => ({ id: CARD_ID }));
+    const repo = createCardRepository(api);
+
+    await repo.move(CARD_ID, LIST_ID, 3);
+
+    const call = api.calls[0]!;
+    expect(call.method).toBe("PATCH");
+    expect(call.body).toEqual({ list_id: LIST_ID, position: 3 });
+  });
+});
+
+describe("card delete", () => {
+  it("DELETEs /cards/{id}", async () => {
+    const api = fakeApi(() => ({}));
+    const repo = createCardRepository(api);
+
+    await repo.delete(CARD_ID);
+
+    expect(api.calls[0]!.method).toBe("DELETE");
+    expect(api.calls[0]!.path).toBe(`/api/v1/cards/${CARD_ID}`);
   });
 });
 
@@ -131,144 +165,45 @@ describe("card row parsing", () => {
 });
 
 describe("card row boundary", () => {
-  function clientWithRows(rows: Record<string, unknown>[]): SupabaseClient {
-    const builder = {
-      select: () => ({
-        in: () => ({
-          is: async () => ({ data: rows, error: null }),
-        }),
-      }),
-    };
-    return { from: () => builder } as unknown as SupabaseClient;
-  }
+  it("rejects a row whose card id is not a UUID", async () => {
+    const api = fakeApi(() => [
+      { id: "not-a-uuid", list_id: LIST_ID, title: "Broken", position: 1, description: "", assignee_ids: [], due_at: null, labels: [], archived_at: null, created_by: USER_ID, created_at: "", updated_at: "" },
+    ]);
+    const repo = createCardRepository(api);
 
-  it("rejects a listed row whose card id is not a UUID", async () => {
-    const repo = createCardRepository(
-      clientWithRows([
-        {
-          id: "not-a-uuid",
-          list_id: LIST_ID,
-          title: "Broken",
-          position: 1,
-        },
-      ]),
-    );
-
-    await expect(repo.list([LIST_ID])).rejects.toThrow("invalid card id");
+    await expect(repo.list(BOARD_ID, [LIST_ID])).rejects.toThrow("invalid card id");
   });
 
-  it("rejects a listed row whose title is not a string", async () => {
-    const repo = createCardRepository(
-      clientWithRows([
-        {
-          id: CARD_ID,
-          list_id: LIST_ID,
-          title: 5,
-          position: 1,
-        },
-      ]),
-    );
+  it("rejects a row whose title is not a string", async () => {
+    const api = fakeApi(() => [
+      { id: CARD_ID, list_id: LIST_ID, title: 5, position: 1, description: "", assignee_ids: [], due_at: null, labels: [], archived_at: null, created_by: USER_ID, created_at: "", updated_at: "" },
+    ]);
+    const repo = createCardRepository(api);
 
-    await expect(repo.list([LIST_ID])).rejects.toThrow("invalid title");
+    await expect(repo.list(BOARD_ID, [LIST_ID])).rejects.toThrow("invalid title");
   });
 
-  it("keeps every valid row when one row in the list is malformed", async () => {
-    const repo = createCardRepository(
-      clientWithRows([
-        {
-          id: CARD_ID,
-          list_id: LIST_ID,
-          title: "Good",
-          position: 1,
-        },
-        {
-          id: "not-a-uuid",
-          list_id: LIST_ID,
-          title: "Broken",
-          position: 2,
-        },
-      ]),
-    );
+  it("propagates the parse error when one row in the list is malformed", async () => {
+    const api = fakeApi(() => [
+      cardRow({ id: CARD_ID }),
+      { id: "not-a-uuid", list_id: LIST_ID, title: "Broken", position: 2, description: "", assignee_ids: [], due_at: null, labels: [], archived_at: null, created_by: USER_ID, created_at: "", updated_at: "" },
+    ]);
+    const repo = createCardRepository(api);
 
-    await expect(repo.list([LIST_ID])).rejects.toThrow("invalid card id");
+    await expect(repo.list(BOARD_ID, [LIST_ID])).rejects.toThrow("invalid card id");
   });
 });
 
 describe("card create when the row already exists", () => {
-  function clientWithExistingRow(): SupabaseClient {
-    const existing = {
-      id: CARD_ID,
-      list_id: LIST_ID,
-      title: "One card",
-      position: 7,
-      labels: [],
-      assignee_ids: [],
-      due_at: null,
-    };
-    const builder = {
-      insert: () => ({
-        select: () => ({
-          single: async () => ({
-            data: null,
-            error: {
-              code: "23505",
-              message: "duplicate key value violates unique constraint",
-            },
-          }),
-        }),
-      }),
-      select: (cols: string) => ({
-        eq: () => ({
-          maybeSingle: async () => ({ data: existing, error: null }),
-        }),
-        in: () => ({
-          is: async () => ({ data: [existing], error: null }),
-        }),
-        _cols: cols,
-      }),
-    };
-    return { from: () => builder } as unknown as SupabaseClient;
-  }
-
-  it("returns the existing card instead of failing the write", async () => {
-    const repo = createCardRepository(clientWithExistingRow());
-
-    const card = await repo.create({
-      id: CARD_ID,
-      listId: LIST_ID,
-      title: "One card",
-      position: 7,
-      userId: USER_ID,
+  it("surfaces the API conflict/error rather than silently succeeding", async () => {
+    const api = fakeApi(() => {
+      throw new Error("409 Conflict");
     });
-
-    expect(card.id).toBe(CARD_ID);
-    expect(card.title).toBe("One card");
-    expect(card.position).toBe(7);
-  });
-
-  it("still fails when the duplicate row cannot be read back", async () => {
-    const builder = {
-      insert: () => ({
-        select: () => ({
-          single: async () => ({
-            data: null,
-            error: { code: "23505", message: "duplicate key" },
-          }),
-        }),
-      }),
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => ({ data: null, error: null }),
-        }),
-        in: () => ({ is: async () => ({ data: [], error: null }) }),
-      }),
-    };
-    const repo = createCardRepository({
-      from: () => builder,
-    } as unknown as SupabaseClient);
+    const repo = createCardRepository(api);
 
     await expect(
       repo.create({
+        boardId: BOARD_ID,
         id: CARD_ID,
         listId: LIST_ID,
         title: "One card",

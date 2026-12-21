@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
+import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import {
   createPresenceRepository,
   presencePayloadRow,
@@ -64,7 +65,7 @@ export function usePresence(
 
   useEffect(() => {
     const supabase = createClient();
-    repoRef.current = createPresenceRepository(supabase);
+    repoRef.current = createPresenceRepository(createAuthedApiClient(supabase));
 
     supabase.auth.getSession().then(({ data }) => {
       const token = data?.session?.access_token;
@@ -150,7 +151,7 @@ export function usePresence(
       editingRef.current = pruneEditing(editingRef.current, cardIds);
       for (const cid of editingRef.current) {
         try {
-          await repo.upsert(cid, userId, session);
+          await repo.upsert(cid, session);
         } catch {
         }
       }
@@ -168,7 +169,7 @@ export function usePresence(
     const userId = userIdRef.current;
     const session = sessionRef.current;
     if (repo && userId && session) {
-      void repo.upsert(cardId, userId, session).catch(() => {});
+      void repo.upsert(cardId, session).catch(() => {});
     }
   };
 

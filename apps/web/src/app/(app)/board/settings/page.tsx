@@ -7,6 +7,7 @@ import { use } from "react";
 import { InviteBySlug } from "@/components/workspace/InviteBySlug";
 import { RoleSelector } from "@/components/workspace/RoleSelector";
 import { resolveSettingsFocus } from "./settingsFocus";
+import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import {
   createMemberRepository,
   type MemberSummary,
@@ -54,7 +55,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     async function load() {
       try {
         const supabase = createClient();
-        const repo = createMemberRepository(supabase);
+        const repo = createMemberRepository(createAuthedApiClient(supabase));
 
         const {
           data: { user },
@@ -106,7 +107,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     role: "owner" | "admin" | "member" | "viewer",
   ) => {
     const supabase = createClient();
-    const repo = createMemberRepository(supabase);
+    const repo = createMemberRepository(createAuthedApiClient(supabase));
 
     setMembers((prev) =>
       prev.map((m) => (m.userId === userId ? { ...m, role } : m)),

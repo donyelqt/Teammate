@@ -1,9 +1,23 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
 import type { UserId, WorkspaceId, WorkspaceRole } from "@teammate/shared";
 
 import { toMemberRows, type MemberSummary } from "./memberDirectory";
+import type { ApiClient } from "@/lib/api/client";
 
 export type { MemberSummary } from "./memberDirectory";
+
+const MemberResponseSchema = z.object({
+  user_id: z.string(),
+  email: z.string().nullable(),
+  display_name: z.string().nullable(),
+  role: z.string(),
+});
+
+const UpdatedMemberSchema = z.object({
+  user_id: z.string(),
+  role: z.string(),
+});
 
 interface MemberRepository {
   list(workspaceId: WorkspaceId): Promise<MemberSummary[]>;
@@ -12,43 +26,34 @@ interface MemberRepository {
     userId: UserId,
     role: WorkspaceRole,
   ): Promise<void>;
-  regenerateSlug(workspaceId: WorkspaceId): Promise<string>;
 }
 
-export function createMemberRepository(
-  client: SupabaseClient,
-): MemberRepository {
+/**
+ * Member roster and role updates over the FastAPI backend. `GET
+ * /workspaces/{id}/members` replaces the former `workspace_member_directory`
+ * RPC; `PATCH /workspaces/{id}/members/{user_id}` replaces the direct RLS
+ * update. (The former `regenerateSlug` RPC does not exist and was dead code;
+ * it is gone.)
+ */
+export function createMemberRepository(api: ApiClient): MemberRepository {
   return {
-    async list(workspaceId) {
-      const { data, error } = await client.rpc("workspace_member_directory", {
-        target_workspace: workspaceId,
-      });
-
-      if (error) throw new Error(error.message);
-      return toMemberRows(data ?? []);
-    },
-
-    async updateRole(workspaceId, userId, role) {
-      const { error } = await client
-        .from("workspace_members")
-        .update({ role })
-        .eq("workspace_id", workspaceId)
-        .eq("user_id", userId);
-
-      if (error) throw new Error(error.message);
-    },
-
-    async regenerateSlug(workspaceId) {
-      const { data, error } = await client.rpc(
-        "generate_workspace_slug",
-        { p_workspace_id: workspaceId },
+    async list(workspaceId: WorkspaceId): Promise<MemberSummary[]> {
+      const rows = await api.get(
+        `/api/v1/workspaces/${workspaceId}/members`,
+        z.array(MemberResponseSchema),
       );
-
-      if (error) throw new Error(error.message);
-      if (typeof data !== "string" || data.length === 0) {
-        throw new Error("regenerateSlug returned an empty slug");
-      }
-      return data;
+      return toMemberRows(rows);
+    },
+    async updateRole(
+      workspaceId: WorkspaceId,
+      userId: UserId,
+      role: WorkspaceRole,
+    ): Promise<void> {
+      await api.patch(
+        `/api/v1/workspaces/${workspaceId}/members/${userId}`,
+        { role },
+        UpdatedMemberSchema,
+      );
     },
   };
 }

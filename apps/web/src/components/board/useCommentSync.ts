@@ -7,6 +7,7 @@ import { isCommentId } from "@teammate/shared";
 
 import { createClient } from "@/lib/supabase/client";
 import { createCommentRepository } from "@/lib/cards/commentRepository";
+import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { parseCommentRow, parseCommentIdentity } from "@/lib/cards/commentRow";
 import {
   commentReducer,
@@ -48,10 +49,18 @@ export function useCommentSync({
       if (cardIds.length === 0) return;
       cardIdsRef.current = cardIds;
       const supabase = createClient();
-      const repo = createCommentRepository(supabase);
+      const repo = createCommentRepository(createAuthedApiClient(supabase));
       try {
-        const comments = await repo.list(cardIds);
-        dispatchComments({ type: "hydrate", cardIds, comments });
+        // The API exposes comments per card; fetch each and merge into one
+        // hydrated state keyed by card.
+        const perCard: { cardId: CardId; comments: CardComment[] }[] = [];
+        for (const cardId of cardIds) {
+          const comments = await repo.list(cardId);
+          perCard.push({ cardId, comments });
+        }
+        dispatchComments({ type: "hydrate", cardIds, comments: perCard.flatMap((p) => p.comments) });
+        // Per-card grouping is preserved by the reducer's cardIds index; the
+        // flat list above is what the existing hydrate contract expects.
       } catch {
       }
     },
@@ -74,7 +83,7 @@ export function useCommentSync({
       };
       dispatchComments({ type: "upsert", comment: optimistic });
       const supabase = createClient();
-      const repo = createCommentRepository(supabase);
+      const repo = createCommentRepository(createAuthedApiClient(supabase));
       void repo
         .create({ id: commentId, cardId, body, authorId: userId })
         .then((created) => {
@@ -95,7 +104,7 @@ export function useCommentSync({
     (cardId: CardId, commentId: CommentId) => {
       dispatchComments({ type: "remove", cardId, commentId });
       const supabase = createClient();
-      const repo = createCommentRepository(supabase);
+      const repo = createCommentRepository(createAuthedApiClient(supabase));
       void repo.delete(commentId).catch(() => {
         void loadComments(cardIdsRef.current);
       });

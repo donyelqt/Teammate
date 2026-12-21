@@ -32,6 +32,7 @@ import {
 } from "@/lib/cards/createGuard";
 import { drainNotice } from "@/lib/cards/drainNotice";
 import { createCardRepository } from "@/lib/cards/cardRepository";
+import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
 import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
@@ -116,6 +117,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         switch (write.kind) {
           case "create":
             await repo.create({
+              boardId,
               id: write.cardId,
               listId: write.listId,
               title: write.title,
@@ -156,7 +158,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    repositoryRef.current = createCardRepository(supabase);
+    repositoryRef.current = createCardRepository(
+      createAuthedApiClient(supabase),
+    );
 
     const { fresh, stale } = restoreStoredWrites(
       window.localStorage,
@@ -203,7 +207,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     const ids = sortedLists.map((l) => l.id);
     listIdsRef.current = ids;
 
-    const cards = await repositoryRef.current.list(ids);
+    const cards = await repositoryRef.current.list(boardId, ids);
     dispatch({ type: "hydrate", cards });
 
     const cardIds = cards.map((c) => c.id);
@@ -352,6 +356,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
       try {
         await repo.create({
+          boardId,
           id: cardId,
           listId,
           title: trimmed,

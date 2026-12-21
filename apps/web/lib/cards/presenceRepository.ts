@@ -1,6 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-
 import { isCardId, isUserId, type CardId, type UserId } from "@teammate/shared";
+
+import type { ApiClient } from "@/lib/api/client";
 
 export interface CardPresence {
   card_id: CardId;
@@ -32,41 +32,26 @@ export function toCardPresence(row: unknown): CardPresence | null {
 }
 
 interface PresenceRepository {
-  upsert(cardId: CardId, userId: UserId, editorSession: string): Promise<void>;
+  upsert(cardId: CardId, editorSession: string): Promise<void>;
   delete(cardId: CardId, editorSession: string): Promise<void>;
 }
 
-export function createPresenceRepository(
-  client: SupabaseClient,
-): PresenceRepository {
+/**
+ * Presence writes over the FastAPI backend. Live updates still arrive via the
+ * Supabase Realtime channel (the backend writes the same `card_presence` rows).
+ */
+export function createPresenceRepository(api: ApiClient): PresenceRepository {
   return {
-    async upsert(
-      cardId: CardId,
-      userId: UserId,
-      editorSession: string,
-    ): Promise<void> {
-      const { error } = await client
-        .from("card_presence")
-        .upsert(
-          {
-            card_id: cardId,
-            user_id: userId,
-            editor_session: editorSession,
-            last_seen: new Date().toISOString(),
-          },
-          { onConflict: "card_id,user_id,editor_session" },
-        );
-      if (error) throw new Error(error.message);
+    async upsert(cardId: CardId, editorSession: string): Promise<void> {
+      await api.putVoid(
+        `/api/v1/presence/${cardId}`,
+        { editor_session: editorSession },
+      );
     },
-
     async delete(cardId: CardId, editorSession: string): Promise<void> {
-      const { error } = await client
-        .from("card_presence")
-        .delete()
-        .eq("card_id", cardId)
-        .eq("editor_session", editorSession);
-      if (error) throw new Error(error.message);
+      await api.delete(
+        `/api/v1/presence/${cardId}?editor_session=${encodeURIComponent(editorSession)}`,
+      );
     },
-
   };
 }
