@@ -10,10 +10,10 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .core.config import get_settings, reset_request_env, set_request_env
+from .core.config import reset_request_env, set_request_env
 from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import setup_logging
@@ -87,44 +87,3 @@ app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
 app.include_router(activity.router, prefix="/api/v1", tags=["activity"])
 app.include_router(health_router)
-
-
-@app.get("/_diag/env")
-async def _diag_env(request: Request) -> dict:
-    """Temporary diagnostic: reveal how the Worker env exposes secrets."""
-    env = request.scope.get("env")
-    info: dict[str, object] = {"type": type(env).__name__ if env is not None else None}
-    if env is not None:
-        probe: dict[str, object] = {}
-        for key in ("TEAMMATE_SUPABASE_URL", "TEAMMATE_DATABASE_URL"):
-            entry: dict[str, object] = {}
-            try:
-                items = dict(env.items())  # type: ignore[attr-defined]
-                entry["items_has"] = key in items
-                entry["items_val"] = bool(items.get(key))
-            except Exception as e:
-                entry["items_err"] = type(e).__name__
-            try:
-                entry["get_val"] = bool(env.get(key))  # type: ignore[attr-defined]
-            except Exception as e:
-                entry["get_err"] = type(e).__name__
-            try:
-                entry["index_val"] = bool(env[key])  # type: ignore[index]
-            except Exception as e:
-                entry["index_err"] = type(e).__name__
-            entry["attr"] = hasattr(env, key)
-            probe[key] = entry
-        try:
-            info["keys"] = list(dict(env.keys()))[:30]  # type: ignore[attr-defined]
-        except Exception as e:
-            info["keys_err"] = type(e).__name__
-        info["probe"] = probe
-    try:
-        s = get_settings()
-        info["settings"] = {
-            "supabase_url": bool(s.supabase_url),
-            "database_url": bool(s.database_url),
-        }
-    except Exception as e:
-        info["settings"] = {"error": str(e)[:160]}
-    return info
