@@ -29,6 +29,16 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+vi.mock("@/lib/api/sessionClient", () => ({
+  createAuthedApiClient: () => ({
+    get: async () => [],
+    post: async () => ({}),
+    patch: async () => ({}),
+    delete: async () => {},
+    putVoid: async () => {},
+  }),
+}));
+
 vi.mock("@/lib/auth/workspace", () => ({
   resolveMembership: async () => ({
     membership: { role: "owner", userId: "u1" },

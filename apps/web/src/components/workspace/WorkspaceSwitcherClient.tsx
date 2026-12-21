@@ -9,6 +9,7 @@ import { isBoardId, type BoardId, type WorkspaceId } from "@teammate/shared";
 import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
+import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createClient } from "@/lib/supabase/client";
 import type { WorkspaceSummary } from "@/lib/workspaces/workspaceRepository";
 
@@ -38,7 +39,7 @@ export default function WorkspaceSwitcherClient() {
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    const repository = createWorkspaceRepository(createClient());
+    const repository = createWorkspaceRepository(createAuthedApiClient(createClient()));
     repository.list().then((list) => {
       setWorkspaces(list);
       const first = list[0];
@@ -92,7 +93,7 @@ export default function WorkspaceSwitcherClient() {
   }
 
   function handleCreate(name: string, slug: string) {
-    const repository = createWorkspaceRepository(createClient());
+    const repository = createWorkspaceRepository(createAuthedApiClient(createClient()));
     repository
       .create(name, slug)
       .then((created) => {
