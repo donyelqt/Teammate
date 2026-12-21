@@ -83,3 +83,27 @@ def test_settings_read_from_request_env(monkeypatch: pytest.MonkeyPatch) -> None
     finally:
         reset_request_env(token)
         get_settings.cache_clear()
+
+
+def test_settings_read_from_bridged_os_environ(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Secrets bridged into os.environ (the middleware bridge) must resolve.
+
+    Regression: when the runtime does not expose secrets as the request env
+    (scope["env"] is None) and the middleware only has them on the Worker env,
+    get_settings() constructed a bare Settings() that read neither the request
+    env nor os.environ, so the guard fired. Settings must resolve from
+    os.environ in that case.
+    """
+    from server.core.config import get_settings
+
+    monkeypatch.delenv(URL, raising=False)
+    monkeypatch.delenv(KEY, raising=False)
+    # Simulate the middleware bridging the Worker env into os.environ.
+    monkeypatch.setenv(URL, "https://bridged.supabase.co")
+    monkeypatch.setenv(KEY, "")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.supabase_url == "https://bridged.supabase.co"
+    finally:
+        get_settings.cache_clear()
