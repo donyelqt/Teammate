@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .core.config import reset_request_env, set_request_env
+from .core.cors import CORSMiddleware
 from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import setup_logging
@@ -81,6 +82,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(RequestEnvMiddleware)
+# Outermost: answer browser preflights before request env/db work, and add CORS
+# headers to every response (including errors) for allowed origins.
+app.add_middleware(CORSMiddleware)
 
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
