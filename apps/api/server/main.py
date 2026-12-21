@@ -7,16 +7,14 @@ first request and closed on shutdown.
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .core.config import reset_request_env, set_request_env
 from .core.db import close_db_pool
 from .core.health import router as health_router
-from .core.logging import RequestIDMiddleware, setup_logging
+from .core.logging import setup_logging
 from .routers import activity, boards, cards, comments
 
 log = logging.getLogger("teammate.main")
@@ -63,18 +61,3 @@ app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
 app.include_router(activity.router, prefix="/api/v1", tags=["activity"])
 app.include_router(health_router)
-
-app.add_middleware(RequestIDMiddleware)
-
-
-
-@app.exception_handler(Exception)
-async def _dbg_unhandled(request: Any, exc: Exception) -> JSONResponse:
-    import traceback
-    tb = traceback.format_exc()[-1500:]
-    return JSONResponse(
-        status_code=500,
-        content={"detail": f"{type(exc).__name__}: {exc}", "tb": tb},
-    )
-
-app.add_middleware(RequestEnvMiddleware)
