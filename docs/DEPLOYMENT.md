@@ -16,7 +16,7 @@ The web app is `apps/web`, a Next.js 15 App Router project. Vercel builds and de
 The API has no Vercel deployment. Its own variables, all prefixed with
 `TEAMMATE_`, are set for the Worker: `TEAMMATE_DATABASE_URL`,
 `TEAMMATE_SUPABASE_JWT_SECRET`, `TEAMMATE_SUPABASE_URL`,
-`TEAMMATE_LOG_LEVEL`. See `apps/api/.env.example`.
+`TEAMMATE_CORS_ORIGINS`, `TEAMMATE_LOG_LEVEL`. See `apps/api/.env.example`.
 
 **How to deploy**:
 
@@ -53,6 +53,7 @@ pywrangler deploy
 | `TEAMMATE_DATABASE_URL` | Direct Postgres connection for **local dev only** (no Hyperdrive locally). The Worker uses `HYPERDRIVE`, never this. Never hardcoded. |
 | `TEAMMATE_SUPABASE_JWT_SECRET` | JWT secret used to verify Supabase-issued access tokens. Must match the Supabase project's configured secret, or every token verifies as invalid. |
 | `TEAMMATE_SUPABASE_URL` | Supabase project URL, used for token verification and admin calls. |
+| `TEAMMATE_CORS_ORIGINS` | Comma-separated browser origins allowed to call the API (the deployed web origin). Defaults to the local web origins `http://localhost:3000` and `http://127.0.0.1:3000`. The browser preflights every API call, so the deployed web origin must be listed. |
 
 **How to run locally**:
 
