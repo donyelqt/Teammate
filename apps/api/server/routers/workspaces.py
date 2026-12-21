@@ -1,0 +1,218 @@
+"""Workspace routes.
+
+Workspaces and their member roster. RLS scopes every row to the caller's
+workspaces and memberships, so handlers set the principal and query directly.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+
+from ..core.auth import AuthUser, get_current_user
+from ..core.db import Conn, DataError, get_db, set_user
+
+router = APIRouter()
+
+AuthDep = Annotated[AuthUser, Depends(get_current_user)]
+DbDep = Annotated[Conn, Depends(get_db)]
+
+MemberCols = "user_id, role, joined_at::text"
+
+
+class WorkspaceResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+    role: str
+    created_at: str
+    updated_at: str
+
+
+class CreateWorkspaceRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    slug: str = Field(..., min_length=3, max_length=40, pattern=r"^[a-z0-9-]{3,40}$")
+
+
+class MemberResponse(BaseModel):
+    user_id: str
+    email: str | None
+    display_name: str | None
+    role: str
+
+
+class UpdateMemberRoleRequest(BaseModel):
+    role: str = Field(..., pattern=r"^(owner|admin|member|viewer)$")
+
+
+async def _require_member(conn: Conn, workspace_id: object, user_id: object) -> bool:
+    try:
+        row = await conn.fetchrow(
+            "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
+            workspace_id,
+            user_id,
+        )
+    except DataError:
+        return False
+    return row is not None
+
+
+@router.get("/workspaces", response_model=list[WorkspaceResponse], tags=["workspaces"])
+async def list_workspaces(
+    user: AuthDep,
+    conn: DbDep,
+) -> list[WorkspaceResponse]:
+    await set_user(conn, str(user.id))
+    rows = await conn.fetch(
+        """
+        SELECT w.id, w.name, w.slug, w.created_at::text, w.updated_at::text, m.role
+        FROM workspace_members m
+        JOIN workspaces w ON w.id = m.workspace_id
+        WHERE m.user_id = $1
+        ORDER BY w.name
+        """,
+        user.id,
+    )
+    return [
+        WorkspaceResponse(
+            id=str(r["id"]),
+            name=str(r["name"]),
+            slug=str(r["slug"]),
+            role=str(r["role"]),
+            created_at=str(r["created_at"]),
+            updated_at=str(r["updated_at"]),
+        )
+        for r in rows
+    ]
+
+
+@router.post(
+    "/workspaces",
+    response_model=WorkspaceResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["workspaces"],
+)
+async def create_workspace(
+    body: CreateWorkspaceRequest,
+    user: AuthDep,
+    conn: DbDep,
+) -> WorkspaceResponse:
+    await set_user(conn, str(user.id))
+    # Generate the id in the API so we can add the creator's membership by id
+    # without an RLS-gated SELECT (the workspace SELECT is gated on
+    # `is_workspace_member`, so the row is only visible once the membership
+    # exists, and the membership insert needs the id). `INSERT ... RETURNING`
+    # on `workspaces` under RLS also mis-evaluates the policy, so we insert
+    # plainly and read back by id after the membership is in place.
+    workspace_id = uuid.uuid4()
+    try:
+        await conn.execute(
+            "INSERT INTO workspaces (id, name, slug, created_by) "
+            "VALUES ($1, $2, $3, $4)",
+            workspace_id,
+            body.name,
+            body.slug,
+            str(user.id),
+        )
+        await conn.execute(
+            "INSERT INTO workspace_members (workspace_id, user_id, role) "
+            "VALUES ($1, $2, 'owner')",
+            workspace_id,
+            user.id,
+        )
+    except DataError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Workspace slug already exists.",
+        ) from exc
+    row = await conn.fetchrow(
+        "SELECT id, name, slug, created_at::text, updated_at::text "
+        "FROM workspaces WHERE id = $1",
+        workspace_id,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Workspace not created."
+        )
+    return WorkspaceResponse(
+        id=str(row["id"]),
+        name=str(row["name"]),
+        slug=str(row["slug"]),
+        role="owner",
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/members",
+    response_model=list[MemberResponse],
+    tags=["workspaces"],
+)
+async def list_members(
+    workspace_id: str,
+    user: AuthDep,
+    conn: DbDep,
+) -> list[MemberResponse]:
+    await set_user(conn, str(user.id))
+    if not await _require_member(conn, workspace_id, user.id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."
+        )
+    rows = await conn.fetch(
+        f"SELECT {MemberCols} FROM workspace_members WHERE workspace_id = $1 ORDER BY joined_at",
+        workspace_id,
+    )
+    return [
+        MemberResponse(
+            user_id=str(r["user_id"]),
+            email=None,
+            display_name=None,
+            role=str(r["role"]),
+        )
+        for r in rows
+    ]
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/members/{user_id}",
+    response_model=MemberResponse,
+    tags=["workspaces"],
+)
+async def update_member_role(
+    workspace_id: str,
+    user_id: str,
+    body: UpdateMemberRoleRequest,
+    actor: AuthDep,
+    conn: DbDep,
+) -> MemberResponse:
+    await set_user(conn, str(actor.id))
+    if not await _require_member(conn, workspace_id, actor.id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."
+        )
+    try:
+        row = await conn.fetchrow(
+            "UPDATE workspace_members SET role = $1 "
+            "WHERE workspace_id = $2 AND user_id = $3 RETURNING " + MemberCols,
+            body.role,
+            workspace_id,
+            user_id,
+        )
+    except DataError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found."
+        )
+    return MemberResponse(
+        user_id=str(row["user_id"]),
+        email=None,
+        display_name=None,
+        role=str(row["role"]),
+    )

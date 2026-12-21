@@ -159,6 +159,7 @@ async def test_claim_survives_between_statements_under_autocommit() -> None:
     finally:
         await conn.execute("RESET ROLE")
         await conn.execute("SELECT set_config('request.jwt.claim.sub', NULL, false)")
+        await conn.execute("SELECT set_config('request.jwt.claims', NULL, false)")
         await conn.close()
 
     teardown = await _raw_connect()
@@ -191,6 +192,7 @@ async def test_reset_clears_the_claim_for_the_next_request() -> None:
 
         await conn.execute("RESET ROLE")
         await conn.execute("SELECT set_config('request.jwt.claim.sub', NULL, false)")
+        await conn.execute("SELECT set_config('request.jwt.claims', NULL, false)")
         # The identity is what must go. The superuser still sees the row
         # (RLS does not apply to it), which is exactly why the role has to be
         # dropped rather than only the claim.

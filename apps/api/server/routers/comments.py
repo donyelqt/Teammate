@@ -54,6 +54,7 @@ class CommentResponse(BaseModel):
 
 
 class CreateCommentRequest(BaseModel):
+    id: str | None = None  # optional client-supplied id for optimistic round-trip
     body: str = Field(..., min_length=1, max_length=5000)
 
 
@@ -94,7 +95,9 @@ async def create_comment(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     try:
         row = await conn.fetchrow(
-            f"INSERT INTO comments (card_id, author_id, body) VALUES ($1, $2, $3) RETURNING {Cols}",
+            "INSERT INTO comments (id, card_id, author_id, body) "
+            f"VALUES ($1, $2, $3, $4) RETURNING {Cols}",
+            body.id or str(__import__("uuid").uuid4()),
             card_id,
             str(user.id),
             body.body,

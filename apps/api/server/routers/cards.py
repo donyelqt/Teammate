@@ -55,6 +55,7 @@ class CardResponse(BaseModel):
 
 
 class CreateCardRequest(BaseModel):
+    id: str | None = None  # optional client-supplied id for optimistic round-trip
     title: str = Field(..., min_length=1, max_length=300)
     description: str = Field(default="")
     position: int = Field(default=0)
@@ -164,9 +165,10 @@ async def create_card(
     try:
         row = await conn.fetchrow(
             "INSERT INTO cards "
-            "(list_id, title, description, position, assignee_ids, due_at, labels, created_by) "
-            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+            "(id, list_id, title, description, position, assignee_ids, due_at, labels, created_by) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
             f"RETURNING {CardCols}",
+            body.id or str(__import__('uuid').uuid4()),
             list_id,
             body.title,
             body.description,

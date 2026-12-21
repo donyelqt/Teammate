@@ -17,7 +17,7 @@ from .core.config import reset_request_env, set_request_env
 from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import setup_logging
-from .routers import activity, boards, cards, comments
+from .routers import activity, boards, cards, comments, lists, presence, workspaces
 
 log = logging.getLogger("teammate.main")
 
@@ -86,4 +86,7 @@ app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
 app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
 app.include_router(activity.router, prefix="/api/v1", tags=["activity"])
+app.include_router(lists.router, prefix="/api/v1", tags=["lists"])
+app.include_router(workspaces.router, prefix="/api/v1", tags=["workspaces"])
+app.include_router(presence.router, prefix="/api/v1", tags=["presence"])
 app.include_router(health_router)
