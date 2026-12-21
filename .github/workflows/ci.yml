@@ -433,9 +433,11 @@ jobs:
             docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
           ' 'supabase start --exclude mailpit'
 
-      # Point the web app at the local Supabase. .env.local is gitignored,
-      # so it is generated here from the running stack. The web client reads
-      # Supabase directly; the worker URL is irrelevant to this test.
+      # Point the web app at the local Supabase and the local API. .env.local
+      # is gitignored, so it is generated here from the running stack. Since
+      # the web was rewired to route data through the FastAPI backend, the e2e
+      # must also run the API on localhost:8787 (NEXT_PUBLIC_API_URL) or the
+      # board cannot load and the "Synced" state never appears.
       - name: Point web at local Supabase
         run: |
           eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
@@ -475,6 +477,29 @@ jobs:
       # which drives the helper against a throwaway 429-then-200 registry.
       - name: Canary - retry recovers under real 429
         run: bash scripts/canary-retry.sh
+
+      # Start the FastAPI backend on :8787 against the local Supabase (the same
+      # stack the api-test job uses). The web now routes data through it, so it
+      # must be up and healthy before the e2e drives the board.
+      - name: Start local API on :8787
+        working-directory: apps/api
+        env:
+          TEAMMATE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          TEAMMATE_SUPABASE_URL: http://127.0.0.1:54321
+          TEAMMATE_SUPABASE_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long
+        run: |
+          uv sync --frozen
+          # Keep the API alive for the whole job (the web e2e step drives the
+          # board through it). No trap-kill: it must outlive this step.
+          nohup uv run uvicorn server.main:app --host 127.0.0.1 --port 8787 > /tmp/api-e2e.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:8787/health; then
+              echo "api ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::api did not become ready"; tail -50 /tmp/api-e2e.log; exit 1
 
       - name: Run web e2e
         # Retry the whole run (dev server + both specs) through the shared
