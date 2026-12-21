@@ -146,11 +146,17 @@ class _Conn:
             except pg8000.DatabaseError as exc:
                 _translate_error(exc)
 
+    async def commit(self) -> None:
+        """Commit the connection's current transaction."""
+        await asyncio.to_thread(self._conn.commit)
+
+    async def rollback(self) -> None:
+        """Roll back the connection's current transaction."""
+        await asyncio.to_thread(self._conn.rollback)
+
     async def close(self) -> None:
         """Close the underlying pg8000 connection."""
         self._conn.close()
-
-    # -- synchronous workers (run under _db_lock via asyncio.to_thread) --
 
     def _fetch(self, query: str, args: tuple) -> list[dict[str, Any]]:
         cur = self._conn.cursor()
@@ -246,10 +252,20 @@ def open_conn(url: str, *, autocommit: bool = False) -> _Conn:
 
 
 async def get_db(request: Request) -> AsyncIterator[_Conn]:
-    """Yield a per-request connection with the caller's role/claim applied."""
+    """Yield a per-request connection with the caller's role/claim applied.
+
+    Commits the request's writes before closing so they persist; rolls back on
+    exception. Without this, a per-request transaction is discarded on close
+    and every write appears to succeed (RETURNING) but is not persisted.
+    """
     conn = _Conn(await _connect(request))
     try:
         yield conn
+        await conn.commit()
+    except Exception:
+        with contextlib.suppress(Exception):
+            await conn.rollback()
+        raise
     finally:
         try:
             await reset_connection(conn)
