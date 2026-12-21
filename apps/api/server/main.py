@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .core.config import _request_env, get_settings, reset_request_env, set_request_env
+from .core.config import get_settings, reset_request_env, set_request_env
 from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import setup_logging
@@ -90,26 +90,40 @@ app.include_router(health_router)
 
 @app.get("/_diag/env")
 async def _diag_env(request: Request) -> dict:
-    """Temporary diagnostic: reveal what the Worker env and middleware see."""
+    """Temporary diagnostic: reveal how the Worker env exposes secrets."""
     env = request.scope.get("env")
-    keys: list[str] = []
+    info: dict[str, object] = {"type": type(env).__name__ if env is not None else None}
     if env is not None:
-        # _EnvWrapper may not be iterable/dict-like; introspect attributes.
-        keys = [k for k in dir(env) if not k.startswith("_")]
-    has_ctx = _request_env.get() is not None
+        probe: dict[str, object] = {}
+        for key in ("TEAMMATE_SUPABASE_URL", "TEAMMATE_DATABASE_URL"):
+            entry: dict[str, object] = {}
+            try:
+                items = dict(env.items())  # type: ignore[attr-defined]
+                entry["items_has"] = key in items
+                entry["items_val"] = bool(items.get(key))
+            except Exception as e:
+                entry["items_err"] = type(e).__name__
+            try:
+                entry["get_val"] = bool(env.get(key))  # type: ignore[attr-defined]
+            except Exception as e:
+                entry["get_err"] = type(e).__name__
+            try:
+                entry["index_val"] = bool(env[key])  # type: ignore[index]
+            except Exception as e:
+                entry["index_err"] = type(e).__name__
+            entry["attr"] = hasattr(env, key)
+            probe[key] = entry
+        try:
+            info["keys"] = list(dict(env.keys()))[:30]  # type: ignore[attr-defined]
+        except Exception as e:
+            info["keys_err"] = type(e).__name__
+        info["probe"] = probe
     try:
         s = get_settings()
-        resolved: dict[str, object] = {
+        info["settings"] = {
             "supabase_url": bool(s.supabase_url),
             "database_url": bool(s.database_url),
         }
     except Exception as e:
-        resolved = {"error": str(e)[:200]}
-    return {
-        "scope_env_is_none": env is None,
-        "scope_env_type": type(env).__name__ if env is not None else None,
-        "scope_env_attrs_sample": keys[:40],
-        "has_request_env_contextvar": has_ctx,
-        "os_environ_teammate_keys": sorted(k for k in os.environ if k.startswith("TEAMMATE_")),
-        "settings_resolved": resolved,
-    }
+        info["settings"] = {"error": str(e)[:160]}
+    return info
