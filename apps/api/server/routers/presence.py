@@ -1,8 +1,9 @@
 """Presence routes.
 
-Who is editing which card on a board. RLS scopes `card_presence` to the
-caller's workspace memberships, so handlers set the principal and upsert or
-delete the caller's own row only.
+Who is editing which card. RLS scopes `card_presence` to the caller's
+workspace memberships, so handlers set the principal and upsert or delete the
+caller's own rows only. Paths are card-scoped; the board is derivable from the
+card under RLS.
 """
 
 from __future__ import annotations
@@ -26,22 +27,19 @@ class PresenceUpsertRequest(BaseModel):
 
 
 @router.put(
-    "/boards/{board_id}/presence/{card_id}",
+    "/presence/{card_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["presence"],
 )
 async def upsert_presence(
-    board_id: str,
     card_id: str,
     body: PresenceUpsertRequest,
     user: AuthDep,
     conn: DbDep,
 ) -> None:
     await set_user(conn, str(user.id))
-    # RLS scopes card_presence writes to the caller; if the card isn't in a
-    # workspace the caller belongs to, the insert/delete affects zero rows.
     try:
-        result = await conn.execute(
+        await conn.execute(
             "INSERT INTO card_presence (card_id, user_id, editor_session, last_seen) "
             "VALUES ($1, $2, $3, now()) "
             "ON CONFLICT (card_id, user_id, editor_session) "
@@ -54,36 +52,29 @@ async def upsert_presence(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
-    # RLS write policy is per-user; zero rows means the caller can't touch this card.
-    if result is not None and result.endswith("DELETE 0"):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        )
 
 
 @router.delete(
-    "/boards/{board_id}/presence/{card_id}",
+    "/presence/{card_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["presence"],
 )
 async def delete_presence(
-    board_id: str,
     card_id: str,
+    editor_session: str,
     user: AuthDep,
     conn: DbDep,
 ) -> None:
     await set_user(conn, str(user.id))
-    # Delete only this caller's rows on the card; RLS scopes the write.
     try:
-        result = await conn.execute(
-            "DELETE FROM card_presence WHERE card_id = $1 AND user_id = $2",
+        await conn.execute(
+            "DELETE FROM card_presence "
+            "WHERE card_id = $1 AND user_id = $2 AND editor_session = $3",
             card_id,
             user.id,
+            editor_session,
         )
     except DataError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
-    # No editor_session param on the web path; delete all of the caller's rows
-    # for this card to stop editing cleanly.
-    _ = result

@@ -114,14 +114,14 @@ async def test_upsert_and_delete_presence_succeeds(client, seeded) -> None:
     headers = auth_header(OWNER)
     # Upsert an editor row for the owner on the seeded card.
     up = await client.put(
-        f"/api/v1/boards/{seeded['board_id']}/presence/{seeded['card_id']}",
+        f"/api/v1/presence/{seeded['card_id']}",
         json={"editor_session": "session-a"},
         headers=headers,
     )
     assert up.status_code == 204
     # Delete that row.
     deleted = await client.delete(
-        f"/api/v1/boards/{seeded['board_id']}/presence/{seeded['card_id']}",
+        f"/api/v1/presence/{seeded['card_id']}",
         params={"editor_session": "session-a"},
         headers=headers,
     )
@@ -132,7 +132,7 @@ async def test_presence_does_not_cross_workspaces(client, seeded) -> None:
     # OUTSIDER is not a member of the board; their presence write should not
     # land on the card (RLS scopes it).
     up = await client.put(
-        f"/api/v1/boards/{seeded['board_id']}/presence/{seeded['card_id']}",
+        f"/api/v1/presence/{seeded['card_id']}",
         json={"editor_session": "session-x"},
         headers=auth_header(OUTSIDER),
     )
