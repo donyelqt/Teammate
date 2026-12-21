@@ -9,10 +9,10 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .core.config import reset_request_env, set_request_env
+from .core.config import _request_env, get_settings, reset_request_env, set_request_env
 from .core.db import close_db_pool
 from .core.health import router as health_router
 from .core.logging import setup_logging
@@ -78,3 +78,31 @@ app.include_router(cards.router, prefix="/api/v1", tags=["cards"])
 app.include_router(comments.router, prefix="/api/v1", tags=["comments"])
 app.include_router(activity.router, prefix="/api/v1", tags=["activity"])
 app.include_router(health_router)
+
+
+@app.get("/_diag/env")
+async def _diag_env(request: Request) -> dict:
+    """Temporary diagnostic: reveal what the Worker env and middleware see."""
+    env = request.scope.get("env")
+    keys = []
+    if env is not None:
+        try:
+            keys = [str(k) for k in env]
+        except AttributeError:
+            keys = [k for k in dir(env) if not k.startswith("_")]
+    has_ctx = _request_env.get() is not None
+    try:
+        s = get_settings()
+        resolved: dict[str, object] = {
+            "supabase_url": bool(s.supabase_url),
+            "database_url": bool(s.database_url),
+        }
+    except Exception as e:
+        resolved = {"error": str(e)[:200]}
+    return {
+        "scope_env_is_none": env is None,
+        "scope_env_keys_sample": keys[:20],
+        "has_request_env_contextvar": has_ctx,
+        "os_environ_teammate_keys": sorted(k for k in os.environ if k.startswith("TEAMMATE_")),
+        "settings_resolved": resolved,
+    }
