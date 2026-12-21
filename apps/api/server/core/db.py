@@ -286,9 +286,17 @@ async def set_user(conn: _Executable, user_id: str) -> None:
     setting survives for the connection's lifetime; the connection is closed
     per request, so nothing leaks to the next request.
     """
+    # Set both the singular and the full-claim forms of the JWT subject so
+    # `auth.uid()` and policies that read `request.jwt.claims` agree. Some
+    # Supabase setups resolve `auth.uid()` from the JSON `claims` GUC rather
+    # than `request.jwt.claim.sub`; setting only the singular form can leave
+    # an INSERT policy like `created_by = auth.uid()` evaluating against a
+    # different/empty value under RLS.
     await conn.execute(
         "SELECT set_config('role', 'authenticated', false),"
-        " set_config('request.jwt.claim.sub', $1, false)",
+        " set_config('request.jwt.claim.sub', $1, false),"
+        " set_config('request.jwt.claims', jsonb_build_object('sub', $1,"
+        " 'role', 'authenticated')::text, false)",
         user_id,
     )
 
@@ -299,7 +307,8 @@ async def reset_connection(conn: _Executable) -> None:
     with contextlib.suppress(Exception):
         await conn.execute(
             "SELECT set_config('role', NULL, false),"
-            " set_config('request.jwt.claim.sub', NULL, false)"
+            " set_config('request.jwt.claim.sub', NULL, false),"
+            " set_config('request.jwt.claims', NULL, false)"
         )
 
 
