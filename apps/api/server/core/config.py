@@ -95,7 +95,12 @@ def get_settings() -> Settings:
     # use the cached process-env settings so tests that monkeypatch os.environ
     # and call cache_clear() keep working.
     mapping = _request_env.get()
-    settings = _settings_from_mapping(mapping) if mapping is not None else Settings()
+    # The request env holds Worker secrets when the runtime exposes them; otherwise
+    # fall back to os.environ (local/test). Build through the merging helper so
+    # either source is read, and never construct bare Settings() (which would
+    # ignore Worker secrets present only on the Worker env).
+    source: Mapping[str, Any] = mapping if mapping is not None else os.environ
+    settings = _settings_from_mapping(source)
     if not settings.supabase_url and not settings.supabase_jwt_secret:
         raise RuntimeError(
             "TEAMMATE_SUPABASE_URL (and/or TEAMMATE_SUPABASE_JWT_SECRET) "
