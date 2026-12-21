@@ -7,12 +7,6 @@
     "python_workers",
     "python_workers_20250116"
   ],
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "fca6035cf5404cab91392d885c789e56"
-    }
-  ],
   "vars": {
     "LOG_LEVEL": "INFO"
   },
