@@ -493,9 +493,13 @@ jobs:
           TEAMMATE_SUPABASE_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long
         run: |
           uv sync --frozen
+          # Install uvicorn into the venv and launch it directly, not through
+          # `uv run`: the long-lived background process must not hold the uv
+          # cache lock, or the setup-uv post-job cache prune times out.
+          uv pip install --python .venv/bin/python uvicorn
           # Keep the API alive for the whole job (the web e2e step drives the
           # board through it). No trap-kill: it must outlive this step.
-          setsid nohup uv run --with uvicorn uvicorn server.main:app --host 127.0.0.1 --port 8787 > /tmp/api-e2e.log 2>&1 < /dev/null &
+          setsid nohup .venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port 8787 > /tmp/api-e2e.log 2>&1 < /dev/null &
           for i in $(seq 1 60); do
             if curl -sf -o /dev/null http://127.0.0.1:8787/health; then
               echo "api ready after ${i}s"
