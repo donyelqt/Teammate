@@ -44,11 +44,31 @@ _jwks_lock: asyncio.Lock | None = None
 
 
 async def _workers_fetch(url: str) -> Any:
-    """Fetch ``url`` with the Workers ``fetch`` API and return the resolved Response."""
+    """Fetch ``url`` and return an object with a ``text()`` coroutine.
+
+    On Cloudflare Workers this uses the runtime ``fetch`` (the ``js`` bridge).
+    Under CPython/uvicorn (local runs and tests) there is no ``js`` bridge, so
+    fall back to a threaded ``urllib`` request so JWKS retrieval still works
+    outside the Workers runtime. The Worker path is unchanged.
+    """
     try:
         import js  # type: ignore[import-not-found]
-    except ImportError as exc:  # CPython/local: no Workers JS bridge
-        raise RuntimeError("Workers JS bridge unavailable; cannot fetch JWKS") from exc
+    except ImportError:
+        import asyncio as _asyncio
+        import urllib.request
+
+        def _fetch() -> str:
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                return resp.read().decode()
+
+        class _LocalResponse:
+            def __init__(self, body: str) -> None:
+                self._body = body
+
+            async def text(self) -> str:
+                return self._body
+
+        return _LocalResponse(await _asyncio.to_thread(_fetch))
     return await js.globalThis.fetch(url)
 
 
