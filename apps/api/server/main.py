@@ -4,6 +4,7 @@ Routers are mounted under `/api/v1`. The database pool is opened lazily on
 first request and closed on shutdown.
 """
 
+import contextlib
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -40,16 +41,23 @@ class RequestEnvMiddleware:
             # layer exposes them as scope["env"] or not. Secrets are static per
             # deployment, so this is safe to repeat per request.
             if env is not None:
+                candidates: dict[str, object] = {}
                 try:
-                    items = env.items()  # type: ignore[union-attr]
+                    for k, v in env.items():  # type: ignore[union-attr]
+                        candidates[str(k)] = v
                 except (AttributeError, TypeError):
-                    items = [
-                        (k, getattr(env, k))
-                        for k in dir(env)
-                        if not k.startswith("_") and hasattr(env, k)
-                    ]
-                for k, v in items:
-                    if isinstance(k, str) and k.startswith("TEAMMATE_"):
+                    pass
+                # _EnvWrapper may not be dict-like; also read known keys directly.
+                for key in (
+                    "TEAMMATE_DATABASE_URL",
+                    "TEAMMATE_SUPABASE_URL",
+                    "TEAMMATE_SUPABASE_JWT_SECRET",
+                ):
+                    if key not in candidates:
+                        with contextlib.suppress(AttributeError):
+                            candidates[key] = getattr(env, key)
+                for k, v in candidates.items():
+                    if isinstance(k, str) and k.startswith("TEAMMATE_") and v is not None:
                         os.environ[k] = v  # type: ignore[assignment]
             token = set_request_env(env)
             try:
@@ -84,12 +92,10 @@ app.include_router(health_router)
 async def _diag_env(request: Request) -> dict:
     """Temporary diagnostic: reveal what the Worker env and middleware see."""
     env = request.scope.get("env")
-    keys = []
+    keys: list[str] = []
     if env is not None:
-        try:
-            keys = [str(k) for k in env]
-        except AttributeError:
-            keys = [k for k in dir(env) if not k.startswith("_")]
+        # _EnvWrapper may not be iterable/dict-like; introspect attributes.
+        keys = [k for k in dir(env) if not k.startswith("_")]
     has_ctx = _request_env.get() is not None
     try:
         s = get_settings()
@@ -101,7 +107,8 @@ async def _diag_env(request: Request) -> dict:
         resolved = {"error": str(e)[:200]}
     return {
         "scope_env_is_none": env is None,
-        "scope_env_keys_sample": keys[:20],
+        "scope_env_type": type(env).__name__ if env is not None else None,
+        "scope_env_attrs_sample": keys[:40],
         "has_request_env_contextvar": has_ctx,
         "os_environ_teammate_keys": sorted(k for k in os.environ if k.startswith("TEAMMATE_")),
         "settings_resolved": resolved,
