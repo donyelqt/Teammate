@@ -158,14 +158,18 @@ async def list_members(
     conn: DbDep,
 ) -> list[MemberResponse]:
     await set_user(conn, str(user.id))
-    if not await _require_member(conn, workspace_id, user.id):
+    try:
+        rows = await conn.fetch(
+            f"SELECT {MemberCols} FROM workspace_members "
+            "WHERE workspace_id = $1 ORDER BY joined_at",
+            workspace_id,
+        )
+    except DataError:
+        rows = []
+    if not rows and not await _require_member(conn, workspace_id, user.id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."
         )
-    rows = await conn.fetch(
-        f"SELECT {MemberCols} FROM workspace_members WHERE workspace_id = $1 ORDER BY joined_at",
-        workspace_id,
-    )
     return [
         MemberResponse(
             user_id=str(r["user_id"]),

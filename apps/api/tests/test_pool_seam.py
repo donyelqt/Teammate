@@ -13,12 +13,15 @@ the `uuid[]` coercion both failed.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 
+import httpx
 import jwt
 
 from server.core.db import Conn, open_conn, set_user
+from server.main import app
 
 JWT_SECRET = os.environ.get(
     "TEAMMATE_SUPABASE_JWT_SECRET", "test-only-not-a-real-secret-32-characters"
@@ -206,3 +209,49 @@ async def test_reset_clears_the_claim_for_the_next_request() -> None:
         await plant.destroy(teardown)
     finally:
         await teardown.close()
+
+
+async def test_pool_keeps_principals_isolated_across_concurrent_requests() -> None:
+    """Real app + real pool: one request's principal never leaks to the next.
+
+    Owner and outsider hit the board-cards endpoint concurrently through the
+    production dependency (no override). Every owner call must see the card and
+    every outsider call must get 404, so a reused connection cannot carry the
+    previous caller's role or JWT claim into another caller's request.
+    """
+    plant = _Plant()
+    admin = await _raw_connect()
+    try:
+        await _ensure_owner(admin)
+        await plant.create(admin, assignees=[])
+    finally:
+        await admin.close()
+
+    owner_headers = {"Authorization": f"Bearer {_token(OWNER)}"}
+    outsider_headers = {"Authorization": f"Bearer {_token(OUTSIDER)}"}
+    url = f"/api/v1/boards/{plant.board_id}/cards"
+
+    async def call(
+        client: httpx.AsyncClient, headers: dict[str, str], *, expect: int
+    ) -> None:
+        response = await client.get(url, headers=headers)
+        assert response.status_code == expect, response.text
+
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://api.local"
+        ) as client:
+            # Warm the pool before the concurrent burst so requests reuse warm
+            # connections and race for them.
+            await call(client, owner_headers, expect=200)
+            await call(client, outsider_headers, expect=404)
+            await asyncio.gather(
+                *(call(client, owner_headers, expect=200) for _ in range(10)),
+                *(call(client, outsider_headers, expect=404) for _ in range(10)),
+            )
+    finally:
+        teardown = await _raw_connect()
+        try:
+            await plant.destroy(teardown)
+        finally:
+            await teardown.close()
