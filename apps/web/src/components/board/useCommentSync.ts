@@ -51,20 +51,13 @@ export function useCommentSync({
       const supabase = createClient();
       const repo = createCommentRepository(createAuthedApiClient(supabase));
       try {
-        // The API exposes comments per card; fetch each and merge into one
-        // hydrated state keyed by card.
-        const perCard: { cardId: CardId; comments: CardComment[] }[] = [];
-        for (const cardId of cardIds) {
-          const comments = await repo.list(cardId);
-          perCard.push({ cardId, comments });
-        }
-        dispatchComments({ type: "hydrate", cardIds, comments: perCard.flatMap((p) => p.comments) });
-        // Per-card grouping is preserved by the reducer's cardIds index; the
-        // flat list above is what the existing hydrate contract expects.
-      } catch {
-      }
+        // One request for the whole board: the API filters by the board's
+        // cards under RLS, so this replaces the per-card fan-out.
+        const comments = await repo.listForBoard(boardId);
+        dispatchComments({ type: "hydrate", cardIds, comments });
+      } catch {}
     },
-    [],
+    [boardId],
   );
 
   const onAddComment = useCallback(
