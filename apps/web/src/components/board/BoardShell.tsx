@@ -1,6 +1,6 @@
  "use client";
  
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import {
   isCardId,
@@ -148,6 +148,18 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<WorkspaceId | null>(
     null,
   );
+  const cardsByList = useMemo(() => {
+    const grouped = new Map<ListId, Card[]>();
+    for (const card of cardState.cards) {
+      const bucket = grouped.get(card.list_id);
+      if (bucket) bucket.push(card);
+      else grouped.set(card.list_id, [card]);
+    }
+    for (const bucket of grouped.values()) {
+      bucket.sort((a, b) => a.position - b.position);
+    }
+    return grouped;
+  }, [cardState.cards]);
   const {
     commentState,
     setUserId,
@@ -506,9 +518,7 @@ try {
       <main id="main" className="flex-1 overflow-x-auto">
         <div className="flex items-start gap-4 px-5 py-6 sm:px-7">
           {lists.map((list) => {
-            const cards = cardState.cards.filter(
-              (card) => card.list_id === list.id,
-            );
+            const cards = cardsByList.get(list.id) ?? [];
             return (
               <section
                 key={list.id}
