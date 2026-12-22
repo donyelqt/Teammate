@@ -53,12 +53,15 @@ async def list_lists(
     conn: DbDep,
 ) -> list[ListResponse]:
     await set_user(conn, str(user.id))
-    if not await _board_visible(conn, board_id):
+    try:
+        rows = await conn.fetch(
+            f"SELECT {ListCols} FROM lists WHERE board_id = $1 ORDER BY position",
+            board_id,
+        )
+    except DataError:
+        rows = []
+    if not rows and not await _board_visible(conn, board_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Board not found."
         )
-    rows = await conn.fetch(
-        f"SELECT {ListCols} FROM lists WHERE board_id = $1 ORDER BY position",
-        board_id,
-    )
     return [ListResponse.model_validate(stringify(dict(r))) for r in rows]

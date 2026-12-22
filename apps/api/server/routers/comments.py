@@ -78,15 +78,18 @@ async def list_board_comments(
     conn: DbDep,
 ) -> list[CommentResponse]:
     await set_user(conn, str(user.id))
-    if not await _board_with_cards_visible(conn, board_id):
+    try:
+        rows = await conn.fetch(
+            f"SELECT {Cols} FROM comments "
+            "WHERE card_id IN ("
+            "SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = $1"
+            ") ORDER BY card_id, created_at",
+            board_id,
+        )
+    except DataError:
+        rows = []
+    if not rows and not await _board_with_cards_visible(conn, board_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
-    rows = await conn.fetch(
-        f"SELECT {Cols} FROM comments "
-        "WHERE card_id IN ("
-        "SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = $1"
-        ") ORDER BY card_id, created_at",
-        board_id,
-    )
     return [CommentResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
@@ -101,12 +104,15 @@ async def list_comments(
     conn: DbDep,
 ) -> list[CommentResponse]:
     await set_user(conn, str(user.id))
-    if not await _card_visible(conn, card_id):
+    try:
+        rows = await conn.fetch(
+            f"SELECT {Cols} FROM comments WHERE card_id = $1 ORDER BY created_at",
+            card_id,
+        )
+    except DataError:
+        rows = []
+    if not rows and not await _card_visible(conn, card_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
-    rows = await conn.fetch(
-        f"SELECT {Cols} FROM comments WHERE card_id = $1 ORDER BY created_at",
-        card_id,
-    )
     return [CommentResponse.model_validate(stringify(dict(r))) for r in rows]
 
 

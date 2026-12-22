@@ -111,17 +111,20 @@ async def list_cards_in_board(
     conn: DbDep,
 ) -> list[CardResponse]:
     await set_user(conn, str(user.id))
-    if not await _board_visible(conn, board_id):
+    try:
+        rows = await conn.fetch(
+            "SELECT c.id, c.list_id, c.title, c.description, c.position, "
+            "c.assignee_ids, c.due_at::text, c.labels, c.archived_at::text, "
+            "c.created_by, c.created_at::text, c.updated_at::text "
+            "FROM cards c JOIN lists l ON l.id = c.list_id "
+            "WHERE l.board_id = $1 "
+            "ORDER BY l.position, c.position",
+            board_id,
+        )
+    except DataError:
+        rows = []
+    if not rows and not await _board_visible(conn, board_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
-    rows = await conn.fetch(
-        "SELECT c.id, c.list_id, c.title, c.description, c.position, "
-        "c.assignee_ids, c.due_at::text, c.labels, c.archived_at::text, "
-        "c.created_by, c.created_at::text, c.updated_at::text "
-        "FROM cards c JOIN lists l ON l.id = c.list_id "
-        "WHERE l.board_id = $1 "
-        "ORDER BY l.position, c.position",
-        board_id,
-    )
     return [CardResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
@@ -137,12 +140,15 @@ async def list_cards_in_list(
     conn: DbDep,
 ) -> list[CardResponse]:
     await set_user(conn, str(user.id))
-    if not await _list_visible(conn, list_id):
+    try:
+        rows = await conn.fetch(
+            f"SELECT {CardCols} FROM cards WHERE list_id = $1 ORDER BY position",
+            list_id,
+        )
+    except DataError:
+        rows = []
+    if not rows and not await _list_visible(conn, list_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
-    rows = await conn.fetch(
-        f"SELECT {CardCols} FROM cards WHERE list_id = $1 ORDER BY position",
-        list_id,
-    )
     return [CardResponse.model_validate(stringify(dict(r))) for r in rows]
 
 
@@ -199,10 +205,6 @@ async def update_card(
     conn: DbDep,
 ) -> CardResponse:
     await set_user(conn, str(user.id))
-    existing = await _get_card(conn, card_id)
-    if existing is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
-
     sets: list[str] = []
     args: list[object] = []
     for field in (
@@ -221,6 +223,9 @@ async def update_card(
         args.append(value)
 
     if not sets:
+        existing = await _get_card(conn, card_id)
+        if existing is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
         return CardResponse.model_validate(stringify(dict(existing)))
 
     try:
@@ -229,6 +234,10 @@ async def update_card(
             card_id,
             *args,
         )
+    except DataError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
+        ) from None
     except PostgresError as exc:
         log.warning("update_card failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

@@ -15,8 +15,10 @@ RLS: each request steps into the ``authenticated`` role and sets
 ``request.jwt.claim.sub`` to the caller, so Supabase policies (keyed off
 ``auth.uid()``) gate every query. A direct ``authenticated`` connection is
 impossible (that role is not login-capable) and connecting as the postgres
-role bypasses RLS. The connection is per-request and closed afterwards, so no
-principal leaks to the next request.
+role bypasses RLS. On the Worker path the connection is closed after the
+request. On the local direct path a warm connection is borrowed from a small
+pool and its role/claims are cleared before every request, so no principal
+leaks to the next request.
 
 pg8000 is synchronous and the Worker event loop must not block on it, so every
 call runs on a worker thread under a per-connection ``asyncio.Lock``. Each
@@ -122,6 +124,8 @@ class _Conn:
         self._has_writes = False
 
     async def fetch(self, query: str, *args: Any) -> list[dict[str, Any]]:
+        if _is_write(query):
+            self._has_writes = True
         async with self._lock:
             try:
                 return await asyncio.to_thread(self._fetch, query, args)
@@ -161,15 +165,21 @@ class _Conn:
         """True when this connection executed an INSERT/UPDATE/DELETE."""
         return self._has_writes
 
+    def reset_writes(self) -> None:
+        """Forget write tracking for a fresh request on a pooled connection."""
+        self._has_writes = False
+
     async def commit(self) -> None:
         """Commit the connection's current transaction."""
         async with self._lock:
             await asyncio.to_thread(self._conn.commit)
+            self._has_writes = False
 
     async def rollback(self) -> None:
         """Roll back the connection's current transaction."""
         async with self._lock:
             await asyncio.to_thread(self._conn.rollback)
+            self._has_writes = False
 
     async def close(self) -> None:
         """Close the underlying pg8000 connection."""
@@ -226,8 +236,10 @@ async def _connect(request: Request) -> pg8000.Connection:
     env = request.scope.get("env")
     hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
     if hyperdrive is not None:
-        # Cloudflare Hyperdrive supplies pooled connection parameters.
-        conn = pg8000.connect(
+        # Cloudflare Hyperdrive supplies pooled connection parameters. The
+        # handshake is synchronous pg8000 I/O, so run it off the event loop.
+        conn = await asyncio.to_thread(
+            pg8000.connect,
             user=hyperdrive.user,
             host=hyperdrive.host,
             port=int(hyperdrive.port),
@@ -239,7 +251,7 @@ async def _connect(request: Request) -> pg8000.Connection:
     # Local/dev: direct connection (no Hyperdrive binding).
     if not settings.database_url:
         raise RuntimeError("database is not configured (no HYPERDRIVE, no TEAMMATE_DATABASE_URL)")
-    return _parse_direct_url(settings.database_url)
+    return await asyncio.to_thread(_parse_direct_url, settings.database_url)
 
 
 def _use_numeric(conn: pg8000.Connection) -> None:
@@ -271,10 +283,10 @@ def open_conn(url: str, *, autocommit: bool = False) -> _Conn:
 
 _direct_pool: asyncio.Queue[_Conn] | None = None
 _pool_lock = asyncio.Lock()
-_POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "8")))
+_POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "16")))
 
 
-async def _connect_direct() -> pg8000.Connection:
+def _connect_direct() -> pg8000.Connection:
     settings = get_settings()
     if not settings.database_url:
         raise RuntimeError("database is not configured (no TEAMMATE_DATABASE_URL)")
@@ -286,38 +298,59 @@ async def _get_direct_pool() -> asyncio.Queue[_Conn]:
     global _direct_pool
     async with _pool_lock:
         if _direct_pool is None:
+            raw = await asyncio.gather(
+                *(asyncio.to_thread(_connect_direct) for _ in range(_POOL_SIZE)),
+                return_exceptions=True,
+            )
             queue: asyncio.Queue[_Conn] = asyncio.Queue()
-            for _ in range(_POOL_SIZE):
-                queue.put_nowait(_Conn(await _connect_direct()))
+            error: BaseException | None = None
+            for item in raw:
+                if isinstance(item, BaseException):
+                    if error is None:
+                        error = item
+                else:
+                    queue.put_nowait(_Conn(item))
+            if error is not None:
+                while not queue.empty():
+                    with contextlib.suppress(Exception):
+                        await queue.get_nowait().close()
+                raise error
             _direct_pool = queue
         return _direct_pool
 
 
 async def _acquire_direct() -> _Conn:
-    """Take a warm connection, or open one if the pool is exhausted."""
+    """Take a warm connection, or open one if the pool is exhausted.
+
+    The session is reset before handoff. A pooled connection whose reset fails
+    is closed and replaced with a fresh one, so a stale role/claim can never
+    reach the next request.
+    """
     queue = await _get_direct_pool()
     try:
         conn = queue.get_nowait()
     except asyncio.QueueEmpty:
-        conn = _Conn(await _connect_direct())
+        conn = _Conn(await asyncio.to_thread(_connect_direct))
+        conn.reset_writes()
+        return conn
     try:
-        # Fresh session per request: clear any leaked role/claims from a prior
-        # user so RLS can never see a previous principal on a reused connection.
         await reset_connection(conn)
     except Exception:
         with contextlib.suppress(Exception):
             await conn.close()
-        raise
+        conn = _Conn(await asyncio.to_thread(_connect_direct))
+    conn.reset_writes()
     return conn
 
 
 async def _release_direct(conn: _Conn) -> None:
-    """Return a connection to the pool (session already reset on acquire)."""
-    queue = await _get_direct_pool()
-    if queue.qsize() < _POOL_SIZE:
-        queue.put_nowait(conn)
+    """Return a clean connection to the pool, or close it if the pool is full."""
+    pool = _direct_pool
+    if pool is not None and pool.qsize() < _POOL_SIZE:
+        pool.put_nowait(conn)
     else:
-        await conn.close()
+        with contextlib.suppress(Exception):
+            await conn.close()
 
 
 async def get_db(request: Request) -> AsyncIterator[_Conn]:
@@ -329,8 +362,10 @@ async def get_db(request: Request) -> AsyncIterator[_Conn]:
     platform pools underneath.
 
     Commits the request's writes before returning so they persist; rolls back on
-    exception. The connection's session is cleared on release, so no principal
-    leaks to the next borrower.
+    exception. The direct path always ends the transaction (commit for writes,
+    rollback for reads) so pooled connections never sit idle in transaction, and
+    resets the session before the next handoff. A connection whose rollback
+    fails is closed instead of returned to the pool.
     """
     env = request.scope.get("env")
     hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
@@ -340,7 +375,7 @@ async def get_db(request: Request) -> AsyncIterator[_Conn]:
             yield conn
             if conn.has_writes:
                 await conn.commit()
-        except Exception:
+        except BaseException:
             with contextlib.suppress(Exception):
                 await conn.rollback()
             raise
@@ -348,16 +383,25 @@ async def get_db(request: Request) -> AsyncIterator[_Conn]:
             await conn.close()
         return
     conn = await _acquire_direct()
+    healthy = True
     try:
         yield conn
         if conn.has_writes:
             await conn.commit()
-    except Exception:
-        with contextlib.suppress(Exception):
+        else:
             await conn.rollback()
+    except BaseException:
+        try:
+            await conn.rollback()
+        except BaseException:
+            healthy = False
         raise
     finally:
-        await _release_direct(conn)
+        if healthy:
+            await _release_direct(conn)
+        else:
+            with contextlib.suppress(Exception):
+                await conn.close()
 
 
 class _Executable(Protocol):
@@ -370,8 +414,9 @@ async def set_user(conn: _Executable, user_id: str) -> None:
     """Step into the authenticated role with the caller's subject claim.
 
     Must run before any RLS-gated query. Session scope (``false``) so the
-    setting survives for the connection's lifetime; the connection is closed
-    per request, so nothing leaks to the next request.
+    setting survives across the statements of one request; the session is
+    reset before a pooled connection is reused, and Worker connections are
+    closed after the request.
     """
     # Set both the singular and the full-claim forms of the JWT subject so
     # `auth.uid()` and policies that read `request.jwt.claims` agree. Some
@@ -389,14 +434,16 @@ async def set_user(conn: _Executable, user_id: str) -> None:
 
 
 async def reset_connection(conn: _Executable) -> None:
-    """Clear the role/claim before closing. Best-effort; errors are swallowed
-    because the connection is closed immediately after anyway."""
-    with contextlib.suppress(Exception):
-        await conn.execute(
-            "SELECT set_config('role', NULL, false),"
-            " set_config('request.jwt.claim.sub', NULL, false),"
-            " set_config('request.jwt.claims', NULL, false)"
-        )
+    """Clear the role/claim in one atomic statement.
+
+    Raises on failure so the pool can discard the connection instead of
+    handing a previous principal's session to the next request.
+    """
+    await conn.execute(
+        "SELECT set_config('role', NULL, false),"
+        " set_config('request.jwt.claim.sub', NULL, false),"
+        " set_config('request.jwt.claims', NULL, false)"
+    )
 
 
 async def ping_db(request: Request) -> None:
