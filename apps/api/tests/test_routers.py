@@ -222,6 +222,24 @@ async def test_list_comments_rejects_non_member(client, seeded) -> None:
     assert response.status_code == 404
 
 
+async def test_list_board_comments_succeeds_for_member(client, seeded) -> None:
+    response = await client.get(
+        f"/api/v1/boards/{seeded['board_id']}/comments",
+        headers=auth_header(MEMBER),
+    )
+    assert response.status_code == 200
+    comments = response.json()
+    assert any(c["id"] == seeded["comment_id"] for c in comments)
+
+
+async def test_list_board_comments_rejects_non_member(client, seeded) -> None:
+    response = await client.get(
+        f"/api/v1/boards/{seeded['board_id']}/comments",
+        headers=auth_header(OUTSIDER),
+    )
+    assert response.status_code == 404
+
+
 async def test_create_comment_succeeds_for_member(client, seeded) -> None:
     response = await client.post(
         f"/api/v1/cards/{seeded['card_id']}/comments",
