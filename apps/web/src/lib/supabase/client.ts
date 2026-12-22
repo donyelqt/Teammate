@@ -1,9 +1,14 @@
 import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readPublicEnvSafe } from "../env";
 
-export function createClient() {
-  const { supabaseUrl, supabaseAnonKey } = readPublicEnvSafe();
+let client: SupabaseClient<any, "public"> | undefined;
 
-  return createBrowserClient(supabaseUrl, supabaseAnonKey);
+export function createClient() {
+  if (client === undefined) {
+    const { supabaseUrl, supabaseAnonKey } = readPublicEnvSafe();
+    client = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  }
+  return client;
 }
