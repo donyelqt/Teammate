@@ -19,9 +19,9 @@ role bypasses RLS. The connection is per-request and closed afterwards, so no
 principal leaks to the next request.
 
 pg8000 is synchronous and the Worker event loop must not block on it, so every
-call runs on a worker thread under an ``asyncio.Lock`` (serialized), matching
-Cloudflare's guidance that synchronous socket operations must not run
-concurrently on the event loop.
+call runs on a worker thread under a per-connection ``asyncio.Lock``. Each
+request owns its own connection, so separate requests do not serialize on each
+other while statements on one connection still run in order.
 
 asyncpg-style ``$1`` placeholders and dict rows are preserved so the routers
 need no SQL changes. pg8000 errors are surfaced as DataError /
@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 from collections.abc import AsyncIterator, Iterable
 from typing import Any, NoReturn, Protocol
 
@@ -41,10 +42,6 @@ from fastapi import Request
 
 from .config import get_settings
 
-# One lock serializes all database work per worker. pg8000 is synchronous, so
-# the lock prevents concurrent socket use from interleaving on the event loop.
-_db_lock = asyncio.Lock()
-
 # asyncpg positional placeholders ($1, $2, ...) are used verbatim; pg8000 is
 # switched to numeric paramstyle so they bind by number, like asyncpg.
 
@@ -52,6 +49,11 @@ _db_lock = asyncio.Lock()
 def _dicts(description: Any, rows: Iterable[tuple]) -> list[dict[str, Any]]:
     cols = [d[0] for d in description] if description else []
     return [dict(zip(cols, row, strict=True)) for row in rows]
+
+
+def _is_write(query: str) -> bool:
+    parts = query.split(None, 1)
+    return bool(parts) and parts[0].upper() in {"INSERT", "UPDATE", "DELETE"}
 
 
 # --- pg8000 error aliases, mirroring the asyncpg names the routers catch ---
@@ -116,16 +118,20 @@ class _Conn:
 
     def __init__(self, conn: pg8000.Connection) -> None:
         self._conn = conn
+        self._lock = asyncio.Lock()
+        self._has_writes = False
 
     async def fetch(self, query: str, *args: Any) -> list[dict[str, Any]]:
-        async with _db_lock:
+        async with self._lock:
             try:
                 return await asyncio.to_thread(self._fetch, query, args)
             except pg8000.DatabaseError as exc:
                 _translate_error(exc)
 
     async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
-        async with _db_lock:
+        if _is_write(query):
+            self._has_writes = True
+        async with self._lock:
             try:
                 return await asyncio.to_thread(self._fetchrow, query, args)
             except pg8000.DatabaseError as exc:
@@ -133,30 +139,42 @@ class _Conn:
 
     async def fetchval(self, query: str, *args: Any) -> Any:
         """Return the first column of the first row, or None (asyncpg.fetchval)."""
-        async with _db_lock:
+        if _is_write(query):
+            self._has_writes = True
+        async with self._lock:
             try:
                 return await asyncio.to_thread(self._fetchval, query, args)
             except pg8000.DatabaseError as exc:
                 _translate_error(exc)
 
     async def execute(self, query: str, *args: Any) -> str:
-        async with _db_lock:
+        if _is_write(query):
+            self._has_writes = True
+        async with self._lock:
             try:
                 return await asyncio.to_thread(self._execute, query, args)
             except pg8000.DatabaseError as exc:
                 _translate_error(exc)
 
+    @property
+    def has_writes(self) -> bool:
+        """True when this connection executed an INSERT/UPDATE/DELETE."""
+        return self._has_writes
+
     async def commit(self) -> None:
         """Commit the connection's current transaction."""
-        await asyncio.to_thread(self._conn.commit)
+        async with self._lock:
+            await asyncio.to_thread(self._conn.commit)
 
     async def rollback(self) -> None:
         """Roll back the connection's current transaction."""
-        await asyncio.to_thread(self._conn.rollback)
+        async with self._lock:
+            await asyncio.to_thread(self._conn.rollback)
 
     async def close(self) -> None:
         """Close the underlying pg8000 connection."""
-        self._conn.close()
+        async with self._lock:
+            self._conn.close()
 
     def _fetch(self, query: str, args: tuple) -> list[dict[str, Any]]:
         cur = self._conn.cursor()
@@ -251,26 +269,95 @@ def open_conn(url: str, *, autocommit: bool = False) -> _Conn:
     return _Conn(conn)
 
 
-async def get_db(request: Request) -> AsyncIterator[_Conn]:
-    """Yield a per-request connection with the caller's role/claim applied.
+_direct_pool: asyncio.Queue[_Conn] | None = None
+_pool_lock = asyncio.Lock()
+_POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "8")))
 
-    Commits the request's writes before closing so they persist; rolls back on
-    exception. Without this, a per-request transaction is discarded on close
-    and every write appears to succeed (RETURNING) but is not persisted.
+
+async def _connect_direct() -> pg8000.Connection:
+    settings = get_settings()
+    if not settings.database_url:
+        raise RuntimeError("database is not configured (no TEAMMATE_DATABASE_URL)")
+    return _parse_direct_url(settings.database_url)
+
+
+async def _get_direct_pool() -> asyncio.Queue[_Conn]:
+    """Lazily create the pool of warm direct connections for the local path."""
+    global _direct_pool
+    async with _pool_lock:
+        if _direct_pool is None:
+            queue: asyncio.Queue[_Conn] = asyncio.Queue()
+            for _ in range(_POOL_SIZE):
+                queue.put_nowait(_Conn(await _connect_direct()))
+            _direct_pool = queue
+        return _direct_pool
+
+
+async def _acquire_direct() -> _Conn:
+    """Take a warm connection, or open one if the pool is exhausted."""
+    queue = await _get_direct_pool()
+    try:
+        conn = queue.get_nowait()
+    except asyncio.QueueEmpty:
+        conn = _Conn(await _connect_direct())
+    try:
+        # Fresh session per request: clear any leaked role/claims from a prior
+        # user so RLS can never see a previous principal on a reused connection.
+        await reset_connection(conn)
+    except Exception:
+        with contextlib.suppress(Exception):
+            await conn.close()
+        raise
+    return conn
+
+
+async def _release_direct(conn: _Conn) -> None:
+    """Return a connection to the pool (session already reset on acquire)."""
+    queue = await _get_direct_pool()
+    if queue.qsize() < _POOL_SIZE:
+        queue.put_nowait(conn)
+    else:
+        await conn.close()
+
+
+async def get_db(request: Request) -> AsyncIterator[_Conn]:
+    """Yield a connection with the caller's role/claim applied.
+
+    The local/direct path borrows a warm connection from a small pool and resets
+    its session per request, avoiding a ~40ms Postgres handshake per call. The
+    Cloudflare Worker path (Hyperdrive) still opens per request because the
+    platform pools underneath.
+
+    Commits the request's writes before returning so they persist; rolls back on
+    exception. The connection's session is cleared on release, so no principal
+    leaks to the next borrower.
     """
-    conn = _Conn(await _connect(request))
+    env = request.scope.get("env")
+    hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
+    if hyperdrive is not None:
+        conn = _Conn(await _connect(request))
+        try:
+            yield conn
+            if conn.has_writes:
+                await conn.commit()
+        except Exception:
+            with contextlib.suppress(Exception):
+                await conn.rollback()
+            raise
+        finally:
+            await conn.close()
+        return
+    conn = await _acquire_direct()
     try:
         yield conn
-        await conn.commit()
+        if conn.has_writes:
+            await conn.commit()
     except Exception:
         with contextlib.suppress(Exception):
             await conn.rollback()
         raise
     finally:
-        try:
-            await reset_connection(conn)
-        finally:
-            await conn.close()
+        await _release_direct(conn)
 
 
 class _Executable(Protocol):
@@ -326,8 +413,16 @@ async def ping_db(request: Request) -> None:
 
 
 async def close_db_pool() -> None:
-    """No shared pool to close; connections are per-request."""
-    return None
+    """Close and drain the direct pool on shutdown."""
+    global _direct_pool
+    async with _pool_lock:
+        if _direct_pool is None:
+            return
+        while not _direct_pool.empty():
+            conn = await _direct_pool.get()
+            with contextlib.suppress(Exception):
+                await conn.close()
+        _direct_pool = None
 
 
 Conn = _Conn
