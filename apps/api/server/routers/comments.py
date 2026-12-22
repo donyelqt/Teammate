@@ -58,6 +58,38 @@ class CreateCommentRequest(BaseModel):
     body: str = Field(..., min_length=1, max_length=5000)
 
 
+async def _board_with_cards_visible(conn: Conn, board_id: str) -> bool:
+    """True when the caller can see the board under RLS."""
+    try:
+        row = await conn.fetchrow("SELECT 1 FROM boards WHERE id = $1", board_id)
+    except DataError:
+        return False
+    return row is not None
+
+
+@router.get(
+    "/boards/{board_id}/comments",
+    response_model=list[CommentResponse],
+    tags=["comments"],
+)
+async def list_board_comments(
+    board_id: str,
+    user: AuthDep,
+    conn: DbDep,
+) -> list[CommentResponse]:
+    await set_user(conn, str(user.id))
+    if not await _board_with_cards_visible(conn, board_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
+    rows = await conn.fetch(
+        f"SELECT {Cols} FROM comments "
+        "WHERE card_id IN ("
+        "SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = $1"
+        ") ORDER BY card_id, created_at",
+        board_id,
+    )
+    return [CommentResponse.model_validate(stringify(dict(r))) for r in rows]
+
+
 @router.get(
     "/cards/{card_id}/comments",
     response_model=list[CommentResponse],
