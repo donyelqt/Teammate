@@ -327,13 +327,14 @@ async def test_list_activity_succeeds_for_member(client, seeded) -> None:
     assert len(events) <= 50
 
 
-async def test_list_activity_hides_non_member_events(client, seeded) -> None:
+async def test_list_activity_non_member_returns_not_found(client, seeded) -> None:
+    # O3: a non-member's activity request is a clean 404 (the board is not
+    # theirs), not a 200 empty list.
     response = await client.get(
         f"/api/v1/boards/{BOARD_ID}/activity",
         headers=auth_header(OUTSIDER),
     )
-    assert response.status_code == 200
-    assert response.json() == []
+    assert response.status_code == 404
 
 
 # ---------------------------------------------------------------------------

@@ -71,7 +71,10 @@ async def test_health_through_worker() -> None:
     assert response.status_code == 200, f"expected 200, got {response.status_code}"
     body = response.json()
     assert body["version"] == "0.1.0"
-    assert body["checks"]["realtime"] == "up"
+    # O7: realtime reflects reachability; with no Supabase URL in this worker
+    # test env it is "configured" (not probeable), never a hardcoded "up".
+    assert body["checks"]["realtime"] in ("up", "configured")
+    assert body["status"] == "ok"
 
 
 @pytest.mark.asyncio
