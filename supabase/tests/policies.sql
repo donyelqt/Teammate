@@ -586,4 +586,35 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Card presence: writes require workspace membership (migration 006).
+-- A non-member of the card's workspace must not be able to write presence.
+-- ---------------------------------------------------------------------------
+-- The tightened policy must be the active one (not the old permissive one).
+do $$
+declare
+  pol record;
+begin
+  select p.qual, p.with_check into pol
+    from pg_policies p
+   where p.schemaname = 'public'
+     and p.tablename = 'card_presence'
+     and p.policyname = 'card_presence_write';
+  if pol.with_check is null or pol.with_check not like '%workspace_members%' then
+    raise exception 'POLICY TEST FAILED: card_presence_write is not membership-scoped: %', coalesce(pol.with_check, '<null>');
+  end if;
+end;
+$$;
+
+select tests.as_user('44444444-4444-4444-4444-444444444444'); -- no workspace membership at all
+do $$
+begin
+  insert into card_presence (card_id, user_id, editor_session)
+  values ('dddddddd-0000-0000-0000-000000000001', '44444444-4444-4444-4444-444444444444', 'sess-x');
+  raise exception 'POLICY TEST FAILED: non-member wrote presence for a foreign card';
+exception when insufficient_privilege then
+  null; -- expected: RLS WITH CHECK denied the non-member write
+end;
+$$;
+
 rollback;
