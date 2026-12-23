@@ -32,6 +32,7 @@ import {
 } from "@/lib/cards/createGuard";
 import { drainNotice } from "@/lib/cards/drainNotice";
 import { createCardRepository } from "@/lib/cards/cardRepository";
+import { createBoardRepository } from "@/lib/boards/boardRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import { createClient } from "@/lib/supabase/client";
@@ -48,11 +49,7 @@ import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
 import { BoardHeader } from "./BoardHeader";
 import { useCommentSync } from "./useCommentSync";
-import {
-  sortLists,
-  strictParseListRow,
-  type BoardList,
-} from "./listRow";
+import type { BoardList } from "./listRow";
 import { commentsFor } from "@/lib/cards/commentReducer";
 import {
   usePresence,
@@ -170,9 +167,10 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    repositoryRef.current = createCardRepository(
-      createAuthedApiClient(supabase),
-    );
+    const api = createAuthedApiClient(supabase);
+    const cardRepository = createCardRepository(api);
+    repositoryRef.current = cardRepository;
+    const boardRepository = createBoardRepository(api);
 
     const { fresh, stale } = restoreStoredWrites(
       window.localStorage,
@@ -194,32 +192,18 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       }
     }
 
-    const { data: listRows, error: listError } = await supabase
-      .from("lists")
-      .select("id, name, position")
-      .eq("board_id", boardId);
-    if (listError) throw new Error(listError.message);
-
-    const parsedLists = (listRows ?? []).map((row) =>
-      strictParseListRow(row),
-    );
-    const sortedLists = sortLists(parsedLists);
-    setLists(sortedLists);
-    const { data: boardRow } = await supabase
-      .from("boards")
-      .select("name, workspace_id")
-      .eq("id", boardId)
-      .maybeSingle();
-    if (boardRow && typeof boardRow.name === "string" && boardRow.name.length > 0) {
-      setBoardName(boardRow.name);
-    }
-    if (boardRow && isWorkspaceId(boardRow.workspace_id)) {
-      setBoardWorkspaceId(boardRow.workspace_id);
-    }
-    const ids = sortedLists.map((l) => l.id);
+    const [{ name, workspaceId }, lists, boardCards] = await Promise.all([
+      boardRepository.get(boardId),
+      boardRepository.list(boardId),
+      cardRepository.listAll(boardId),
+    ]);
+    setLists(lists);
+    if (typeof name === "string" && name.length > 0) setBoardName(name);
+    if (workspaceId && isWorkspaceId(workspaceId)) setBoardWorkspaceId(workspaceId);
+    const ids = lists.map((l) => l.id);
     listIdsRef.current = ids;
-
-    const cards = await repositoryRef.current.list(boardId, ids);
+    const allowedListIds = new Set(ids);
+    const cards = boardCards.filter((card) => allowedListIds.has(card.list_id));
     dispatch({ type: "hydrate", cards });
 
     const cardIds = cards.map((c) => c.id);

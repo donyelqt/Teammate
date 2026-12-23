@@ -30,6 +30,7 @@ function toCard(row: CardResponse): Card {
 
 interface CardRepository {
   list(boardId: string, listIds: readonly ListId[]): Promise<Card[]>;
+  listAll(boardId: string): Promise<Card[]>;
   create(input: {
     boardId: string;
     id: CardId;
@@ -43,6 +44,19 @@ interface CardRepository {
   delete(cardId: CardId): Promise<void>;
 }
 
+async function fetchBoardCards(
+  api: ApiClient,
+  boardId: string,
+): Promise<Card[]> {
+  const rows = await api.get(
+    `/api/v1/boards/${boardId}/cards`,
+    z.array(CardResponseSchema),
+  );
+  return rows
+    .filter((row) => row.archived_at === null && isListId(row.list_id))
+    .map(toCard);
+}
+
 /**
  * Card persistence over the FastAPI backend. The backend enforces RLS against
  * the caller's Supabase-verified JWT, so the web sends only the access token
@@ -52,17 +66,12 @@ export function createCardRepository(api: ApiClient): CardRepository {
   return {
     async list(boardId: string, listIds: readonly ListId[]): Promise<Card[]> {
       if (listIds.length === 0) return [];
-      const rows = await api.get(
-        `/api/v1/boards/${boardId}/cards`,
-        z.array(CardResponseSchema),
-      );
       const allowed = new Set<ListId>(listIds);
-      return rows
-        .filter(
-          (row) =>
-            row.archived_at === null && isListId(row.list_id) && allowed.has(row.list_id),
-        )
-        .map(toCard);
+      const cards = await fetchBoardCards(api, boardId);
+      return cards.filter((card) => allowed.has(card.list_id));
+    },
+    async listAll(boardId: string): Promise<Card[]> {
+      return fetchBoardCards(api, boardId);
     },
     async create(input: {
       boardId: string;
