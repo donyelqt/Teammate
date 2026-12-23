@@ -474,12 +474,32 @@ async def close_db_pool() -> None:
 
 Conn = _Conn
 
+
+async def fetch_row_optional(
+    conn: Conn,
+    query: str,
+    *args: Any,
+) -> dict[str, Any] | None:
+    """Fetch a single row, or ``None`` when the input is malformed.
+
+    ``DataError`` covers SQLSTATE 22P02/22001 (bad uuid / truncation), which
+    routers treat as "not found". Centralizing the catch here keeps the
+    per-id lookup helpers in the routers free of a repeated try/except while
+    preserving that exact mapping. Write paths that need a different status
+    (400/409) must keep their own handlers and should not use this helper.
+    """
+    try:
+        return await conn.fetchrow(query, *args)
+    except DataError:
+        return None
+
 __all__ = [
     "Conn",
     "DataError",
     "InsufficientPrivilegeError",
     "PostgresError",
     "close_db_pool",
+    "fetch_row_optional",
     "get_db",
     "open_conn",
     "ping_db",

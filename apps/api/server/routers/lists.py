@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, get_db, set_user
+from ..core.db import Conn, DataError, fetch_row_optional, get_db, set_user
 from ..core.serialize import stringify
 
 router = APIRouter()
@@ -35,10 +35,8 @@ class ListResponse(BaseModel):
 
 
 async def _board_visible(conn: Conn, board_id: str) -> bool:
-    try:
-        row = await conn.fetchrow("SELECT 1 FROM boards WHERE id = $1", board_id)
-    except DataError:
-        return False
+    """True when the caller can see the board under RLS."""
+    row = await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_id)
     return row is not None
 
 
