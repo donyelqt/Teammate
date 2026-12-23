@@ -64,6 +64,32 @@ pywrangler dev server/worker.py --port 8787
 
 This starts the Worker on `http://localhost:8787`, wired to the local Supabase instance started by `supabase start`.
 
+## API scaling (direct deployment)
+
+This rule applies to the direct uvicorn deployment (`server.main:app` behind a
+load balancer), not the single-instance Cloudflare Worker, which uses Hyperdrive.
+The ceiling is the **total Postgres connection budget**, `workers × pool size`
+kept under the database's `max_connections` (100 by default), not the query
+plan. Each worker owns its own pool (`TEAMMATE_DB_POOL_SIZE`, default 24).
+
+Measured on the local API (`scripts/harness.py`, 60 VUs, 0% failures) for the
+board-cards endpoint:
+
+| workers | pool | total conns | p95 | throughput |
+|---|---|---|---|---|
+| 1 | 24 | 24 | 675 ms | ~163 req/s |
+| 2 | 24 | 48 | 529 ms | ~243 req/s |
+| **4** | **24** | **96** | **347 ms** | **~300 req/s** |
+| 4 | 32 | 128 | 11.3 s | over budget, collapses |
+| 8 | 24 | 192 | 5.2 s | over budget, degraded |
+| 8 | 8 | 64 | 674 ms | safe but underutilized |
+
+The database alone sustains ~867 queries/s, so the query is not the limit;
+crossing `max_connections` causes connection starvation and a sharp latency
+collapse. Run **~4 workers with pool 24 (96 total)**, and size any change so
+`workers × TEAMMATE_DB_POOL_SIZE < max_connections`. Raising the pool alone
+without counting workers pushes you over the budget and makes things worse.
+
 ## Database
 
 Supabase hosts PostgreSQL. Migrations live in `supabase/migrations/`:
