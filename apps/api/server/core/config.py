@@ -41,6 +41,14 @@ class Settings(BaseSettings):
         default="authenticated",
         description="Expected aud claim in Supabase access tokens.",
     )
+    # Opt-in for HS256 shared-secret verification. When False (default), HS256
+    # tokens are rejected even if a secret is configured, so an asymmetric
+    # (JWKS) deployment cannot accept a forged HS256 token. Local dev that
+    # issues HS256 tokens must set TEAMMATE_ALLOW_HS256=1.
+    allow_hs256: bool = Field(
+        default=False,
+        description="Opt-in to HS256 shared-secret token verification (local dev).",
+    )
 
 
 def _settings_from_mapping(mapping: Any) -> Settings:
