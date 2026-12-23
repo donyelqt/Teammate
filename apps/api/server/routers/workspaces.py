@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, fetch_row_optional
+from ..core.db import Conn, DataError, UniqueViolationError, fetch_row_optional
 from ..core.deps import DbDep
 
 router = APIRouter()
@@ -118,7 +118,9 @@ async def create_workspace(
             workspace_id,
             user.id,
         )
-    except DataError as exc:
+    except (DataError, UniqueViolationError) as exc:
+        # DataError for malformed input; UniqueViolationError for the slug
+        # unique index (SQLSTATE 23505). Both surface as a 409 conflict.
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Workspace slug already exists.",

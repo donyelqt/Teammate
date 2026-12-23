@@ -69,6 +69,10 @@ class InsufficientPrivilegeError(pg8000.DatabaseError):
     """RLS or permission denied (SQLSTATE 42501)."""
 
 
+class UniqueViolationError(pg8000.DatabaseError):
+    """Unique constraint violated (SQLSTATE 23505); routers map to 409."""
+
+
 class PostgresError(pg8000.DatabaseError):
     """Any other server error; routers map it to a 400."""
 
@@ -78,6 +82,7 @@ class PostgresError(pg8000.DatabaseError):
 _PGERROR_ALIASES: dict[str, type[BaseException]] = {
     "22P02": DataError,
     "22001": DataError,
+    "23505": UniqueViolationError,
     "42501": InsufficientPrivilegeError,
     "42502": InsufficientPrivilegeError,
 }
@@ -501,6 +506,7 @@ __all__ = [
     "DataError",
     "InsufficientPrivilegeError",
     "PostgresError",
+    "UniqueViolationError",
     "close_db_pool",
     "fetch_row_optional",
     "get_db",
