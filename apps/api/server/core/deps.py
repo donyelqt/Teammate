@@ -17,10 +17,11 @@ parameter may request it.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 
 from .auth import AuthUser, get_current_user
 from .db import Conn, get_db, set_user
@@ -40,4 +41,20 @@ async def _authed_db(
 DbDep = Annotated[Conn, Depends(_authed_db)]
 
 
-__all__ = ["DbDep"]
+def uuid_or_404(value: str) -> uuid.UUID:
+    """Parse a UUID string, raising 404 if it is not a valid UUID.
+
+    Call this before touching the database: a failed uuid cast aborts the
+    transaction, and a follow-up query then raises 25P02 (500). Validating
+    here keeps the not-found contract for every caller that has one.
+    """
+    try:
+        return uuid.UUID(value)
+    except (ValueError, AttributeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Not found.",
+        ) from exc
+
+
+__all__ = ["DbDep", "uuid_or_404"]

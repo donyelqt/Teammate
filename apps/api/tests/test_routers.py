@@ -12,6 +12,8 @@ just as surely as a broken handler would.
 
 from __future__ import annotations
 
+import pytest
+
 from .conftest import (
     BOARD_ID,
     MEMBER,
@@ -340,3 +342,21 @@ async def test_get_board_malformed_id_returns_not_found(client, seeded) -> None:
         "/api/v1/boards/not-a-uuid", headers=auth_header(MEMBER)
     )
     assert response.status_code in (400, 404)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/boards/not-a-uuid/cards",
+        "/api/v1/boards/not-a-uuid/lists",
+        "/api/v1/boards/not-a-uuid/activity",
+    ],
+)
+async def test_malformed_board_id_on_list_routes_returns_not_found(
+    client, seeded, path: str
+) -> None:
+    # A malformed uuid must not reach SQL as an aborted transaction that turns a
+    # clean not-found into a 500. Each of these routes has a follow-up
+    # visibility query after a DataError, so they were 500s before the fix.
+    response = await client.get(path, headers=auth_header(MEMBER))
+    assert response.status_code == 404

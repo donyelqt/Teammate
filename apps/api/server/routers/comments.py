@@ -8,6 +8,7 @@ RLS on insert). Deletion is allowed for the author or a workspace admin/owner
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,7 +22,7 @@ from ..core.db import (
     PostgresError,
     fetch_row_optional,
 )
-from ..core.deps import DbDep
+from ..core.deps import DbDep, uuid_or_404
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.comments")
@@ -34,7 +35,7 @@ AuthDep = Annotated[AuthUser, Depends(get_current_user)]
 Cols = "id, card_id, author_id, body, created_at::text, updated_at::text"
 
 
-async def _card_visible(conn: Conn, card_id: str) -> bool:
+async def _card_visible(conn: Conn, card_id: uuid.UUID) -> bool:
     """True when the caller can see the card under RLS."""
     return await fetch_row_optional(conn, "SELECT 1 FROM cards WHERE id = $1", card_id) is not None
 
@@ -53,7 +54,7 @@ class CreateCommentRequest(BaseModel):
     body: str = Field(..., min_length=1, max_length=5000)
 
 
-async def _board_with_cards_visible(conn: Conn, board_id: str) -> bool:
+async def _board_with_cards_visible(conn: Conn, board_id: uuid.UUID) -> bool:
     """True when the caller can see the board under RLS."""
     row = await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_id)
     return row is not None
@@ -69,17 +70,18 @@ async def list_board_comments(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CommentResponse]:
+    board_uuid = uuid_or_404(board_id)
     try:
         rows = await conn.fetch(
             f"SELECT {Cols} FROM comments "
             "WHERE card_id IN ("
             "SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = $1"
             ") ORDER BY card_id, created_at",
-            board_id,
+            board_uuid,
         )
     except DataError:
         rows = []
-    if not rows and not await _board_with_cards_visible(conn, board_id):
+    if not rows and not await _board_with_cards_visible(conn, board_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
     return [CommentResponse.model_validate(stringify(dict(r))) for r in rows]
 
@@ -94,14 +96,15 @@ async def list_comments(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CommentResponse]:
+    card_uuid = uuid_or_404(card_id)
     try:
         rows = await conn.fetch(
             f"SELECT {Cols} FROM comments WHERE card_id = $1 ORDER BY created_at",
-            card_id,
+            card_uuid,
         )
     except DataError:
         rows = []
-    if not rows and not await _card_visible(conn, card_id):
+    if not rows and not await _card_visible(conn, card_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     return [CommentResponse.model_validate(stringify(dict(r))) for r in rows]
 
@@ -118,7 +121,8 @@ async def create_comment(
     user: AuthDep,
     conn: DbDep,
 ) -> CommentResponse:
-    if not await _card_visible(conn, card_id):
+    card_uuid = uuid_or_404(card_id)
+    if not await _card_visible(conn, card_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     try:
         row = await conn.fetchrow(

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.deps import DbDep
+from ..core.deps import DbDep, uuid_or_404
 
 log = logging.getLogger("teammate.activity")
 
@@ -48,9 +48,10 @@ async def list_activity(
     user: AuthDep,
     conn: DbDep,
 ) -> list[ActivityEventResponse]:
+    board_uuid = uuid_or_404(board_id)
     rows = await conn.fetch(
         f"SELECT {Cols} FROM activity_events WHERE board_id = $1 ORDER BY id DESC LIMIT 50",
-        board_id,
+        board_uuid,
     )
     out: list[ActivityEventResponse] = []
     for r in rows:
