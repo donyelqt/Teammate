@@ -71,9 +71,11 @@ async def close_pool() -> None:
     process-wide pool to close. Kept as a seam for callers."""
 
 
-def _discard_pool() -> None:
-    """No-op: the adapter opens per-request connections, so there is no
-    process-wide pool to discard. Kept as a seam for callers."""
+async def _discard_pool() -> None:
+    """Close the process-wide direct pool so the test starts clean."""
+    from server.core.db import close_db_pool
+
+    await close_db_pool()
 
 
 async def _seed() -> dict[str, str]:
@@ -154,7 +156,7 @@ async def test_card_routes_serve_uuid_arrays() -> None:
     """
     seeded = await _seed()
 
-    _discard_pool()
+    await _discard_pool()
     headers = {"Authorization": f"Bearer {_token(OUTSIDER)}"}
     owner_headers = {"Authorization": f"Bearer {_token(OWNER)}"}
 

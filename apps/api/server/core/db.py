@@ -36,6 +36,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 from collections.abc import AsyncIterator, Iterable
 from typing import Any, NoReturn, Protocol
 
@@ -53,9 +54,77 @@ def _dicts(description: Any, rows: Iterable[tuple]) -> list[dict[str, Any]]:
     return [dict(zip(cols, row, strict=True)) for row in rows]
 
 
+_WRITE_KEYWORDS = {"INSERT", "UPDATE", "DELETE"}
+
+
 def _is_write(query: str) -> bool:
-    parts = query.split(None, 1)
-    return bool(parts) and parts[0].upper() in {"INSERT", "UPDATE", "DELETE"}
+    """True if the statement is a write, including one behind a leading WITH.
+
+    A top-level ``WITH ... UPDATE/INSERT/DELETE`` (and data-modifying CTEs) is
+    a write even though the first keyword is ``WITH``; missing this would mark
+    the connection as a read and roll it back instead of committing.
+    """
+    stripped = query.lstrip()
+    if not stripped:
+        return False
+    # Walk past a leading WITH and any CTE definitions (name AS (...)) to the
+    # main statement keyword, tracking balanced parentheses so we stop at the
+    # main statement rather than inside a CTE body.
+    kw = stripped
+    if kw.split(None, 1)[0].upper() == "WITH":
+        is_write, kw = _skip_with_ctes(stripped)
+        if is_write:
+            # A data-modifying CTE (INSERT/UPDATE/DELETE inside WITH) writes.
+            return True
+    first = kw.split(None, 1)[0].upper() if kw.split() else ""
+    return first in _WRITE_KEYWORDS
+
+
+def _skip_with_ctes(query: str) -> tuple[bool, str]:
+    """Skip a leading WITH and its CTE list.
+
+    Returns (contains_data_modifying_cte, remainder) where remainder starts at
+    the main statement. A data-modifying CTE (body beginning with INSERT/
+    UPDATE/DELETE) makes the whole statement a write.
+    """
+    rest = query.strip()
+    if not rest.upper().startswith("WITH"):
+        return False, query
+    rest = rest[4:]  # drop WITH
+    # Skip CTE definitions: [RECURSIVE ]name [(cols)] AS ( ... ), repeatedly.
+    while True:
+        rest = rest.lstrip()
+        if rest.upper().startswith("RECURSIVE"):
+            rest = rest[9:].lstrip()
+        # optional CTE name (and column list)
+        m = re.match(r"([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:\([^)]*\))?\s*AS\s*", rest, re.IGNORECASE)
+        if not m:
+            # Not a CTE definition; the remainder is the main statement.
+            return False, rest
+        rest = rest[m.end():]
+        # Skip the balanced parenthesized body, checking if it modifies data.
+        if not rest.startswith("("):
+            return False, rest
+        depth = 0
+        i = 0
+        body_start = i
+        while i < len(rest):
+            if rest[i] == "(":
+                depth += 1
+            elif rest[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            i += 1
+        body = rest[body_start + 1 : i - 1]
+        modifies = bool(body.split(None, 1)) and body.split(None, 1)[0].upper() in _WRITE_KEYWORDS
+        rest = rest[i:]
+        rest = rest.lstrip()
+        if rest.startswith(","):
+            rest = rest[1:].lstrip()
+            continue
+        return modifies, rest
 
 
 # --- pg8000 error aliases, mirroring the asyncpg names the routers catch ---

@@ -42,7 +42,13 @@ INSTANCE_ID = uuid.UUID("00000000-0000-0000-0000-000000000000")
 
 def _token(user_id: uuid.UUID) -> str:
     return jwt.encode(
-        {"sub": str(user_id), "role": "authenticated", "exp": 2**31},
+        {
+            "sub": str(user_id),
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": os.environ.get("TEAMMATE_SUPABASE_URL", ""),
+            "exp": 2**31,
+        },
         JWT_SECRET,
         algorithm="HS256",
     )
@@ -57,6 +63,24 @@ async def _raw_connect() -> Conn:
     return open_conn(DB_URL, autocommit=True)
 
 
+async def test_discard_pool_closes_direct_pool(monkeypatch) -> None:
+    # O8: _discard_pool must actually close the process-wide direct pool, not
+    # be a no-op. Assert it invokes close_db_pool (which drains _direct_pool).
+    from server.core import db as db_module
+
+    calls: list[str] = []
+
+    async def _fake_close() -> None:
+        calls.append("closed")
+        db_module._direct_pool = None
+
+    monkeypatch.setattr(db_module, "close_db_pool", _fake_close)
+
+    await _discard_pool()
+
+    assert calls == ["closed"], "_discard_pool did not close the direct pool"
+
+
 async def _ensure_owner(conn: Conn) -> None:
     await conn.execute(
         "INSERT INTO auth.users"
@@ -69,9 +93,11 @@ async def _ensure_owner(conn: Conn) -> None:
     )
 
 
-def _discard_pool() -> None:
-    """No-op: the adapter opens per-request connections, so there is no
-    process-wide pool to discard. Kept as a seam for callers."""
+async def _discard_pool() -> None:
+    """Close the process-wide direct pool so tests start from a clean slate."""
+    from server.core.db import close_db_pool
+
+    await close_db_pool()
 
 
 def _make_url(seed: uuid.UUID) -> str:
