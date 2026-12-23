@@ -8,6 +8,7 @@ card under RLS.
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -16,6 +17,9 @@ from pydantic import BaseModel, Field
 from ..core.auth import AuthUser, get_current_user
 from ..core.db import DataError
 from ..core.deps import DbDep
+
+log = logging.getLogger("teammate.presence")
+
 
 router = APIRouter()
 
@@ -48,8 +52,10 @@ async def upsert_presence(
             body.editor_session,
         )
     except DataError as exc:
+        log.warning("presence write rejected input: %s", exc)
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid presence request.",
         ) from exc
 
 
@@ -73,6 +79,8 @@ async def delete_presence(
             editor_session,
         )
     except DataError as exc:
+        log.warning("presence delete rejected input: %s", exc)
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid presence request.",
         ) from exc

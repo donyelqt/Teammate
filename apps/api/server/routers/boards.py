@@ -102,7 +102,10 @@ async def create_board(
         ) from exc
     except PostgresError as exc:
         log.warning("create_board failed: %s", exc)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to create board.",
+        ) from exc
     if row is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Board not created.")
     return BoardResponse.model_validate(stringify(dict(row)))
