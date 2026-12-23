@@ -167,9 +167,12 @@ async def list_members(
     conn: DbDep,
 ) -> list[MemberResponse]:
     try:
+        # O2: use the security-definer directory so the roster carries each
+        # member's email/display_name from auth.users; it also returns empty
+        # unless the caller is a member of the workspace.
         rows = await conn.fetch(
-            f"SELECT {MemberCols} FROM workspace_members "
-            "WHERE workspace_id = $1 ORDER BY joined_at",
+            "SELECT user_id, email, display_name, role::text AS role "
+            "FROM workspace_member_directory($1::uuid)",
             workspace_id,
         )
     except DataError:
@@ -181,8 +184,8 @@ async def list_members(
     return [
         MemberResponse(
             user_id=str(r["user_id"]),
-            email=None,
-            display_name=None,
+            email=r["email"],
+            display_name=r["display_name"],
             role=str(r["role"]),
         )
         for r in rows

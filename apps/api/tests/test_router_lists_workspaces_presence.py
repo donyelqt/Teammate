@@ -46,6 +46,20 @@ async def test_list_workspaces_hides_non_member(client, seeded) -> None:
     assert response.json() == []
 
 
+async def test_list_members_includes_email_and_display_name(client, seeded) -> None:
+    # O2: the member roster carries each member's email and display_name from
+    # auth.users (via the directory function), not null. MEMBER is seeded with
+    # a display_name in raw_user_meta_data by the conftest fixture.
+    response = await client.get(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members",
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 200
+    by_id = {m["user_id"]: m for m in response.json()}
+    member = by_id[str(MEMBER)]
+    assert member["email"] == "member@example.test"
+    assert member["display_name"] == "Member Person"
+
 async def test_create_workspace_succeeds_and_creator_is_owner(client, seeded) -> None:
     slug = "new-workspace-" + "a" * 12
     response = await client.post(

@@ -140,9 +140,11 @@ async def seeded(db_conn: Conn) -> dict[str, str]:
     )
     await db_conn.execute(
         "INSERT INTO auth.users"
-        " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
-        " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())"
-        " ON CONFLICT (id) DO NOTHING",
+        " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at,"
+        "  raw_user_meta_data)"
+        " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now(),"
+        "          jsonb_build_object('display_name', 'Member Person'))"
+        " ON CONFLICT (id) DO UPDATE SET raw_user_meta_data = EXCLUDED.raw_user_meta_data",
         MEMBER,
         "member@example.test",
         INSTANCE_ID,
