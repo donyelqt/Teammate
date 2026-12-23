@@ -115,6 +115,46 @@ async def test_update_member_role_succeeds_for_admin(client, seeded) -> None:
     assert response.json()["role"] == "admin"
 
 
+async def test_owner_cannot_demote_self(client, seeded) -> None:
+    # O1: an owner must not be able to demote themselves out of the workspace.
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER self
+        json={"role": "member"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code in (400, 403, 409), response.status_code
+
+
+async def test_owner_can_demote_non_owner_member(client, seeded) -> None:
+    # Guard against over-blocking: an owner demoting a regular member is fine.
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"07299273-9c7c-48ce-9455-d05507f48a8c",  # MEMBER
+        json={"role": "viewer"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 200
+
+
+async def test_owner_can_demote_self_when_another_owner_exists(client, seeded) -> None:
+    # Make a second owner, then the first owner may demote self (hand-off).
+    promote = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"07299273-9c7c-48ce-9455-d05507f48a8c",  # MEMBER -> OWNER
+        json={"role": "owner"},
+        headers=auth_header(OWNER),
+    )
+    assert promote.status_code == 200
+    demote = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # first OWNER self
+        json={"role": "admin"},
+        headers=auth_header(OWNER),
+    )
+    assert demote.status_code == 200
+
+
 async def test_update_member_role_nonexistent_member_returns_not_found(client, seeded) -> None:
     # R2: targeting a non-member id -> 0 rows via RLS/filter -> 404, not 500.
     import uuid
@@ -138,15 +178,16 @@ async def test_update_member_role_member_demotes_self(client, seeded) -> None:
 
 
 async def test_update_member_role_admin_demotes_owner(client, seeded) -> None:
-    # R2: an ADMIN demoting the OWNER — with check may reject; must be 4xx not 500.
-    # (Need an ADMIN actor; use MEMBER as proxy for non-owner-admin denial.)
+    # O1/R2: a MEMBER (non-admin) demoting the OWNER is denied. Since the OWNER
+    # is the last owner, removing them is also blocked by the last-owner guard
+    # (409); the key property is no 5xx.
     response = await client.patch(
         f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
-        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER
+        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER (last owner)
         json={"role": "admin"},
         headers=auth_header(MEMBER),
     )
-    assert response.status_code in (403, 404), response.status_code
+    assert response.status_code in (403, 404, 409), response.status_code
 
 
 async def test_update_member_role_outsider_returns_404_not_500(client, seeded) -> None:
@@ -173,15 +214,15 @@ async def test_update_member_role_invalid_role_returns_4xx(client, seeded) -> No
 
 
 async def test_update_member_role_member_cannot_change_owner(client, seeded) -> None:
-    # R2: a non-admin (MEMBER) attempting to change the OWNER's role must not
-    # 500; RLS yields a clean 403/404.
+    # O1/R2: a MEMBER cannot change the OWNER's role; the OWNER is the last
+    # owner so demoting them is blocked by the last-owner guard (409). No 5xx.
     response = await client.patch(
         f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
-        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER
+        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER (last owner)
         json={"role": "member"},
         headers=auth_header(MEMBER),
     )
-    assert response.status_code in (403, 404), response.status_code
+    assert response.status_code in (403, 404, 409), response.status_code
 
 
 async def test_update_member_role_rejects_non_admin(client, seeded) -> None:

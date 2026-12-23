@@ -24,9 +24,24 @@ USER_ID = uuid.UUID("531eadaa-47b5-4b1e-9d77-30568165b879")
 HS256_SECRET = "test-only-not-a-real-secret-32-characters"
 
 
+ISSUER = "https://example.supabase.co"
+
+
+def _claims(**extra) -> dict:
+    base = {
+        "sub": str(USER_ID),
+        "role": "authenticated",
+        "aud": "authenticated",
+        "iss": ISSUER,
+        "exp": 2**31,
+    }
+    base.update(extra)
+    return base
+
+
 def _hs256_token(user_id: uuid.UUID = USER_ID) -> str:
     return jwt.encode(
-        {"sub": str(user_id), "role": "authenticated", "aud": "authenticated", "exp": 2**31},
+        _claims(sub=str(user_id)),
         HS256_SECRET,
         algorithm="HS256",
     )
@@ -76,6 +91,7 @@ async def test_asymmetric_es256_token_verifies(monkeypatch):
             "sub": str(USER_ID),
             "role": "authenticated",
             "aud": "authenticated",
+            "iss": ISSUER,
             "exp": 2**31,
             "kid": "test-kid",
         },
@@ -208,13 +224,33 @@ async def test_hs256_allowed_when_explicitly_opted_in(monkeypatch):
     assert user == USER_ID
 
 
+async def test_token_with_foreign_issuer_rejected(monkeypatch):
+    # O4: a token signed by a trusted key but issued by a different issuer must
+    # be rejected (issuer substitution).
+    monkeypatch.setenv("TEAMMATE_SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.delenv("TEAMMATE_SUPABASE_JWT_SECRET", raising=False)
+    get_settings.cache_clear()
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    foreign = jwt.encode(
+        _claims(iss="https://evil.example.com"),
+        key,
+        algorithm="ES256",
+        headers={"kid": "test-kid"},
+    )
+    with pytest.raises(HTTPException) as exc:
+        await auth._verify_token(foreign)
+    assert exc.value.status_code == 401
+
+
 async def test_jwks_malformed_json_is_401_not_500(monkeypatch):
     # R5: a JWKS endpoint that returns a non-JSON body must yield 401, not a 500
     # from a JSON decode error escaping the verify path. Use a real ES256 keypair
     # so the only failure is the JWKS fetch, proving it is mapped to 401.
     key = ec.generate_private_key(ec.SECP256R1())
     token = jwt.encode(
-        {"sub": str(USER_ID), "role": "authenticated", "aud": "authenticated", "exp": 2**31},
+        _claims(),
         key,
         algorithm="ES256",
         headers={"kid": "test-kid"},
@@ -247,7 +283,7 @@ async def test_invalid_token_detail_does_not_leak_internals(monkeypatch):
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _LeakyJWKClient())
     key = ec.generate_private_key(ec.SECP256R1())
     token = jwt.encode(
-        {"sub": str(USER_ID), "role": "authenticated", "aud": "authenticated", "exp": 2**31},
+        _claims(),
         key,
         algorithm="ES256",
         headers={"kid": "test-kid"},

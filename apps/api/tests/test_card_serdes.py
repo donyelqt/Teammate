@@ -40,7 +40,13 @@ INSTANCE_ID = uuid.UUID("00000000-0000-0000-0000-000000000000")
 
 def _token(user_id: uuid.UUID) -> str:
     return jwt.encode(
-        {"sub": str(user_id), "role": "authenticated", "exp": 2**31},
+        {
+            "sub": str(user_id),
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": os.environ.get("TEAMMATE_SUPABASE_URL", ""),
+            "exp": 2**31,
+        },
         JWT_SECRET,
         algorithm="HS256",
     )
