@@ -50,14 +50,16 @@ async function fetchBoardCards(
  */
 export function createCardRepository(api: ApiClient): CardRepository {
   return {
+    async listAll(boardId: string): Promise<Card[]> {
+      return fetchBoardCards(api, boardId);
+    },
     async list(boardId: string, listIds: readonly ListId[]): Promise<Card[]> {
+      // No allowed lists means there is nothing to show; short-circuit so a
+      // board with no lists still costs zero requests.
       if (listIds.length === 0) return [];
       const allowed = new Set<ListId>(listIds);
       const cards = await fetchBoardCards(api, boardId);
       return cards.filter((card) => allowed.has(card.list_id));
-    },
-    async listAll(boardId: string): Promise<Card[]> {
-      return fetchBoardCards(api, boardId);
     },
     async create(input: {
       boardId: string;

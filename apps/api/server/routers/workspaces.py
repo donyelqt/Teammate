@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, get_db, set_user
+from ..core.db import Conn, DataError, fetch_row_optional, get_db, set_user
 
 router = APIRouter()
 
@@ -49,15 +49,12 @@ class UpdateMemberRoleRequest(BaseModel):
 
 
 async def _require_member(conn: Conn, workspace_id: object, user_id: object) -> bool:
-    try:
-        row = await conn.fetchrow(
-            "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
-            workspace_id,
-            user_id,
-        )
-    except DataError:
-        return False
-    return row is not None
+    return await fetch_row_optional(
+        conn,
+        "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
+        workspace_id,
+        user_id,
+    ) is not None
 
 
 @router.get("/workspaces", response_model=list[WorkspaceResponse], tags=["workspaces"])

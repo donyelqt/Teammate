@@ -17,9 +17,9 @@ from pydantic import BaseModel, Field
 from ..core.auth import AuthUser, get_current_user
 from ..core.db import (
     Conn,
-    DataError,
     InsufficientPrivilegeError,
     PostgresError,
+    fetch_row_optional,
     get_db,
     set_user,
 )
@@ -52,11 +52,8 @@ class CreateBoardRequest(BaseModel):
 
 
 async def _get_board(conn: Conn, board_id: str) -> dict | None:
-    try:
-        return await conn.fetchrow(f"SELECT {Cols} FROM boards WHERE id = $1", board_id)
-    except DataError:
-        # Malformed uuid: no such board, treat as not found.
-        return None
+    # Malformed uuid / no such row -> None (treated as not found by callers).
+    return await fetch_row_optional(conn, f"SELECT {Cols} FROM boards WHERE id = $1", board_id)
 
 
 @router.get("/boards", response_model=list[BoardResponse], tags=["boards"])

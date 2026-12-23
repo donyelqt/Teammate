@@ -19,6 +19,7 @@ from ..core.db import (
     DataError,
     InsufficientPrivilegeError,
     PostgresError,
+    fetch_row_optional,
     get_db,
     set_user,
 )
@@ -75,29 +76,19 @@ class UpdateCardRequest(BaseModel):
 
 
 async def _get_card(conn: Conn, card_id: str) -> dict | None:
-    try:
-        return await conn.fetchrow(f"SELECT {CardCols} FROM cards WHERE id = $1", card_id)
-    except DataError:
-        # Malformed uuid: no such card, treat as not found.
-        return None
+    # Malformed uuid / no such row -> None (treated as not found by callers).
+    return await fetch_row_optional(conn, f"SELECT {CardCols} FROM cards WHERE id = $1", card_id)
 
 
 async def _board_visible(conn: Conn, board_id: str) -> bool:
     """True when the caller can see the board under RLS."""
-    try:
-        row = await conn.fetchrow("SELECT 1 FROM boards WHERE id = $1", board_id)
-    except DataError:
-        return False
+    row = await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_id)
     return row is not None
 
 
 async def _list_visible(conn: Conn, list_id: str) -> bool:
     """True when the caller can see the list under RLS."""
-    try:
-        row = await conn.fetchrow("SELECT 1 FROM lists WHERE id = $1", list_id)
-    except DataError:
-        return False
-    return row is not None
+    return await fetch_row_optional(conn, "SELECT 1 FROM lists WHERE id = $1", list_id) is not None
 
 
 @router.get(

@@ -19,6 +19,7 @@ from ..core.db import (
     DataError,
     InsufficientPrivilegeError,
     PostgresError,
+    fetch_row_optional,
     get_db,
     set_user,
 )
@@ -37,11 +38,7 @@ Cols = "id, card_id, author_id, body, created_at::text, updated_at::text"
 
 async def _card_visible(conn: Conn, card_id: str) -> bool:
     """True when the caller can see the card under RLS."""
-    try:
-        row = await conn.fetchrow("SELECT 1 FROM cards WHERE id = $1", card_id)
-    except DataError:
-        return False
-    return row is not None
+    return await fetch_row_optional(conn, "SELECT 1 FROM cards WHERE id = $1", card_id) is not None
 
 
 class CommentResponse(BaseModel):
@@ -60,10 +57,7 @@ class CreateCommentRequest(BaseModel):
 
 async def _board_with_cards_visible(conn: Conn, board_id: str) -> bool:
     """True when the caller can see the board under RLS."""
-    try:
-        row = await conn.fetchrow("SELECT 1 FROM boards WHERE id = $1", board_id)
-    except DataError:
-        return False
+    row = await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_id)
     return row is not None
 
 
