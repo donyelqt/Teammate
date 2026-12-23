@@ -78,7 +78,7 @@ def wait_healthy(url: str, timeout: float = 20.0) -> bool:
     return False
 
 
-def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path) -> list[dict]:
+def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path, script: Path = K6_SCRIPT, board: str = '') -> list[dict]:
     results = []
     for i in range(rounds):
         summary = out / f"round_{i}.json"
@@ -95,6 +95,8 @@ def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path) -> list[
                 f"TOKEN={token}",
                 "-e",
                 f"VUS={vus}",
+                "-e",
+                f"BOARD={board}",
                 str(K6_SCRIPT),
             ],
             capture_output=True,
@@ -191,7 +193,7 @@ async def main_async(args: argparse.Namespace) -> int:
         print(
             f"\n=== workers={workers} (proxy :{proxy_port} -> {workers} instance(s)) ==="
         )
-        results = run_k6(base, token, args.vus, args.rounds, tmp)
+        results = run_k6(base, token, args.vus, args.rounds, tmp, args.script, args.board)
         agg = aggregate(results)
         if agg:
             print(
@@ -219,6 +221,8 @@ def main() -> int:
     ap.add_argument("--vus", type=int, default=60)
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--token", default=None)
+    ap.add_argument("--script", type=Path, default=K6_SCRIPT, metavar="PATH")
+    ap.add_argument("--board", default="", metavar="UUID")
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
     args = ap.parse_args()
     args.env = dict(kv.split("=", 1) for kv in args.env)
