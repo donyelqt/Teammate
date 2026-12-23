@@ -78,7 +78,7 @@ def wait_healthy(url: str, timeout: float = 20.0) -> bool:
     return False
 
 
-def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path) -> list[dict]:
+def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path, script: Path = K6_SCRIPT, board: str = '') -> list[dict]:
     results = []
     for i in range(rounds):
         summary = out / f"round_{i}.json"
@@ -95,6 +95,8 @@ def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path) -> list[
                 f"TOKEN={token}",
                 "-e",
                 f"VUS={vus}",
+                "-e",
+                f"BOARD={board}",
                 str(K6_SCRIPT),
             ],
             capture_output=True,
@@ -154,6 +156,10 @@ async def main_async(args: argparse.Namespace) -> int:
         # Start N single-worker API instances on distinct ports.
         ports = [free_port() for _ in range(workers)]
         env = {**os.environ, **args.env}
+        # Log worker/proxy output so a non-blocking job can be diagnosed when
+        # the stack fails to come up (silently passing is worse than failing).
+        log_path = tmp / "workers.log"
+        log_file = open(log_path, "wb")
         for port in ports:
             procs.append(
                 subprocess.Popen(
@@ -167,12 +173,12 @@ async def main_async(args: argparse.Namespace) -> int:
                         "--port",
                         str(port),
                         "--log-level",
-                        "warning",
+                        "info",
                     ],
                     cwd=API_DIR,
                     env=env,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stdout=log_file,
+                    stderr=subprocess.STDOUT,
                 )
             )
         # Start the round-robin proxy on a fresh port in front of them.
@@ -180,18 +186,23 @@ async def main_async(args: argparse.Namespace) -> int:
         upstreams = [f"127.0.0.1:{p}" for p in ports]
         proxy_proc = subprocess.Popen(
             [api_python(), str(PROXY), str(proxy_port), *upstreams],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
         )
         base = f"http://127.0.0.1:{proxy_port}"
         if not wait_healthy(f"{base}/health"):
-            print("workers/proxy did not become healthy", file=sys.stderr)
+            log_file.close()
+            print(f"workers/proxy did not become healthy; see {log_path}", file=sys.stderr)
+            try:
+                print(log_path.read_text()[-4000:], file=sys.stderr)
+            except OSError:
+                pass
             return {"workers": workers, "error": "workers/proxy not healthy"}
 
         print(
             f"\n=== workers={workers} (proxy :{proxy_port} -> {workers} instance(s)) ==="
         )
-        results = run_k6(base, token, args.vus, args.rounds, tmp)
+        results = run_k6(base, token, args.vus, args.rounds, tmp, args.script, args.board)
         agg = aggregate(results)
         if agg:
             print(
@@ -219,6 +230,8 @@ def main() -> int:
     ap.add_argument("--vus", type=int, default=60)
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--token", default=None)
+    ap.add_argument("--script", type=Path, default=K6_SCRIPT, metavar="PATH")
+    ap.add_argument("--board", default="", metavar="UUID")
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
     args = ap.parse_args()
     args.env = dict(kv.split("=", 1) for kv in args.env)

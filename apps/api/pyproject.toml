@@ -4,6 +4,10 @@ version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi",
+    # Direct-deployment server (uvicorn). The Cloudflare Worker uses
+    # workers-runtime-sdk instead; uvicorn serves `server.main:app` locally
+    # and for the load harness (scripts/harness.py).
+    "uvicorn",
     "pg8000",
     "PyJWT",
     "workers-runtime-sdk==1.9.7",

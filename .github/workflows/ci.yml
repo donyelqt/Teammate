@@ -159,6 +159,89 @@ jobs:
         working-directory: apps/api
         run: uv run mypy server tests
 
+  api-perf:
+    # Non-blocking perf signal for the direct uvicorn deployment. Runs the load
+    # harness against a seeded database and reports p95/throughput; it does not
+    # fail the build, because timings on shared runners drift and a hard gate
+    # would be flaky. The numbers are a trend signal, reviewed manually.
+    name: Perf (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        working-directory: apps/api
+        run: uv sync --frozen
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+
+      - name: Reserve Supabase host ports
+        run: |
+          sudo sysctl -qw net.ipv4.ip_local_reserved_ports=54320-54329
+          for port in $(seq 54320 54329); do
+            sudo ss -K "sport = :$port" 2>/dev/null || true
+          done
+          docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
+
+      - name: Start local Supabase
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor; then
+              exit 0
+            fi
+            for port in $(seq 54320 54329); do
+              sudo ss -K "sport = :$port" 2>/dev/null || true
+            done
+            docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
+          done
+          exit 1
+
+      # k6 drives the harness load. Install from the upstream release asset so
+      # the version is explicit and not dependent on a package mirror.
+      - name: Install k6
+        run: |
+          curl -sL https://github.com/grafana/k6/releases/download/v0.55.0/k6-v0.55.0-linux-amd64.tar.gz -o /tmp/k6.tar.gz
+          tar -xzf /tmp/k6.tar.gz -C /tmp
+          sudo install /tmp/k6-v0.55.0-linux-amd64/k6 /usr/local/bin/k6
+          k6 version
+
+      - name: Seed load dataset
+        working-directory: apps/api
+        env:
+          TEAMMATE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          TEAMMATE_SUPABASE_JWT_SECRET: test-only-not-a-real-secret-32-characters
+        run: |
+          set -euo pipefail
+          uv run python ../../scripts/seed_perf.py > "$RUNNER_TEMP/perf-seed.out"
+          TOKEN=$(grep '^TOKEN=' "$RUNNER_TEMP/perf-seed.out" | cut -d= -f2-)
+          BOARD=$(grep '^BOARD=' "$RUNNER_TEMP/perf-seed.out" | cut -d= -f2-)
+          echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          echo "BOARD=$BOARD" >> "$GITHUB_ENV"
+
+      - name: Run load harness (non-blocking)
+        working-directory: apps/api
+        env:
+          TEAMMATE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          TEAMMATE_SUPABASE_JWT_SECRET: test-only-not-a-real-secret-32-characters
+        run: |
+          set -euo pipefail
+          uv run python ../../scripts/harness.py \
+            --workers 2 4 --rounds 2 --vus 60 \
+            --token "$TOKEN" \
+            --env TEAMMATE_SUPABASE_JWT_SECRET=test-only-not-a-real-secret-32-characters \
+            2>&1 | tee "$RUNNER_TEMP/perf-harness.log"
+
   api-lint:
     name: Lint (api)
     runs-on: ubuntu-latest
