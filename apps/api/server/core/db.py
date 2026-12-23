@@ -283,7 +283,10 @@ def open_conn(url: str, *, autocommit: bool = False) -> _Conn:
 
 _direct_pool: asyncio.Queue[_Conn] | None = None
 _pool_lock = asyncio.Lock()
-_POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "16")))
+# Per-worker direct-pool size. Keep workers * _POOL_SIZE below Postgres'
+# max_connections (100 here), so the default stays safe for a few worker
+# processes; lower TEAMMATE_DB_POOL_SIZE if you run more workers.
+_POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "24")))
 
 
 def _connect_direct() -> pg8000.Connection:
