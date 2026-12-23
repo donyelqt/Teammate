@@ -14,6 +14,7 @@ import uuid
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import HTTPException
 
 from server.core import auth
@@ -88,7 +89,10 @@ async def test_asymmetric_es256_token_verifies(monkeypatch):
 
 
 async def test_hs256_token_uses_secret_fallback(monkeypatch):
+    # Local HS256 dev requires the explicit opt-in (URL + secret with
+    # asymmetric-capable config would otherwise reject HS256).
     monkeypatch.setenv("TEAMMATE_SUPABASE_JWT_SECRET", HS256_SECRET)
+    monkeypatch.setenv("TEAMMATE_ALLOW_HS256", "1")
     get_settings.cache_clear()
 
     assert await auth._verify_token(_hs256_token()) == USER_ID
@@ -175,3 +179,84 @@ async def test_unverifiable_token_is_401_not_500(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await auth._verify_token("not-a-jwt")
     assert exc.value.status_code == 401
+
+
+async def test_hs256_rejected_when_asymmetric_configured_without_opt_in(monkeypatch):
+    # R4: an HS256 token must not be verified against the shared secret when
+    # the deployment is configured for asymmetric keys and has not explicitly
+    # allowed HS256. A forged HS256 token would otherwise be accepted.
+    monkeypatch.setenv("TEAMMATE_SUPABASE_JWT_SECRET", HS256_SECRET)
+    monkeypatch.setenv("TEAMMATE_SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.delenv("TEAMMATE_ALLOW_HS256", raising=False)
+    get_settings.cache_clear()
+    # Asymmetric client knows the RS256 key, so it cannot verify HS256.
+    monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(None, "RS256"))
+    forged = _hs256_token()
+    with pytest.raises(HTTPException) as exc:
+        await auth._verify_token(forged)
+    assert exc.value.status_code == 401
+
+
+async def test_hs256_allowed_when_explicitly_opted_in(monkeypatch):
+    # The same HS256 token verifies when HS256 is explicitly allowed (local dev).
+    monkeypatch.setenv("TEAMMATE_SUPABASE_JWT_SECRET", HS256_SECRET)
+    monkeypatch.setenv("TEAMMATE_SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("TEAMMATE_ALLOW_HS256", "1")
+    get_settings.cache_clear()
+    monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(None, "RS256"))
+    user = await auth._verify_token(_hs256_token())
+    assert user == USER_ID
+
+
+async def test_jwks_malformed_json_is_401_not_500(monkeypatch):
+    # R5: a JWKS endpoint that returns a non-JSON body must yield 401, not a 500
+    # from a JSON decode error escaping the verify path. Use a real ES256 keypair
+    # so the only failure is the JWKS fetch, proving it is mapped to 401.
+    key = ec.generate_private_key(ec.SECP256R1())
+    token = jwt.encode(
+        {"sub": str(USER_ID), "role": "authenticated", "aud": "authenticated", "exp": 2**31},
+        key,
+        algorithm="ES256",
+        headers={"kid": "test-kid"},
+    )
+
+    async def _bad_json(url: str):
+        raise ValueError("not json")
+
+    monkeypatch.setenv("TEAMMATE_SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.delenv("TEAMMATE_SUPABASE_JWT_SECRET", raising=False)
+    get_settings.cache_clear()
+    monkeypatch.setattr(auth, "_workers_fetch", _bad_json)
+    with pytest.raises(HTTPException) as exc:
+        await auth._verify_token(token)
+    assert exc.value.status_code == 401
+    assert "not json" not in str(exc.value.detail)
+
+
+async def test_invalid_token_detail_does_not_leak_internals(monkeypatch):
+    # R6: a 401 detail must not echo the exception type/message or config
+    # flags; it should be a fixed, generic message.
+    monkeypatch.setenv("TEAMMATE_SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.delenv("TEAMMATE_SUPABASE_JWT_SECRET", raising=False)
+    get_settings.cache_clear()
+
+    class _LeakyJWKClient:
+        async def get_signing_key_from_jwt(self, token: str):
+            raise jwt.PyJWTError("internal key load failed: TEAMMATE_SUPABASE_URL=set")
+
+    monkeypatch.setattr(auth, "_get_jwk_client", lambda: _LeakyJWKClient())
+    key = ec.generate_private_key(ec.SECP256R1())
+    token = jwt.encode(
+        {"sub": str(USER_ID), "role": "authenticated", "aud": "authenticated", "exp": 2**31},
+        key,
+        algorithm="ES256",
+        headers={"kid": "test-kid"},
+    )
+    with pytest.raises(HTTPException) as exc:
+        await auth._verify_token(token)
+    assert exc.value.status_code == 401
+    detail = str(exc.value.detail)
+    assert "internal key load failed" not in detail
+    assert "TEAMMATE_SUPABASE_URL" not in detail
+    assert "PyJWTError" not in detail
+

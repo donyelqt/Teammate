@@ -605,6 +605,7 @@ jobs:
           TEAMMATE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
           TEAMMATE_SUPABASE_URL: http://127.0.0.1:54321
           TEAMMATE_SUPABASE_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long
+          TEAMMATE_ALLOW_HS256: "1"
         run: |
           uv sync --frozen
           # Install uvicorn into the venv and launch it directly, not through

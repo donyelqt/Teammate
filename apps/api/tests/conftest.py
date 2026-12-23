@@ -34,6 +34,7 @@ TEST_JWT_SECRET = "test-only-not-a-real-secret-32-characters"
 # The app constructs Settings at import time, so a test-only secret must be
 # in place before any server module is imported.
 os.environ.setdefault("TEAMMATE_SUPABASE_JWT_SECRET", TEST_JWT_SECRET)
+os.environ.setdefault("TEAMMATE_ALLOW_HS256", "1")
 
 JWT_SECRET = os.environ["TEAMMATE_SUPABASE_JWT_SECRET"]
 DB_URL = os.environ.get(

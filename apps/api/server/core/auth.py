@@ -186,10 +186,14 @@ def _token_alg(token: str) -> str | None:
 
 async def _decode_token(token: str) -> dict:
     settings = get_settings()
-    # HS256 fallback: only when the project still issues shared-secret tokens
-    # (local) AND a secret is configured. Cloud with asymmetric keys doesn't
-    # need it.
-    if settings.supabase_jwt_secret and _token_alg(token) == "HS256":
+    # HS256 fallback: only when HS256 is explicitly opted in (local dev) OR
+    # there is no JWKS configured at all (pure local). Without the opt-in, an
+    # HS256 token is not verified against the shared secret, so an asymmetric
+    # (JWKS) deployment rejects it and cannot be confused (R4).
+    hs256_enabled = (settings.allow_hs256 or not settings.supabase_url) and bool(
+        settings.supabase_jwt_secret
+    )
+    if hs256_enabled and _token_alg(token) == "HS256":
         return _decode_and_check_aud(
             token,
             settings.supabase_jwt_secret,
@@ -242,22 +246,24 @@ async def _verify_token(token: str) -> uuid.UUID:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token expired.",
         ) from None
-    except jwt.PyJWTError as exc:
-        log.debug("JWT verification failed: %s", exc)
+    except jwt.PyJWTError:
+        # Malformed/expired/invalid signature/audience/kid. Generic detail so
+        # exception internals are not leaked (R6); log the real cause server-side.
+        log.warning("JWT verification failed", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {type(exc).__name__}: {exc}",
-        ) from exc
-    except (RuntimeError, OSError) as exc:
-        # No JWKS URL configured, or the JWKS endpoint is unreachable. Treat
-        # as unverifiable -> 401 rather than a 500 that leaks internals; a
-        # valid asymmetric token with missing config is a deployment error and
-        # will 401 consistently until fixed (logged below).
-        log.warning("JWT verification unavailable: %s", exc)
+            detail="Invalid token.",
+        ) from None
+    except Exception as exc:
+        # No JWKS URL configured, the JWKS endpoint is unreachable, or it
+        # returned a malformed body. Treat as unverifiable -> 401 rather than
+        # a 500 that leaks internals (R5/R6). A real deployment error is logged
+        # and will 401 consistently until fixed.
+        log.warning("JWT verification unavailable: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Unverifiable: {type(exc).__name__}: {exc}",
-        ) from exc
+            detail="Unable to verify token.",
+        ) from None
 
     sub = payload.get("sub")
     if not isinstance(sub, str):
