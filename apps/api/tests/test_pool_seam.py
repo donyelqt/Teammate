@@ -306,3 +306,71 @@ async def test_reset_connection_helper_clears_the_principal() -> None:
     finally:
         await conn.close()
 
+async def test_direct_pool_caps_concurrent_connections(monkeypatch) -> None:
+    """R8: concurrent _acquire_direct must not exceed _POOL_SIZE open conns.
+
+    Without the semaphore, a burst opened a new connection per acquire when the
+    idle queue was empty, briefly exceeding max_connections across workers.
+    Here we hold exactly _POOL_SIZE connections, then attempt more acquires
+    than there are slots: they must BLOCK (not open a new connection) until a
+    slot is released, so open connections never exceed _POOL_SIZE.
+    """
+    import threading
+
+    import server.core.db as db_module
+
+    db_module._direct_pool = asyncio.Queue()  # empty pool
+    db_module._connection_slots = None  # fresh semaphore
+
+    state = {"current": 0, "peak": 0}
+    guard = threading.Lock()
+
+    class _FakePgConn:
+        """Sync-mimicking pg8000 stand-in that tracks open/close."""
+
+        def __init__(self) -> None:
+            with guard:
+                state["current"] += 1
+                state["peak"] = max(state["peak"], state["current"])
+
+        def close(self) -> None:
+            with guard:
+                state["current"] -= 1
+
+        def execute(self, *args: object, **kwargs: object) -> str:
+            return "OK"
+
+    def fake_connect_direct() -> _FakePgConn:
+        # _connect_direct is sync (called via asyncio.to_thread), so the fake
+        # must be sync and return a ready connection object.
+        return _FakePgConn()
+
+    monkeypatch.setattr(db_module, "_connect_direct", fake_connect_direct)
+
+    size = db_module._POOL_SIZE
+    try:
+        # Fill the pool to capacity (opens `size` conns, exhausts the semaphore).
+        held = await asyncio.gather(
+            *(db_module._acquire_direct() for _ in range(size))
+        )
+        assert state["peak"] == size, (
+            f"expected {size} open conns when full, got {state['peak']}"
+        )
+
+        # Attempt more acquires than there are slots. They must BLOCK (not open
+        # new conns) while the pool is full; the open count must not grow.
+        extra = [db_module._acquire_direct() for _ in range(size * 2)]
+        await asyncio.sleep(0.5)
+        assert state["peak"] == size, (
+            f"burst opened beyond cap: peak={state['peak']} size={size}"
+        )
+        # Close the still-blocked coroutines (they never opened a conn) and
+        # release the held connections so the pool/semaphore is clean.
+        for coro in extra:
+            coro.close()
+        for c in held:
+            await db_module._release_direct(c)
+        held = []
+    finally:
+        for c in held:
+            await db_module._release_direct(c)
