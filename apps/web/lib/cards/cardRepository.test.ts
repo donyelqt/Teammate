@@ -94,6 +94,30 @@ describe("card list", () => {
     expect(cards).toEqual([]);
     expect(api.calls).toHaveLength(0);
   });
+
+  it("lists every non-archived card on the board without a list filter", async () => {
+    const api = fakeApi(() => [
+      cardRow({ id: CARD_ID, list_id: LIST_ID }),
+      cardRow({
+        id: "ffffffff-6666-4666-8666-666666666666" as CardId,
+        list_id: "aaaaaaaa-7777-4777-8777-777777777777" as ListId,
+      }),
+      cardRow({
+        id: "eeeeeeee-8888-4888-8888-888888888888" as CardId,
+        list_id: LIST_ID,
+        archived_at: "2026-01-01T00:00:00Z",
+      }),
+    ]);
+    const repo = createCardRepository(api);
+
+    const cards = await repo.listAll(BOARD_ID);
+
+    expect(api.calls[0]!.path).toBe(`/api/v1/boards/${BOARD_ID}/cards`);
+    expect(cards.map((card) => card.id)).toEqual([
+      CARD_ID,
+      "ffffffff-6666-4666-8666-666666666666",
+    ]);
+  });
 });
 
 describe("card update", () => {
