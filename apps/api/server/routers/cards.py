@@ -205,6 +205,10 @@ async def update_card(
     conn: DbDep,
 ) -> CardResponse:
     await set_user(conn, str(user.id))
+    existing = await _get_card(conn, card_id)
+    if existing is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
+
     sets: list[str] = []
     args: list[object] = []
     for field in (
@@ -223,9 +227,6 @@ async def update_card(
         args.append(value)
 
     if not sets:
-        existing = await _get_card(conn, card_id)
-        if existing is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
         return CardResponse.model_validate(stringify(dict(existing)))
 
     try:
@@ -234,10 +235,14 @@ async def update_card(
             card_id,
             *args,
         )
-    except DataError:
+    except InsufficientPrivilegeError as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Card not found."
-        ) from None
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to update this card.",
+        ) from exc
+    except DataError as exc:
+        log.warning("update_card rejected input: %s", exc)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except PostgresError as exc:
         log.warning("update_card failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

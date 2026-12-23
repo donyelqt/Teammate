@@ -178,6 +178,24 @@ async def test_update_card_rejects_non_member(client, seeded) -> None:
     assert response.status_code == 404
 
 
+async def test_update_card_malformed_id_returns_not_found(client, seeded) -> None:
+    response = await client.patch(
+        "/api/v1/cards/not-a-uuid",
+        headers=auth_header(MEMBER),
+        json={"title": "Renamed"},
+    )
+    assert response.status_code == 404
+
+
+async def test_update_card_malformed_list_id_returns_bad_request(client, seeded) -> None:
+    response = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={"list_id": "not-a-uuid"},
+    )
+    assert response.status_code == 400
+
+
 async def test_delete_card_rejects_non_member(client, seeded) -> None:
     response = await client.delete(
         f"/api/v1/cards/{seeded['card_id']}",
