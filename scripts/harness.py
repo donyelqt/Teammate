@@ -156,6 +156,10 @@ async def main_async(args: argparse.Namespace) -> int:
         # Start N single-worker API instances on distinct ports.
         ports = [free_port() for _ in range(workers)]
         env = {**os.environ, **args.env}
+        # Log worker/proxy output so a non-blocking job can be diagnosed when
+        # the stack fails to come up (silently passing is worse than failing).
+        log_path = tmp / "workers.log"
+        log_file = open(log_path, "wb")
         for port in ports:
             procs.append(
                 subprocess.Popen(
@@ -169,12 +173,12 @@ async def main_async(args: argparse.Namespace) -> int:
                         "--port",
                         str(port),
                         "--log-level",
-                        "warning",
+                        "info",
                     ],
                     cwd=API_DIR,
                     env=env,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stdout=log_file,
+                    stderr=subprocess.STDOUT,
                 )
             )
         # Start the round-robin proxy on a fresh port in front of them.
@@ -182,12 +186,17 @@ async def main_async(args: argparse.Namespace) -> int:
         upstreams = [f"127.0.0.1:{p}" for p in ports]
         proxy_proc = subprocess.Popen(
             [api_python(), str(PROXY), str(proxy_port), *upstreams],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
         )
         base = f"http://127.0.0.1:{proxy_port}"
         if not wait_healthy(f"{base}/health"):
-            print("workers/proxy did not become healthy", file=sys.stderr)
+            log_file.close()
+            print(f"workers/proxy did not become healthy; see {log_path}", file=sys.stderr)
+            try:
+                print(log_path.read_text()[-4000:], file=sys.stderr)
+            except OSError:
+                pass
             return {"workers": workers, "error": "workers/proxy not healthy"}
 
         print(
