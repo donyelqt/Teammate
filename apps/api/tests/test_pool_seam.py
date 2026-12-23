@@ -20,7 +20,7 @@ import uuid
 import httpx
 import jwt
 
-from server.core.db import Conn, open_conn, set_user
+from server.core.db import Conn, open_conn, reset_connection, set_user
 from server.main import app
 
 JWT_SECRET = os.environ.get(
@@ -281,3 +281,28 @@ async def test_pool_keeps_principals_isolated_across_concurrent_requests() -> No
             await plant.destroy(teardown)
         finally:
             await teardown.close()
+
+async def test_reset_connection_helper_clears_the_principal() -> None:
+    """The real reset_connection() must clear role + claims for the next request.
+
+    test_reset_clears_the_claim_for_the_next_request hand-rolls the reset with
+    RESET ROLE / set_config; this asserts the helper itself leaves a pooled
+    connection with no identity, so a reused connection cannot leak the
+    previous principal.
+    """
+    conn = await _raw_connect()
+    try:
+        await set_user(conn, str(OWNER))
+        assert await conn.fetchval("SELECT auth.uid()") == OWNER
+
+        await reset_connection(conn)
+
+        assert await conn.fetchval("SELECT auth.uid()") is None, (
+            "reset_connection left a jwt claim set"
+        )
+        assert await conn.fetchval("SELECT current_user") == "postgres", (
+            "reset_connection left the caller in the authenticated role"
+        )
+    finally:
+        await conn.close()
+
