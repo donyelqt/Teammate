@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 const { state, TOKEN } = vi.hoisted(() => ({
   state: {
     handler: (_call: { method: string; path: string; body?: unknown }): unknown => [],
+    channelStatus: "closed",
   },
   TOKEN: `x.${Buffer.from(
     JSON.stringify({ sub: "99999999-9999-9999-9999-999999999999" }),
@@ -48,7 +49,7 @@ vi.mock("@/lib/api/sessionClient", () => ({
 
 vi.mock("@/lib/realtime/useRealtimeChannel", () => ({
   useRealtimeChannel: () => ({
-    status: "closed",
+    status: state.channelStatus,
     error: null,
     lastEvent: null,
     unsubscribe: () => {},
@@ -205,5 +206,33 @@ describe("BoardShell load", () => {
     expect(screen.getByRole("alert").textContent).toBe("Board not found.");
     expect(screen.queryByText("No lists yet. Add one to get started.")).toBeNull();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("refetches the board when the realtime channel reconnects", async () => {
+    let cardFetches = 0;
+    state.handler = (call) => {
+      if (call.path === `/api/v1/boards/${BOARD_ID}/cards`) {
+        cardFetches++;
+        return [cardRow(CARD_ID, LIST_ID, "Ship it", 0)];
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/lists`) {
+        return [listRow(LIST_ID, "Todo", 0)];
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}`) return boardRow();
+      if (call.path === `/api/v1/boards/${BOARD_ID}/comments`) return [];
+      return [];
+    };
+
+    const { rerender } = render(<BoardShell boardId={BOARD_ID} />);
+    await waitFor(() => expect(screen.getByText("Ship it")).toBeTruthy());
+    expect(cardFetches).toBe(1);
+
+    // Channel errors, then reconnects: the client should resync (refetch).
+    state.channelStatus = "error";
+    rerender(<BoardShell boardId={BOARD_ID} />);
+    state.channelStatus = "subscribed";
+    rerender(<BoardShell boardId={BOARD_ID} />);
+
+    await waitFor(() => expect(cardFetches).toBe(2), { timeout: 5000 });
   });
 });
