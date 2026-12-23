@@ -1,23 +1,15 @@
-import { z } from "zod";
-
-import type { UserId, WorkspaceId, WorkspaceRole } from "@teammate/shared";
+import {
+  MemberResponseSchema,
+  membersResponseSchema,
+  type UserId,
+  type WorkspaceId,
+  type WorkspaceRole,
+} from "@teammate/shared";
 
 import { toMemberRows, type MemberSummary } from "./memberDirectory";
 import type { ApiClient } from "@/lib/api/client";
 
 export type { MemberSummary } from "./memberDirectory";
-
-const MemberResponseSchema = z.object({
-  user_id: z.string(),
-  email: z.string().nullable(),
-  display_name: z.string().nullable(),
-  role: z.string(),
-});
-
-const UpdatedMemberSchema = z.object({
-  user_id: z.string(),
-  role: z.string(),
-});
 
 interface MemberRepository {
   list(workspaceId: WorkspaceId): Promise<MemberSummary[]>;
@@ -40,7 +32,7 @@ export function createMemberRepository(api: ApiClient): MemberRepository {
     async list(workspaceId: WorkspaceId): Promise<MemberSummary[]> {
       const rows = await api.get(
         `/api/v1/workspaces/${workspaceId}/members`,
-        z.array(MemberResponseSchema),
+        membersResponseSchema,
       );
       return toMemberRows(rows);
     },
@@ -52,7 +44,7 @@ export function createMemberRepository(api: ApiClient): MemberRepository {
       await api.patch(
         `/api/v1/workspaces/${workspaceId}/members/${userId}`,
         { role },
-        UpdatedMemberSchema,
+        MemberResponseSchema,
       );
     },
   };

@@ -1,29 +1,15 @@
-import { z } from "zod";
-
 import {
+  boardsResponseSchema,
+  BoardResponseSchema,
   isBoardId,
   isWorkspaceId,
+  listsResponseSchema,
   type BoardId,
   type WorkspaceId,
 } from "@teammate/shared";
 import type { ApiClient } from "@/lib/api/client";
-import type { BoardList } from "@/components/board/listRow";
-import { sortLists, strictParseListRow } from "@/components/board/listRow";
-
-// Mirror the API's BoardResponse/ListResponse shapes. The extra fields the API
-// returns (position, wip_limit, timestamps) are ignored by the parsers, which
-// only read what the board needs.
-const BoardResponseSchema = z.object({
-  id: z.string(),
-  workspace_id: z.string(),
-  name: z.string(),
-});
-
-const ListResponseSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  position: z.number(),
-});
+import type { BoardList } from "@/lib/boards/listRow";
+import { sortLists, strictParseListRow } from "@/lib/boards/listRow";
 
 export interface BoardSummary {
   readonly id: BoardId;
@@ -56,14 +42,14 @@ export function createBoardRepository(api: ApiClient): BoardRepository {
     async list(boardId: BoardId) {
       const rows = await api.get(
         `/api/v1/boards/${boardId}/lists`,
-        z.array(ListResponseSchema),
+        listsResponseSchema,
       );
       return sortLists(rows.map((row) => strictParseListRow(row)));
     },
     async listAll() {
       const rows = await api.get(
         "/api/v1/boards",
-        z.array(BoardResponseSchema),
+        boardsResponseSchema,
       );
       const summaries: BoardSummary[] = [];
       for (const row of rows) {

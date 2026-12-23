@@ -1,30 +1,19 @@
 import { z } from "zod";
 
-import { isListId, type CardId, type ListId, type UserId } from "@teammate/shared";
+import {
+  CardResponseSchema,
+  cardsResponseSchema,
+  isListId,
+  type CardId,
+  type ListId,
+  type UserId,
+} from "@teammate/shared";
 
 import type { Card } from "./cardReducer";
 import { strictParseCardRow } from "./cardRow";
 import type { ApiClient } from "@/lib/api/client";
 
-// The API's CardResponse shape (matches the row parser's snake_case fields).
-const CardResponseSchema = z.object({
-  id: z.string(),
-  list_id: z.string(),
-  title: z.string(),
-  description: z.string(),
-  position: z.number(),
-  assignee_ids: z.array(z.string()),
-  due_at: z.string().nullable(),
-  labels: z.array(z.string()),
-  archived_at: z.string().nullable(),
-  created_by: z.string(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
-type CardResponse = z.infer<typeof CardResponseSchema>;
-
-function toCard(row: CardResponse): Card {
+function toCard(row: z.infer<typeof CardResponseSchema>): Card {
   return strictParseCardRow(row);
 }
 
@@ -48,10 +37,7 @@ async function fetchBoardCards(
   api: ApiClient,
   boardId: string,
 ): Promise<Card[]> {
-  const rows = await api.get(
-    `/api/v1/boards/${boardId}/cards`,
-    z.array(CardResponseSchema),
-  );
+  const rows = await api.get(`/api/v1/boards/${boardId}/cards`, cardsResponseSchema);
   return rows
     .filter((row) => row.archived_at === null && isListId(row.list_id))
     .map(toCard);
@@ -112,7 +98,7 @@ export function createCardRepository(api: ApiClient): CardRepository {
       await api.patch(
         `/api/v1/cards/${cardId}`,
         { list_id: listId, position },
-        z.object({ id: z.string() }),
+        CardResponseSchema,
       );
     },
     async delete(cardId: CardId): Promise<void> {
