@@ -6,6 +6,7 @@ import type { BoardId, CardId, CommentId, UserId } from "@teammate/shared";
 import { isCommentId } from "@teammate/shared";
 
 import { createClient } from "@/lib/supabase/client";
+import { createCommentWithRetry } from "@/lib/cards/commentCreateOutcome";
 import { createCommentRepository } from "@/lib/cards/commentRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { parseCommentRow, parseCommentIdentity } from "@/lib/cards/commentRow";
@@ -77,18 +78,19 @@ export function useCommentSync({
       dispatchComments({ type: "upsert", comment: optimistic });
       const supabase = createClient();
       const repo = createCommentRepository(createAuthedApiClient(supabase));
-      void repo
-        .create({ id: commentId, cardId, body, authorId: userId })
-        .then((created) => {
-          dispatchComments({ type: "upsert", comment: created });
-        })
-        .catch(() => {
-          dispatchComments({
-            type: "remove",
-            cardId,
-            commentId,
-          });
-        });
+      void createCommentWithRetry<CardComment>({
+        create: () =>
+          repo.create({ id: commentId, cardId, body, authorId: userId }),
+        maxAttempts: 3,
+      }).then((result) => {
+        if (result.status === "created") {
+          dispatchComments({ type: "upsert", comment: result.value });
+        } else if (result.status === "permanent") {
+          dispatchComments({ type: "remove", cardId, commentId });
+        }
+        // transient-exhausted: keep the optimistic comment visible (unconfirmed)
+        // instead of silently deleting a comment the user never confirmed gone.
+      });
     },
     [],
   );
