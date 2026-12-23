@@ -19,6 +19,7 @@ from ..core.db import (
     DataError,
     ForeignKeyViolationError,
     InsufficientPrivilegeError,
+    fetch_row_optional,
 )
 from ..core.deps import DbDep
 
@@ -28,6 +29,31 @@ log = logging.getLogger("teammate.presence")
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
+
+
+async def _assert_can_write_presence(conn: DbDep, card_id: str, user: AuthUser) -> None:
+    """Reject presence writes for cards the caller cannot see.
+
+    The DB write policy only checks ``user_id = auth.uid()``, so without this
+    any authenticated user could write a presence row for any card (including
+    cards in workspaces they do not belong to). Resolve the card's workspace
+    and require membership; a missing card or non-member is a 404.
+    """
+    row = await fetch_row_optional(
+        conn,
+        "SELECT 1 FROM cards c "
+        "JOIN lists l ON l.id = c.list_id "
+        "JOIN boards b ON b.id = l.board_id "
+        "JOIN workspace_members m ON m.workspace_id = b.workspace_id "
+        "WHERE c.id = $1 AND m.user_id = $2",
+        card_id,
+        user.id,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Card not found.",
+        )
 
 
 class PresenceUpsertRequest(BaseModel):
@@ -45,6 +71,7 @@ async def upsert_presence(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
+    await _assert_can_write_presence(conn, card_id, user)
     try:
         await conn.execute(
             "INSERT INTO card_presence (card_id, user_id, editor_session, last_seen) "
@@ -86,10 +113,10 @@ async def delete_presence(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
+    await _assert_can_write_presence(conn, card_id, user)
     try:
         await conn.execute(
-            "DELETE FROM card_presence "
-            "WHERE card_id = $1 AND user_id = $2 AND editor_session = $3",
+            "DELETE FROM card_presence WHERE card_id = $1 AND user_id = $2 AND editor_session = $3",
             card_id,
             user.id,
             editor_session,

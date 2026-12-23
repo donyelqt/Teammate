@@ -284,13 +284,11 @@ async def test_presence_upsert_nonexistent_card_returns_not_found(client, seeded
 
 
 async def test_presence_does_not_cross_workspaces(client, seeded) -> None:
-    # OUTSIDER is not a member of the board; their presence write should not
-    # land on the card (RLS scopes it).
+    # OUTSIDER is not a member of the board; their presence write must be
+    # rejected (404), not silently accepted (204) and landed on the card.
     up = await client.put(
         f"/api/v1/presence/{seeded['card_id']}",
         json={"editor_session": "session-x"},
         headers=auth_header(OUTSIDER),
     )
-    # Either rejected or a no-op that leaves the card's visibility intact; the
-    # key property is that it cannot be observed by the outsider.
-    assert up.status_code in (204, 404)
+    assert up.status_code == 404
