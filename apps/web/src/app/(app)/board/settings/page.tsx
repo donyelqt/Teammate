@@ -12,8 +12,9 @@ import {
   createMemberRepository,
   type MemberSummary,
 } from "@/lib/workspaces/memberRepository";
+import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
 import { createClient } from "@/lib/supabase/client";
-import { resolveMembership } from "@/lib/auth/workspace";
+import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
   isUserId,
   type UserId,
@@ -42,6 +43,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   useEffect(() => {
     if (workspaceId === null) {
@@ -51,41 +53,46 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     }
     const targetWorkspaceId = workspaceId;
     let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setRoleError(null);
 
     async function load() {
       try {
         const supabase = createClient();
-        const repo = createMemberRepository(createAuthedApiClient(supabase));
+        const api = createAuthedApiClient(supabase);
+        const workspaceRepo = createWorkspaceRepository(api);
+        const memberRepo = createMemberRepository(api);
 
         const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!user) throw new Error("Not authenticated");
+          data: { session },
+        } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        const userId = token ? resolveJwtUserId(token) : null;
 
-        const membership = await resolveMembership(targetWorkspaceId);
-
-        if (!membership.membership) {
-          throw new Error("Not a member of this workspace");
-        }
-
-        if (cancelled) return;
-
-        setCurrentRole(membership.membership.role);
-        if (isUserId(user.id)) setCurrentUserId(user.id);
-
-        const [membersResult, slugResult] = await Promise.all([
-          repo.list(targetWorkspaceId),
-          supabase
-            .from("workspaces")
-            .select("slug")
-            .eq("id", targetWorkspaceId)
-            .single(),
+        const [workspaceList, membersResult] = await Promise.all([
+          workspaceRepo.list(),
+          memberRepo.list(targetWorkspaceId).then(
+            (members) => ({ ok: true as const, members }),
+            (error: unknown) => ({ ok: false as const, error }),
+          ),
         ]);
 
+        const workspace = workspaceList.find(
+          (item) => item.id === targetWorkspaceId,
+        );
+        if (!workspace) {
+          throw new Error("Not a member of this workspace");
+        }
+        if (!membersResult.ok) throw membersResult.error;
+
         if (cancelled) return;
 
-        setMembers(membersResult);
-        if (slugResult.data?.slug) setSlug(slugResult.data.slug);
+        setCurrentRole(workspace.role);
+        if (isUserId(userId)) setCurrentUserId(userId);
+        setMembers(membersResult.members);
+        setSlug(workspace.slug);
+        setError(null);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load");
@@ -108,7 +115,9 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   ) => {
     const supabase = createClient();
     const repo = createMemberRepository(createAuthedApiClient(supabase));
+    const previousRole = members.find((m) => m.userId === userId)?.role;
 
+    setRoleError(null);
     setMembers((prev) =>
       prev.map((m) => (m.userId === userId ? { ...m, role } : m)),
     );
@@ -116,10 +125,14 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     try {
       await repo.updateRole(wsId, userId, role);
     } catch (err) {
-      setMembers((prev) =>
-        prev.map((m) => (m.userId === userId ? { ...m, role: m.role } : m)),
-      );
-      setError(err instanceof Error ? err.message : "Failed to update role");
+      if (previousRole !== undefined) {
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.userId === userId ? { ...m, role: previousRole } : m,
+          ),
+        );
+      }
+      setRoleError(err instanceof Error ? err.message : "Failed to update role");
     }
   };
 
@@ -216,6 +229,14 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
                 next request.
               </p>
               <div className="mt-4">
+                {roleError !== null && (
+                  <p
+                    role="alert"
+                    className="mb-3 border-l-2 border-error bg-surface px-4 py-3 text-sm font-medium text-error"
+                  >
+                    {roleError}
+                  </p>
+                )}
                 {currentRole !== "viewer" && workspaceId !== null ? (
                   <RoleSelector
                     workspaceId={workspaceId}
