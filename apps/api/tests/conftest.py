@@ -35,6 +35,8 @@ TEST_JWT_SECRET = "test-only-not-a-real-secret-32-characters"
 # in place before any server module is imported.
 os.environ.setdefault("TEAMMATE_SUPABASE_JWT_SECRET", TEST_JWT_SECRET)
 os.environ.setdefault("TEAMMATE_ALLOW_HS256", "1")
+# Stable issuer for test tokens; must equal the iss claim in make_token below.
+os.environ.setdefault("TEAMMATE_SUPABASE_URL", "https://test.supabase.co")
 
 JWT_SECRET = os.environ["TEAMMATE_SUPABASE_JWT_SECRET"]
 DB_URL = os.environ.get(
@@ -59,7 +61,13 @@ BOARD_ID = uuid.UUID("d7462dfb-36b2-4cbe-a3ae-20899121575c")
 
 def make_token(user_id: uuid.UUID) -> str:
     return jwt.encode(
-        {"sub": str(user_id), "role": "authenticated", "exp": 2**31},
+        {
+            "sub": str(user_id),
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": os.environ.get("TEAMMATE_SUPABASE_URL", ""),
+            "exp": 2**31,
+        },
         JWT_SECRET,
         algorithm="HS256",
     )

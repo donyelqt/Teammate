@@ -205,7 +205,39 @@ async def update_member_role(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."
         )
+    # O1: prevent self-demotion that would leave the workspace with no owner.
+    # Fetch the target's current role and the workspace's owner count; if the
+    # change would remove the last owner, reject with 409.
     try:
+        current = await conn.fetchrow(
+            "SELECT role FROM workspace_members "
+            "WHERE workspace_id = $1 AND user_id = $2",
+            workspace_id,
+            user_id,
+        )
+        if current is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Member not found.",
+            )
+        if str(current["role"]) != body.role:
+            owner_count = await conn.fetchval(
+                "SELECT count(*) FROM workspace_members "
+                "WHERE workspace_id = $1 AND role = 'owner'",
+                workspace_id,
+            )
+            # O1: never allow a change that leaves the workspace without an
+            # owner (covers an owner demoting themselves when sole owner).
+            removing_last_owner = (
+                str(current["role"]) == "owner"
+                and body.role != "owner"
+                and int(owner_count or 0) <= 1
+            )
+            if removing_last_owner:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Cannot change the last owner's role.",
+                )
         row = await conn.fetchrow(
             "UPDATE workspace_members SET role = $1 "
             "WHERE workspace_id = $2 AND user_id = $3 RETURNING " + MemberCols,

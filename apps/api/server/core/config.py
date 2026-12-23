@@ -41,6 +41,12 @@ class Settings(BaseSettings):
         default="authenticated",
         description="Expected aud claim in Supabase access tokens.",
     )
+    # Expected issuer (iss) claim for JWTs. Defaults to supabase_url; set empty
+    # to skip issuer validation. Tokens must carry iss == this value when set.
+    supabase_jwt_issuer: str = Field(
+        default="",
+        description="Expected JWT issuer claim; defaults to TEAMMATE_SUPABASE_URL.",
+    )
     # Opt-in for HS256 shared-secret verification. When False (default), HS256
     # tokens are rejected even if a secret is configured, so an asymmetric
     # (JWKS) deployment cannot accept a forged HS256 token. Local dev that

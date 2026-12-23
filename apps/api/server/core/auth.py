@@ -190,15 +190,18 @@ async def _decode_token(token: str) -> dict:
     # there is no JWKS configured at all (pure local). Without the opt-in, an
     # HS256 token is not verified against the shared secret, so an asymmetric
     # (JWKS) deployment rejects it and cannot be confused (R4).
+    expected_issuer = settings.supabase_jwt_issuer or settings.supabase_url
     hs256_enabled = (settings.allow_hs256 or not settings.supabase_url) and bool(
         settings.supabase_jwt_secret
     )
+    expected_issuer = settings.supabase_jwt_issuer or settings.supabase_url
     if hs256_enabled and _token_alg(token) == "HS256":
         return _decode_and_check_aud(
             token,
             settings.supabase_jwt_secret,
             ["HS256"],
             settings.supabase_jwt_audience,
+            expected_issuer,
         )
 
     # Asymmetric path: resolve the key by kid from the project JWKS and verify
@@ -211,6 +214,7 @@ async def _decode_token(token: str) -> dict:
         signing_key.key,
         [signing_key.algorithm_name],
         settings.supabase_jwt_audience,
+        expected_issuer,
     )
 
 
@@ -219,6 +223,7 @@ def _decode_and_check_aud(
     key: Any,
     algorithms: list[str],
     expected_audience: str,
+    expected_issuer: str = "",
 ) -> dict:
     # Decode without PyJWT's audience enforcement, then enforce the audience
     # ourselves only when the token actually carries one. Supabase access
@@ -234,6 +239,13 @@ def _decode_and_check_aud(
     aud = payload.get("aud")
     if expected_audience and aud is not None and aud != expected_audience:
         raise jwt.InvalidAudienceError(f"Invalid audience: {aud!r}")
+    # O4: enforce the issuer. When expected_issuer is set, the token must carry
+    # iss == expected_issuer; a missing or foreign issuer is rejected so a token
+    # minted by another authority can't be accepted.
+    if expected_issuer:
+        iss = payload.get("iss")
+        if iss is None or iss != expected_issuer:
+            raise jwt.InvalidIssuerError(f"Invalid issuer: {iss!r}")
     return payload
 
 
