@@ -400,6 +400,20 @@ _pool_lock = asyncio.Lock()
 # processes; lower TEAMMATE_DB_POOL_SIZE if you run more workers.
 _POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "24")))
 
+# Caps simultaneous open connections per worker (not just idle retention).
+# Without it, _acquire_direct opened a new connection whenever the idle queue
+# was empty, so a burst could open up to N connections and approach
+# Postgres max_connections (100) across workers. Waiting for a slot keeps
+# simultaneous connections <= _POOL_SIZE; bursts queue briefly instead.
+_connection_slots: asyncio.Semaphore | None = None
+
+
+def _get_connection_slots() -> asyncio.Semaphore:
+    global _connection_slots
+    if _connection_slots is None:
+        _connection_slots = asyncio.Semaphore(_POOL_SIZE)
+    return _connection_slots
+
 
 def _connect_direct() -> pg8000.Connection:
     settings = get_settings()
@@ -441,31 +455,39 @@ async def _acquire_direct() -> _Conn:
     is closed and replaced with a fresh one, so a stale role/claim can never
     reach the next request.
     """
-    queue = await _get_direct_pool()
+    slots = _get_connection_slots()
+    await slots.acquire()
     try:
-        conn = queue.get_nowait()
-    except asyncio.QueueEmpty:
-        conn = _Conn(await asyncio.to_thread(_connect_direct))
+        queue = await _get_direct_pool()
+        try:
+            conn = queue.get_nowait()
+        except asyncio.QueueEmpty:
+            conn = _Conn(await asyncio.to_thread(_connect_direct))
+        try:
+            await reset_connection(conn)
+        except Exception:
+            with contextlib.suppress(Exception):
+                await conn.close()
+            conn = _Conn(await asyncio.to_thread(_connect_direct))
         conn.reset_writes()
         return conn
-    try:
-        await reset_connection(conn)
-    except Exception:
-        with contextlib.suppress(Exception):
-            await conn.close()
-        conn = _Conn(await asyncio.to_thread(_connect_direct))
-    conn.reset_writes()
-    return conn
+    except BaseException:
+        # Failed before producing a usable connection: give the slot back.
+        slots.release()
+        raise
 
 
 async def _release_direct(conn: _Conn) -> None:
     """Return a clean connection to the pool, or close it if the pool is full."""
     pool = _direct_pool
-    if pool is not None and pool.qsize() < _POOL_SIZE:
-        pool.put_nowait(conn)
-    else:
-        with contextlib.suppress(Exception):
-            await conn.close()
+    try:
+        if pool is not None and pool.qsize() < _POOL_SIZE:
+            pool.put_nowait(conn)
+        else:
+            with contextlib.suppress(Exception):
+                await conn.close()
+    finally:
+        _get_connection_slots().release()
 
 
 async def get_db(request: Request) -> AsyncIterator[_Conn]:
