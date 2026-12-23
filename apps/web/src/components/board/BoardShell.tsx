@@ -256,13 +256,14 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     if (!outcome) return;
     reconnectedRef.current = false;
     if (outcome.flush) offlineQueue.flush();
+    if (outcome.flush) void load(); // resync: refetch remote state missed during disconnect
     const timer = setTimeout(() => {
       const { notice, droppedCardIds } = drainNotice(offlineQueue);
       for (const cardId of droppedCardIds) acknowledgeReplayRef.current?.(cardId);
       if (notice) setNotice(notice);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [channelStatus, offlineQueue]);
+  }, [channelStatus, offlineQueue, load]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (!shouldFlushQueue(offlineQueue)) return;
