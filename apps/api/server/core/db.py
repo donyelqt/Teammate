@@ -69,6 +69,10 @@ class InsufficientPrivilegeError(pg8000.DatabaseError):
     """RLS or permission denied (SQLSTATE 42501)."""
 
 
+class ForeignKeyViolationError(pg8000.DatabaseError):
+    """Foreign key violated (SQLSTATE 23503); routers map to 404."""
+
+
 class UniqueViolationError(pg8000.DatabaseError):
     """Unique constraint violated (SQLSTATE 23505); routers map to 409."""
 
@@ -82,6 +86,7 @@ class PostgresError(pg8000.DatabaseError):
 _PGERROR_ALIASES: dict[str, type[BaseException]] = {
     "22P02": DataError,
     "22001": DataError,
+    "23503": ForeignKeyViolationError,
     "23505": UniqueViolationError,
     "42501": InsufficientPrivilegeError,
     "42502": InsufficientPrivilegeError,
@@ -504,6 +509,7 @@ async def fetch_row_optional(
 __all__ = [
     "Conn",
     "DataError",
+    "ForeignKeyViolationError",
     "InsufficientPrivilegeError",
     "PostgresError",
     "UniqueViolationError",
