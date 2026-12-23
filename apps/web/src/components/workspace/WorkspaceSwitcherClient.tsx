@@ -1,22 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { isBoardId, type BoardId, type WorkspaceId } from "@teammate/shared";
+import type { WorkspaceId } from "@teammate/shared";
 
 import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
+import { createBoardRepository, type BoardSummary } from "@/lib/boards/boardRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createClient } from "@/lib/supabase/client";
 import type { WorkspaceSummary } from "@/lib/workspaces/workspaceRepository";
-
-interface BoardSummary {
-  readonly id: BoardId;
-  readonly name: string;
-}
 
 function initialsFromEmail(email: string): string {
   const local = email.split("@")[0] ?? "";
@@ -34,59 +30,48 @@ export default function WorkspaceSwitcherClient() {
   const [currentWorkspaceId, setCurrentWorkspaceId] = useState<WorkspaceId | null>(
     null,
   );
-  const [boards, setBoards] = useState<readonly BoardSummary[]>([]);
+  const [allBoards, setAllBoards] = useState<readonly BoardSummary[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    const repository = createWorkspaceRepository(createAuthedApiClient(createClient()));
-    repository.list().then((list) => {
-      setWorkspaces(list);
-      const first = list[0];
-      if (first) {
-        setCurrentWorkspaceId(first.id);
-      }
+    let cancelled = false;
+    const supabase = createClient();
+    const api = createAuthedApiClient(supabase);
+    const workspaceRepository = createWorkspaceRepository(api);
+    const boardRepository = createBoardRepository(api);
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!cancelled) setUserEmail(data.session?.user?.email ?? null);
     });
-  }, []);
+    void workspaceRepository
+      .list()
+      .then((list) => {
+        if (cancelled) return;
+        setWorkspaces(list);
+        const first = list[0];
+        if (first) setCurrentWorkspaceId(first.id);
+      })
+      .catch(() => {});
+    void boardRepository
+      .listAll()
+      .then((list) => {
+        if (!cancelled) setAllBoards(list);
+      })
+      .catch(() => {});
 
-  useEffect(() => {
-    let cancelled = false;
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => {
-        if (!cancelled) setUserEmail(data.user?.email ?? null);
-      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  useEffect(() => {
-    if (!currentWorkspaceId) {
-      setBoards([]);
-      return;
-    }
-    let cancelled = false;
-    createClient()
-      .from("boards")
-      .select("id, name")
-      .eq("workspace_id", currentWorkspaceId)
-      .order("position", { ascending: true })
-      .order("created_at", { ascending: true })
-      .then(({ data, error }) => {
-        if (cancelled || error || !data) return;
-        const summaries: BoardSummary[] = [];
-        for (const row of data) {
-          if (isBoardId(row.id) && typeof row.name === "string" && row.name.length > 0) {
-            summaries.push({ id: row.id, name: row.name });
-          }
-        }
-        setBoards(summaries);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentWorkspaceId]);
+  const boards = useMemo(
+    () =>
+      currentWorkspaceId === null
+        ? []
+        : allBoards.filter((board) => board.workspaceId === currentWorkspaceId),
+    [allBoards, currentWorkspaceId],
+  );
 
   function handleSelect(workspaceId: WorkspaceId) {
     setCurrentWorkspaceId(workspaceId);
