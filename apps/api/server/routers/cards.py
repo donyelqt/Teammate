@@ -8,6 +8,7 @@ handler only needs to set the principal and run the query.
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,7 +22,7 @@ from ..core.db import (
     PostgresError,
     fetch_row_optional,
 )
-from ..core.deps import DbDep
+from ..core.deps import DbDep, uuid_or_404
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.cards")
@@ -78,13 +79,13 @@ async def _get_card(conn: Conn, card_id: str) -> dict | None:
     return await fetch_row_optional(conn, f"SELECT {CardCols} FROM cards WHERE id = $1", card_id)
 
 
-async def _board_visible(conn: Conn, board_id: str) -> bool:
+async def _board_visible(conn: Conn, board_id: uuid.UUID) -> bool:
     """True when the caller can see the board under RLS."""
     row = await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_id)
     return row is not None
 
 
-async def _list_visible(conn: Conn, list_id: str) -> bool:
+async def _list_visible(conn: Conn, list_id: uuid.UUID) -> bool:
     """True when the caller can see the list under RLS."""
     return await fetch_row_optional(conn, "SELECT 1 FROM lists WHERE id = $1", list_id) is not None
 
@@ -99,6 +100,7 @@ async def list_cards_in_board(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CardResponse]:
+    board_uuid = uuid_or_404(board_id)
     try:
         rows = await conn.fetch(
             "SELECT c.id, c.list_id, c.title, c.description, c.position, "
@@ -107,11 +109,11 @@ async def list_cards_in_board(
             "FROM cards c JOIN lists l ON l.id = c.list_id "
             "WHERE l.board_id = $1 "
             "ORDER BY l.position, c.position",
-            board_id,
+            board_uuid,
         )
     except DataError:
         rows = []
-    if not rows and not await _board_visible(conn, board_id):
+    if not rows and not await _board_visible(conn, board_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
     return [CardResponse.model_validate(stringify(dict(r))) for r in rows]
 
@@ -127,14 +129,15 @@ async def list_cards_in_list(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CardResponse]:
+    list_uuid = uuid_or_404(list_id)
     try:
         rows = await conn.fetch(
             f"SELECT {CardCols} FROM cards WHERE list_id = $1 ORDER BY position",
-            list_id,
+            list_uuid,
         )
     except DataError:
         rows = []
-    if not rows and not await _list_visible(conn, list_id):
+    if not rows and not await _list_visible(conn, list_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
     return [CardResponse.model_validate(stringify(dict(r))) for r in rows]
 
@@ -152,7 +155,8 @@ async def create_card(
     user: AuthDep,
     conn: DbDep,
 ) -> CardResponse:
-    if not await _list_visible(conn, list_id):
+    list_uuid = uuid_or_404(list_id)
+    if not await _list_visible(conn, list_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
     try:
         row = await conn.fetchrow(

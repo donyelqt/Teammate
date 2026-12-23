@@ -7,6 +7,7 @@ web app reads the board's lists (and only reads them); this serves them.
 
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 
 from ..core.auth import AuthUser, get_current_user
 from ..core.db import Conn, DataError, fetch_row_optional
-from ..core.deps import DbDep
+from ..core.deps import DbDep, uuid_or_404
 from ..core.serialize import stringify
 
 router = APIRouter()
@@ -34,7 +35,7 @@ class ListResponse(BaseModel):
     updated_at: str
 
 
-async def _board_visible(conn: Conn, board_id: str) -> bool:
+async def _board_visible(conn: Conn, board_id: uuid.UUID) -> bool:
     """True when the caller can see the board under RLS."""
     row = await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_id)
     return row is not None
@@ -50,14 +51,15 @@ async def list_lists(
     user: AuthDep,
     conn: DbDep,
 ) -> list[ListResponse]:
+    board_uuid = uuid_or_404(board_id)
     try:
         rows = await conn.fetch(
             f"SELECT {ListCols} FROM lists WHERE board_id = $1 ORDER BY position",
-            board_id,
+            board_uuid,
         )
     except DataError:
         rows = []
-    if not rows and not await _board_visible(conn, board_id):
+    if not rows and not await _board_visible(conn, board_uuid):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Board not found."
         )
