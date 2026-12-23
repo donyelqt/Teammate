@@ -6,6 +6,7 @@ workspaces and memberships, so handlers set the principal and query directly.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Annotated
 
@@ -13,8 +14,19 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, UniqueViolationError, fetch_row_optional
+from ..core.db import (
+    Conn,
+    DataError,
+    ForeignKeyViolationError,
+    InsufficientPrivilegeError,
+    PostgresError,
+    UniqueViolationError,
+    fetch_row_optional,
+)
 from ..core.deps import DbDep
+
+log = logging.getLogger("teammate.workspaces")
+
 
 router = APIRouter()
 
@@ -201,10 +213,29 @@ async def update_member_role(
             workspace_id,
             user_id,
         )
+    except InsufficientPrivilegeError as exc:
+        log.warning("update_member_role denied: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not permitted to change this member's role.",
+        ) from exc
+    except ForeignKeyViolationError as exc:
+        log.warning("update_member_role referenced missing member: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Member not found.",
+        ) from exc
     except DataError as exc:
+        log.warning("update_member_role rejected input: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid workspace request.",
+        ) from exc
+    except PostgresError as exc:
+        log.warning("update_member_role failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to update member role.",
         ) from exc
     if row is None:
         raise HTTPException(

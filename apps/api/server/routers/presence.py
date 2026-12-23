@@ -15,7 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import DataError
+from ..core.db import (
+    DataError,
+    ForeignKeyViolationError,
+    InsufficientPrivilegeError,
+)
 from ..core.deps import DbDep
 
 log = logging.getLogger("teammate.presence")
@@ -51,6 +55,18 @@ async def upsert_presence(
             user.id,
             body.editor_session,
         )
+    except ForeignKeyViolationError as exc:
+        log.warning("presence write referenced missing card: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Card not found.",
+        ) from exc
+    except InsufficientPrivilegeError as exc:
+        log.warning("presence write denied: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not permitted to write presence.",
+        ) from exc
     except DataError as exc:
         log.warning("presence write rejected input: %s", exc)
         raise HTTPException(
@@ -78,6 +94,18 @@ async def delete_presence(
             user.id,
             editor_session,
         )
+    except ForeignKeyViolationError as exc:
+        log.warning("presence delete referenced missing card: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Card not found.",
+        ) from exc
+    except InsufficientPrivilegeError as exc:
+        log.warning("presence delete denied: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not permitted to write presence.",
+        ) from exc
     except DataError as exc:
         log.warning("presence delete rejected input: %s", exc)
         raise HTTPException(

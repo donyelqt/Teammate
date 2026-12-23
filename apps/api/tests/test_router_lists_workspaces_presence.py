@@ -115,6 +115,75 @@ async def test_update_member_role_succeeds_for_admin(client, seeded) -> None:
     assert response.json()["role"] == "admin"
 
 
+async def test_update_member_role_nonexistent_member_returns_not_found(client, seeded) -> None:
+    # R2: targeting a non-member id -> 0 rows via RLS/filter -> 404, not 500.
+    import uuid
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/{uuid.uuid4()}",
+        json={"role": "admin"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 404
+
+
+async def test_update_member_role_member_demotes_self(client, seeded) -> None:
+    # R2: a MEMBER demoting themselves (self role change) must not 500.
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"07299273-9c7c-48ce-9455-d05507f48a8c",  # MEMBER self
+        json={"role": "viewer"},
+        headers=auth_header(MEMBER),
+    )
+    assert response.status_code in (200, 403, 404), response.status_code
+
+
+async def test_update_member_role_admin_demotes_owner(client, seeded) -> None:
+    # R2: an ADMIN demoting the OWNER — with check may reject; must be 4xx not 500.
+    # (Need an ADMIN actor; use MEMBER as proxy for non-owner-admin denial.)
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER
+        json={"role": "admin"},
+        headers=auth_header(MEMBER),
+    )
+    assert response.status_code in (403, 404), response.status_code
+
+
+async def test_update_member_role_outsider_returns_404_not_500(client, seeded) -> None:
+    # R2: a workspace outsider changing a member's role must not 500; it is
+    # not a member so _require_member returns 404 before any SQL.
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"07299273-9c7c-48ce-9455-d05507f48a8c",
+        json={"role": "admin"},
+        headers=auth_header(OUTSIDER),
+    )
+    assert response.status_code == 404, response.status_code
+
+
+async def test_update_member_role_invalid_role_returns_4xx(client, seeded) -> None:
+    # R2: an invalid enum role should be a clean 4xx, not a 500.
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"07299273-9c7c-48ce-9455-d05507f48a8c",
+        json={"role": "superuser"},
+        headers=auth_header(OWNER),
+    )
+    assert 400 <= response.status_code < 500, response.status_code
+
+
+async def test_update_member_role_member_cannot_change_owner(client, seeded) -> None:
+    # R2: a non-admin (MEMBER) attempting to change the OWNER's role must not
+    # 500; RLS yields a clean 403/404.
+    response = await client.patch(
+        f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
+        f"531eadaa-47b5-4b1e-9d77-30568165b879",  # OWNER
+        json={"role": "member"},
+        headers=auth_header(MEMBER),
+    )
+    assert response.status_code in (403, 404), response.status_code
+
+
 async def test_update_member_role_rejects_non_admin(client, seeded) -> None:
     # MEMBER is a member (not admin), so they cannot promote a peer.
     response = await client.patch(
@@ -145,6 +214,18 @@ async def test_upsert_and_delete_presence_succeeds(client, seeded) -> None:
         headers=headers,
     )
     assert deleted.status_code == 204
+
+
+async def test_presence_upsert_nonexistent_card_returns_not_found(client, seeded) -> None:
+    # R1: presence upsert on a card id that doesn't exist violates the card
+    # foreign key (23503); the handler caught only DataError, so it 500'd.
+    import uuid
+    response = await client.put(
+        f"/api/v1/presence/{uuid.uuid4()}",
+        json={"editor_session": "session-x"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 404
 
 
 async def test_presence_does_not_cross_workspaces(client, seeded) -> None:
