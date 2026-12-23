@@ -4,12 +4,12 @@ import { NextRequest } from "next/server";
 import { firstBoardPath, redirectHomeToFirstBoard } from "./middleware";
 
 const BOARD_ID = "eeeeeeee-9999-9999-9999-999999999999";
+const SIGNED_IN_CLAIMS = {
+  claims: { sub: "99999999-9999-9999-9999-999999999999" },
+} as never;
 
-function fakeSupabase(claims: unknown, boards: unknown) {
+function fakeSupabase(boards: unknown) {
   return {
-    auth: {
-      getClaims: vi.fn(async () => ({ data: claims })),
-    },
     from: vi.fn(() => ({
       select: vi.fn(() => ({
         order: vi.fn(() => ({
@@ -41,14 +41,12 @@ describe("firstBoardPath", () => {
 describe("redirectHomeToFirstBoard", () => {
   it("redirects a signed-in visitor at / to their first board", async () => {
     const request = new NextRequest("http://localhost/");
-    const supabase = fakeSupabase(
-      { claims: { sub: "99999999-9999-9999-9999-999999999999" } },
-      [{ id: BOARD_ID }],
-    );
+    const supabase = fakeSupabase([{ id: BOARD_ID }]);
 
     const response = await redirectHomeToFirstBoard(
       request,
       supabase as never,
+      SIGNED_IN_CLAIMS,
     );
 
     expect(response?.headers.get("location")).toContain(`/board/${BOARD_ID}`);
@@ -56,11 +54,12 @@ describe("redirectHomeToFirstBoard", () => {
 
   it("does not redirect an anonymous visitor at /", async () => {
     const request = new NextRequest("http://localhost/");
-    const supabase = fakeSupabase(null, [{ id: BOARD_ID }]);
+    const supabase = fakeSupabase([{ id: BOARD_ID }]);
 
     const response = await redirectHomeToFirstBoard(
       request,
       supabase as never,
+      null,
     );
 
     expect(response).toBeNull();
@@ -69,14 +68,12 @@ describe("redirectHomeToFirstBoard", () => {
 
   it("does not redirect a signed-in visitor away from other paths", async () => {
     const request = new NextRequest("http://localhost/sign-in");
-    const supabase = fakeSupabase(
-      { claims: { sub: "99999999-9999-9999-9999-999999999999" } },
-      [{ id: BOARD_ID }],
-    );
+    const supabase = fakeSupabase([{ id: BOARD_ID }]);
 
     const response = await redirectHomeToFirstBoard(
       request,
       supabase as never,
+      SIGNED_IN_CLAIMS,
     );
 
     expect(response).toBeNull();
@@ -85,14 +82,12 @@ describe("redirectHomeToFirstBoard", () => {
 
   it("falls back to the landing page when the user has no board", async () => {
     const request = new NextRequest("http://localhost/");
-    const supabase = fakeSupabase(
-      { claims: { sub: "99999999-9999-9999-9999-999999999999" } },
-      [],
-    );
+    const supabase = fakeSupabase([]);
 
     const response = await redirectHomeToFirstBoard(
       request,
       supabase as never,
+      SIGNED_IN_CLAIMS,
     );
 
     expect(response).toBeNull();

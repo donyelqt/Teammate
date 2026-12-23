@@ -6,9 +6,14 @@ import { isBoardId } from "@teammate/shared";
 
 import { readPublicEnvSafe } from "../env";
 
+export type SessionClaims = NonNullable<
+  Awaited<ReturnType<SupabaseClient["auth"]["getClaims"]>>["data"]
+>;
+
 export interface SessionUpdate {
   readonly response: NextResponse;
   readonly supabase: SupabaseClient;
+  readonly claims: SessionClaims | null;
 }
 
 export async function updateSession(request: NextRequest): Promise<SessionUpdate> {
@@ -33,9 +38,9 @@ export async function updateSession(request: NextRequest): Promise<SessionUpdate
     },
   });
 
-  await supabase.auth.getClaims();
+  const { data: claims } = await supabase.auth.getClaims();
 
-  return { response, supabase };
+  return { response, supabase, claims: claims ?? null };
 }
 
 export function redirectToSignIn(request: NextRequest): NextResponse {
@@ -60,14 +65,14 @@ export function firstBoardPath(rows: readonly unknown[]): string | null {
    passes through untouched, and a member with no board yet still lands
    on the landing page (from where they can start one). The board query
    runs only for a valid session at /, never for anonymous traffic. RLS
-   limits the rows to boards in workspaces the user belongs to. */
+   limits the rows to boards in workspaces the user belongs to. The claims
+   come from updateSession so the token is verified once per request. */
 export async function redirectHomeToFirstBoard(
   request: NextRequest,
   supabase: SupabaseClient,
+  claims: SessionClaims | null,
 ): Promise<NextResponse | null> {
   if (request.nextUrl.pathname !== "/") return null;
-
-  const { data: claims } = await supabase.auth.getClaims();
   if (!claims) return null;
 
   const { data, error } = await supabase
