@@ -65,6 +65,25 @@ async def test_create_workspace_succeeds_and_creator_is_owner(client, seeded) ->
     assert any(m["user_id"] == str(MEMBER) for m in listed.json())
 
 
+async def test_create_workspace_duplicate_slug_returns_conflict(client, seeded) -> None:
+    # A unique-constraint violation on the slug must be a 409, not a 500. The
+    # slug is unique per workspace, so a second create with the same slug hits
+    # the unique index before any other error mapping.
+    slug = "dup-slug-" + "b" * 12
+    first = await client.post(
+        "/api/v1/workspaces",
+        json={"name": "First", "slug": slug},
+        headers=auth_header(MEMBER),
+    )
+    assert first.status_code == 201
+    second = await client.post(
+        "/api/v1/workspaces",
+        json={"name": "Second", "slug": slug},
+        headers=auth_header(MEMBER),
+    )
+    assert second.status_code == 409
+
+
 async def test_list_members_returns_roster(client, seeded) -> None:
     response = await client.get(
         f"/api/v1/workspaces/{seeded['workspace_id']}/members",
