@@ -181,7 +181,10 @@ async def create_card(
         ) from exc
     except PostgresError as exc:
         log.warning("create_card failed: %s", exc)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to create card.",
+        ) from exc
     if row is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Card not created.")
     return CardResponse.model_validate(stringify(dict(row)))
@@ -231,10 +234,16 @@ async def update_card(
         ) from exc
     except DataError as exc:
         log.warning("update_card rejected input: %s", exc)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid card update.",
+        ) from exc
     except PostgresError as exc:
         log.warning("update_card failed: %s", exc)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to update card.",
+        ) from exc
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     return CardResponse.model_validate(stringify(dict(row)))

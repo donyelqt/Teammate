@@ -171,6 +171,21 @@ async def test_update_card_succeeds_for_member(client, seeded) -> None:
     assert response.json()["title"] == "Renamed"
 
 
+async def test_update_card_db_error_does_not_leak_internals(client, seeded) -> None:
+    # R6: a DB-level error on update (invalid due_at cast) must return a generic
+    # 400, not the raw PostgresError text (constraint/cast internals).
+    response = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        json={"due_at": "not-a-date"},
+        headers=auth_header(MEMBER),
+    )
+    assert response.status_code == 400
+    detail = str(response.json().get("detail", ""))
+    assert "invalid input syntax" not in detail.lower()
+    assert "DETAIL" not in detail
+    assert "cards" not in detail.lower() or detail.lower() == "card"
+
+
 async def test_update_card_rejects_non_member(client, seeded) -> None:
     response = await client.patch(
         f"/api/v1/cards/{seeded['card_id']}",

@@ -140,7 +140,10 @@ async def create_comment(
         ) from exc
     except PostgresError as exc:
         log.warning("create_comment failed: %s", exc)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to create comment.",
+        ) from exc
     if row is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment not created.")
     return CommentResponse.model_validate(stringify(dict(row)))
