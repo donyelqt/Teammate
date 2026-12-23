@@ -240,7 +240,37 @@ jobs:
             --workers 2 4 --rounds 2 --vus 60 \
             --token "$TOKEN" \
             --env TEAMMATE_SUPABASE_JWT_SECRET=test-only-not-a-real-secret-32-characters \
+            --json-out "$RUNNER_TEMP/perf.json" \
             2>&1 | tee "$RUNNER_TEMP/perf-harness.log"
+
+      # Record the run as a trend artifact and surface a table in the step
+      # summary. The JSON is the machine-readable trend point; the summary
+      # makes it visible without downloading the artifact.
+      - name: Record perf trend
+        if: always()
+        run: |
+          set -euo pipefail
+          JSON="$RUNNER_TEMP/perf.json"
+          {
+            echo "### Perf (direct API, non-blocking)"
+            echo ""
+            if [ -f "$JSON" ]; then
+              echo "| workers | rounds | p95_med(ms) | reqs | fail_max |"
+              echo "|---|---|---|---|---|"
+              python3 scripts/perf_summary.py "$JSON"
+            else
+              echo "_No perf.json produced (harness failed before emitting results)._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload perf artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-${{ github.run_id }}
+          path: ${{ runner.temp }}/perf.json
+          if-no-files-found: warn
+          retention-days: 90
 
   api-lint:
     name: Lint (api)

@@ -232,6 +232,7 @@ def main() -> int:
     ap.add_argument("--token", default=None)
     ap.add_argument("--script", type=Path, default=K6_SCRIPT, metavar="PATH")
     ap.add_argument("--board", default="", metavar="UUID")
+    ap.add_argument("--json-out", type=Path, default=None, metavar="PATH")
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
     args = ap.parse_args()
     args.env = dict(kv.split("=", 1) for kv in args.env)
@@ -240,15 +241,19 @@ def main() -> int:
         print(f"missing k6 script: {K6_SCRIPT}", file=sys.stderr)
         return 2
 
-    # Run each worker count sequentially, printing a table.
+    # Run each worker count sequentially, printing a table and collecting
+    # machine-readable rows so the CI job can record a trend artifact.
     print(
         f"{'workers':>7} {'rounds':>6} {'p95_med(ms)':>12} {'reqs':>8} {'fail_max':>9}"
     )
+    summary = []
     for w in args.workers:
         # Run each worker count in a fresh event loop.
         import argparse as _ap
         per_worker = _ap.Namespace(**{**vars(args), "workers": w})
         result = asyncio.run(main_async(per_worker))
+        row = {"workers": w, **result}
+        summary.append(row)
         if "error" in result:
             print(f"{w:>7}  ERROR: {result['error']}")
         else:
@@ -256,6 +261,20 @@ def main() -> int:
                 f"{w:>7} {result['rounds']:>6} {result['p95_median']:>12.0f} "
                 f"{result['reqs_total']:>8} {result['fail_max'] * 100:>8.2f}%"
             )
+    if args.json_out is not None:
+        args.json_out.write_text(
+            json.dumps(
+                {
+                    "board": args.board,
+                    "vus": args.vus,
+                    "rounds_per_worker": args.rounds,
+                    "results": summary,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     return 0
 
 
