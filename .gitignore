@@ -47,3 +47,4 @@ apps/web/src/app/prototypes/
 # Coverage output produced by the vitest coverage gate
 apps/web/coverage/
 .venv-workers/
+.apivenv/
