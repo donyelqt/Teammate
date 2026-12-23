@@ -239,6 +239,7 @@ jobs:
           uv run python ../../scripts/harness.py \
             --workers 2 4 --rounds 2 --vus 60 \
             --token "$TOKEN" \
+            --board "$BOARD" \
             --env TEAMMATE_SUPABASE_JWT_SECRET=test-only-not-a-real-secret-32-characters \
             --json-out "$RUNNER_TEMP/perf.json" \
             2>&1 | tee "$RUNNER_TEMP/perf-harness.log"
