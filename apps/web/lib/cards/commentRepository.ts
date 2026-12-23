@@ -1,19 +1,13 @@
-import { z } from "zod";
+import {
+  CommentResponseSchema,
+  commentsResponseSchema,
+  type CommentResponse,
+} from "@teammate/shared";
 
 import type { BoardId, CardId, CommentId, UserId } from "@teammate/shared";
 import type { ApiClient } from "@/lib/api/client";
 import type { CardComment } from "./commentReducer";
 import { strictParseCommentRow } from "./commentRow";
-
-const CommentResponseSchema = z.object({
-  id: z.string(),
-  card_id: z.string(),
-  author_id: z.string(),
-  body: z.string(),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-type CommentResponse = z.infer<typeof CommentResponseSchema>;
 
 function toComment(row: CommentResponse): CardComment {
   return strictParseCommentRow(row);
@@ -40,14 +34,14 @@ export function createCommentRepository(api: ApiClient): CommentRepository {
     async list(cardId: CardId): Promise<CardComment[]> {
       const rows = await api.get(
         `/api/v1/cards/${cardId}/comments`,
-        z.array(CommentResponseSchema),
+        commentsResponseSchema,
       );
       return rows.map(toComment);
     },
     async listForBoard(boardId: BoardId): Promise<CardComment[]> {
       const rows = await api.get(
         `/api/v1/boards/${boardId}/comments`,
-        z.array(CommentResponseSchema),
+        commentsResponseSchema,
       );
       return rows.map(toComment);
     },

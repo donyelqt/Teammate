@@ -1,6 +1,14 @@
-import { z } from "zod";
-
 import { readPublicEnvSafe } from "@/lib/env";
+
+/**
+ * Minimal parse interface at the HTTP boundary. Decouples the client from any
+ * schema library (zod major version, valibot, etc.): anything with a `parse`
+ * that turns unknown JSON into a typed value works. This lets the shared
+ * package own the contract schemas without pinning a zod version here.
+ */
+export interface Schema<T> {
+  parse(data: unknown): T;
+}
 
 export interface ApiClientOptions {
   baseUrl?: string | undefined;
@@ -66,12 +74,12 @@ export class ApiClient {
     return res;
   }
 
-  async get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  async get<T>(path: string, schema: Schema<T>): Promise<T> {
     const res = await this.send(path, { method: "GET" });
     return schema.parse((await res.json()) as unknown);
   }
 
-  async post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  async post<T>(path: string, body: unknown, schema: Schema<T>): Promise<T> {
     const res = await this.send(path, {
       method: "POST",
       body: JSON.stringify(body),
@@ -79,7 +87,7 @@ export class ApiClient {
     return schema.parse((await res.json()) as unknown);
   }
 
-  async patch<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  async patch<T>(path: string, body: unknown, schema: Schema<T>): Promise<T> {
     const res = await this.send(path, {
       method: "PATCH",
       body: JSON.stringify(body),

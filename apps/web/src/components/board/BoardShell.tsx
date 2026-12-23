@@ -49,7 +49,7 @@ import { AddCard } from "@/components/card/AddCard";
 import { BoardEmpty, BoardError, BoardLoading } from "./BoardStatus";
 import { BoardHeader } from "./BoardHeader";
 import { useCommentSync } from "./useCommentSync";
-import type { BoardList } from "./listRow";
+import type { BoardList } from "@/lib/boards/listRow";
 import { commentsFor } from "@/lib/cards/commentReducer";
 import {
   usePresence,

@@ -1,10 +1,10 @@
-import { z } from "zod";
-
 import {
+  WorkspaceResponseSchema,
   isWorkspaceId,
   isWorkspaceRole,
   type WorkspaceId,
   type WorkspaceRole,
+  workspacesResponseSchema,
 } from "@teammate/shared";
 
 import type { ApiClient } from "@/lib/api/client";
@@ -20,13 +20,6 @@ export interface WorkspaceRepository {
   list(): Promise<WorkspaceSummary[]>;
   create(name: string, slug: string): Promise<WorkspaceSummary>;
 }
-
-const WorkspaceResponseSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  role: z.string(),
-});
 
 function toSummary(row: { id: string; name: string; slug: string; role: string }): WorkspaceSummary | null {
   if (!isWorkspaceId(row.id)) return null;
@@ -46,7 +39,7 @@ export function createWorkspaceRepository(api: ApiClient): WorkspaceRepository {
     async list(): Promise<WorkspaceSummary[]> {
       const rows = await api.get(
         "/api/v1/workspaces",
-        z.array(WorkspaceResponseSchema),
+        workspacesResponseSchema,
       );
       const summaries: WorkspaceSummary[] = [];
       for (const row of rows) {
