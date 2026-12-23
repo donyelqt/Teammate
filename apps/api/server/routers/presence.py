@@ -14,12 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, get_db, set_user
+from ..core.db import DataError
+from ..core.deps import DbDep
 
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 
 class PresenceUpsertRequest(BaseModel):
@@ -37,7 +37,6 @@ async def upsert_presence(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
-    await set_user(conn, str(user.id))
     try:
         await conn.execute(
             "INSERT INTO card_presence (card_id, user_id, editor_session, last_seen) "
@@ -65,7 +64,6 @@ async def delete_presence(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
-    await set_user(conn, str(user.id))
     try:
         await conn.execute(
             "DELETE FROM card_presence "

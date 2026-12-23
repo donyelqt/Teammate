@@ -20,9 +20,8 @@ from ..core.db import (
     InsufficientPrivilegeError,
     PostgresError,
     fetch_row_optional,
-    get_db,
-    set_user,
 )
+from ..core.deps import DbDep
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.boards")
@@ -31,7 +30,6 @@ log = logging.getLogger("teammate.boards")
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 Cols = "id, workspace_id, name, position, created_by, created_at::text, updated_at::text"
 
@@ -61,7 +59,6 @@ async def list_boards(
     user: AuthDep,
     conn: DbDep,
 ) -> list[BoardResponse]:
-    await set_user(conn, str(user.id))
     rows = await conn.fetch(f"SELECT {Cols} FROM boards ORDER BY workspace_id, position")
     return [BoardResponse.model_validate(stringify(dict(r))) for r in rows]
 
@@ -72,7 +69,6 @@ async def get_board(
     user: AuthDep,
     conn: DbDep,
 ) -> BoardResponse:
-    await set_user(conn, str(user.id))
     row = await _get_board(conn, board_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")
@@ -90,7 +86,6 @@ async def create_board(
     user: AuthDep,
     conn: DbDep,
 ) -> BoardResponse:
-    await set_user(conn, str(user.id))
     try:
         row = await conn.fetchrow(
             "INSERT INTO boards (workspace_id, name, created_by) "
@@ -123,7 +118,6 @@ async def delete_board(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
-    await set_user(conn, str(user.id))
     row = await _get_board(conn, board_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Board not found.")

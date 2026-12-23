@@ -20,9 +20,8 @@ from ..core.db import (
     InsufficientPrivilegeError,
     PostgresError,
     fetch_row_optional,
-    get_db,
-    set_user,
 )
+from ..core.deps import DbDep
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.comments")
@@ -31,7 +30,6 @@ log = logging.getLogger("teammate.comments")
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 Cols = "id, card_id, author_id, body, created_at::text, updated_at::text"
 
@@ -71,7 +69,6 @@ async def list_board_comments(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CommentResponse]:
-    await set_user(conn, str(user.id))
     try:
         rows = await conn.fetch(
             f"SELECT {Cols} FROM comments "
@@ -97,7 +94,6 @@ async def list_comments(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CommentResponse]:
-    await set_user(conn, str(user.id))
     try:
         rows = await conn.fetch(
             f"SELECT {Cols} FROM comments WHERE card_id = $1 ORDER BY created_at",
@@ -122,7 +118,6 @@ async def create_comment(
     user: AuthDep,
     conn: DbDep,
 ) -> CommentResponse:
-    await set_user(conn, str(user.id))
     if not await _card_visible(conn, card_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
     try:
@@ -153,7 +148,6 @@ async def delete_comment(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
-    await set_user(conn, str(user.id))
     row = await conn.fetchrow("SELECT id FROM comments WHERE id = $1", comment_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found.")

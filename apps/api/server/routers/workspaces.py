@@ -13,12 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, fetch_row_optional, get_db, set_user
+from ..core.db import Conn, DataError, fetch_row_optional
+from ..core.deps import DbDep
 
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 MemberCols = "user_id, role, joined_at::text"
 
@@ -62,7 +62,6 @@ async def list_workspaces(
     user: AuthDep,
     conn: DbDep,
 ) -> list[WorkspaceResponse]:
-    await set_user(conn, str(user.id))
     rows = await conn.fetch(
         """
         SELECT w.id, w.name, w.slug, w.created_at::text, w.updated_at::text, m.role
@@ -97,7 +96,6 @@ async def create_workspace(
     user: AuthDep,
     conn: DbDep,
 ) -> WorkspaceResponse:
-    await set_user(conn, str(user.id))
     # Generate the id in the API so we can add the creator's membership by id
     # without an RLS-gated SELECT (the workspace SELECT is gated on
     # `is_workspace_member`, so the row is only visible once the membership
@@ -154,7 +152,6 @@ async def list_members(
     user: AuthDep,
     conn: DbDep,
 ) -> list[MemberResponse]:
-    await set_user(conn, str(user.id))
     try:
         rows = await conn.fetch(
             f"SELECT {MemberCols} FROM workspace_members "
@@ -190,7 +187,6 @@ async def update_member_role(
     actor: AuthDep,
     conn: DbDep,
 ) -> MemberResponse:
-    await set_user(conn, str(actor.id))
     if not await _require_member(conn, workspace_id, actor.id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."

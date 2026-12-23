@@ -16,14 +16,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, get_db, set_user
+from ..core.deps import DbDep
 
 log = logging.getLogger("teammate.activity")
 
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 Cols = "id, workspace_id, board_id, card_id, actor_id, kind, payload::text, created_at::text"
 
@@ -49,7 +48,6 @@ async def list_activity(
     user: AuthDep,
     conn: DbDep,
 ) -> list[ActivityEventResponse]:
-    await set_user(conn, str(user.id))
     rows = await conn.fetch(
         f"SELECT {Cols} FROM activity_events WHERE board_id = $1 ORDER BY id DESC LIMIT 50",
         board_id,

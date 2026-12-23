@@ -13,13 +13,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from ..core.auth import AuthUser, get_current_user
-from ..core.db import Conn, DataError, fetch_row_optional, get_db, set_user
+from ..core.db import Conn, DataError, fetch_row_optional
+from ..core.deps import DbDep
 from ..core.serialize import stringify
 
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 ListCols = "id, board_id, name, position, wip_limit, created_at::text, updated_at::text"
 
@@ -50,7 +50,6 @@ async def list_lists(
     user: AuthDep,
     conn: DbDep,
 ) -> list[ListResponse]:
-    await set_user(conn, str(user.id))
     try:
         rows = await conn.fetch(
             f"SELECT {ListCols} FROM lists WHERE board_id = $1 ORDER BY position",
