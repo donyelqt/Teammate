@@ -20,9 +20,8 @@ from ..core.db import (
     InsufficientPrivilegeError,
     PostgresError,
     fetch_row_optional,
-    get_db,
-    set_user,
 )
+from ..core.deps import DbDep
 from ..core.serialize import stringify
 
 log = logging.getLogger("teammate.cards")
@@ -31,7 +30,6 @@ log = logging.getLogger("teammate.cards")
 router = APIRouter()
 
 AuthDep = Annotated[AuthUser, Depends(get_current_user)]
-DbDep = Annotated[Conn, Depends(get_db)]
 
 CardCols = (
     "id, list_id, title, description, position, assignee_ids, "
@@ -101,7 +99,6 @@ async def list_cards_in_board(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CardResponse]:
-    await set_user(conn, str(user.id))
     try:
         rows = await conn.fetch(
             "SELECT c.id, c.list_id, c.title, c.description, c.position, "
@@ -130,7 +127,6 @@ async def list_cards_in_list(
     user: AuthDep,
     conn: DbDep,
 ) -> list[CardResponse]:
-    await set_user(conn, str(user.id))
     try:
         rows = await conn.fetch(
             f"SELECT {CardCols} FROM cards WHERE list_id = $1 ORDER BY position",
@@ -156,7 +152,6 @@ async def create_card(
     user: AuthDep,
     conn: DbDep,
 ) -> CardResponse:
-    await set_user(conn, str(user.id))
     if not await _list_visible(conn, list_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
     try:
@@ -195,7 +190,6 @@ async def update_card(
     user: AuthDep,
     conn: DbDep,
 ) -> CardResponse:
-    await set_user(conn, str(user.id))
     existing = await _get_card(conn, card_id)
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
@@ -248,7 +242,6 @@ async def delete_card(
     user: AuthDep,
     conn: DbDep,
 ) -> None:
-    await set_user(conn, str(user.id))
     existing = await _get_card(conn, card_id)
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
