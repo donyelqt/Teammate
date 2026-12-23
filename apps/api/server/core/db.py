@@ -37,6 +37,7 @@ import asyncio
 import contextlib
 import os
 import re
+import ssl
 from collections.abc import AsyncIterator, Iterable
 from typing import Any, NoReturn, Protocol
 
@@ -339,17 +340,49 @@ def _use_numeric(conn: pg8000.Connection) -> None:
     pg8000.paramstyle = "numeric"
 
 
+def _build_ssl_context(verify: bool) -> ssl.SSLContext | None:
+    """Return a TLS context, or None when TLS should be disabled.
+
+    verify=True enables certificate + hostname verification (sslmode=require
+    semantics). verify=False is an explicit opt-out for local/self-signed dev.
+    """
+    if not verify:
+        return None
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.check_hostname = True
+    return ctx
+
+
 def _parse_direct_url(url: str) -> pg8000.Connection:
     from urllib.parse import unquote, urlparse
 
     p = urlparse(url)
-    return pg8000.connect(
+    host = p.hostname or "127.0.0.1"
+    # O5: enforce TLS with certificate verification for remote hosts by default;
+    # an explicit ?sslmode=disable opts out, and loopback stays plain for local
+    # dev. pg8000 takes an ssl_context (it has no sslmode kwarg).
+    from urllib.parse import parse_qs
+
+    sslmode = (parse_qs(p.query).get("sslmode") or [""])[0].lower()
+    loopback = host in ("localhost", "127.0.0.1", "::1") or host.startswith("127.")
+    if sslmode == "disable":
+        verify = False
+    elif sslmode in ("require", "verify-ca", "verify-full") or not loopback:
+        verify = True
+    else:
+        verify = False
+    kwargs = dict(
         user=unquote(p.username or ""),
         password=unquote(p.password or ""),
-        host=p.hostname or "127.0.0.1",
+        host=host,
         port=p.port or 5432,
         database=(p.path or "/postgres").lstrip("/") or "postgres",
     )
+    ctx = _build_ssl_context(verify)
+    if ctx is not None:
+        kwargs["ssl_context"] = ctx
+    return pg8000.connect(**kwargs)
 
 
 def open_conn(url: str, *, autocommit: bool = False) -> _Conn:

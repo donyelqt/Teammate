@@ -67,6 +67,54 @@ def test_is_write_cte_delete() -> None:
     assert _is_write(query) is True
 
 
+# --- O5: direct connections should enforce verified TLS for remote hosts ---
+
+import ssl as _ssl  # noqa: E402
+
+from server.core.db import _parse_direct_url  # noqa: E402
+
+
+def _is_verified_ssl_context(conn) -> bool:
+    ctx = getattr(conn, "_ssl", None) or getattr(conn, "ssl", None)
+    # pg8000 exposes the ssl context; detect verification by its verify mode.
+    ctx = getattr(conn, "ssl_context", None) or ctx
+    if ctx is None:
+        return False
+    verify = getattr(ctx, "verify_mode", None)
+    return verify is not None and verify != _ssl.CERT_NONE
+
+
+def test_direct_url_remote_uses_verified_tls(monkeypatch) -> None:
+    # O5: a remote Postgres host should get a certificate-verifying TLS context
+    # by default, not an unverified/plain connection.
+    captured = {}
+
+    def _fake_connect(**kwargs):
+        captured.update(kwargs)
+        return object()  # stand-in connection
+
+    monkeypatch.setattr("server.core.db.pg8000.connect", _fake_connect)
+    _parse_direct_url("postgresql://u:p@db.example.com:5432/postgres")
+    ctx = captured.get("ssl_context")
+    assert ctx is not None, "remote direct connection should pass an ssl_context"
+    assert ctx.verify_mode != _ssl.CERT_NONE, "TLS must verify the certificate"
+
+
+def test_direct_url_localhost_can_be_plain(monkeypatch) -> None:
+    # Local dev (loopback) shouldn't force TLS.
+    captured = {}
+
+    def _fake_connect(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr("server.core.db.pg8000.connect", _fake_connect)
+    _parse_direct_url("postgresql://u:p@127.0.0.1:5432/postgres")
+    # Either no ssl_context (plain local) or an unverified one is acceptable.
+    ctx = captured.get("ssl_context")
+    assert ctx is None or ctx.verify_mode == _ssl.CERT_NONE
+
+
 def test_is_write_read_is_not_write() -> None:
     assert _is_write("WITH x AS (SELECT id FROM cards) SELECT * FROM x") is False
     assert _is_write("SELECT 1") is False
