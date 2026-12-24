@@ -383,7 +383,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         setAddTitle(trimmed);
       }
     },
-    [cardState.cards, offlineQueue],
+    [boardId, cardState.cards, offlineQueue],
   );
 
   const saveCard = useCallback(
