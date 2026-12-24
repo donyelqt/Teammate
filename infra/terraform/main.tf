@@ -41,13 +41,18 @@ variable "domain" {
   type        = string
 }
 
-variable "api_origin" {
-  description = "Hostname of the FastAPI origin, e.g. api-origin.railway.app"
+variable "web_origin" {
+  description = "Hostname of the Next.js origin on Vercel, e.g. teammate.vercel.app"
   type        = string
 }
 
-variable "web_origin" {
-  description = "Hostname of the Next.js origin on Vercel, e.g. teammate.vercel.app"
+variable "cloudflare_account_id" {
+  description = "Cloudflare account id that owns the zone and Worker."
+  type        = string
+}
+
+variable "hyperdrive_id" {
+  description = "Cloudflare Hyperdrive config id the Worker uses for pooled Postgres."
   type        = string
 }
 
@@ -62,28 +67,66 @@ variable "environment" {
   }
 }
 
-locals {
-  api_hostname  = "api.${var.domain}"
-  web_hostname  = var.domain
-  name_prefix   = "teammate-${var.environment}"
-  # Production gets the strict WAF profile; previews stay permissive so
-  # deploy previews are not blocked by rules tuned for live traffic.
-  waf_paranoia = var.environment == "production" ? "HIGH" : "LOW"
-}
+ locals {
+   api_hostname  = "api.${var.domain}"
+   web_hostname  = var.domain
+   name_prefix   = "teammate-${var.environment}"
+   # Production gets the strict WAF profile; previews stay permissive so
+   # deploy previews are not blocked by rules tuned for live traffic.
+   waf_paranoia = var.environment == "production" ? "HIGH" : "LOW"
+ }
 
 # ---------------------------------------------------------------------------
 # DNS
 # ---------------------------------------------------------------------------
-resource "cloudflare_dns_record" "api" {
+resource "cloudflare_worker_route" "api" {
   zone_id = var.zone_id
-  name    = local.api_hostname
-  content = var.api_origin
-  type    = "CNAME"
-  # Proxied is the whole point of this config: traffic terminates at Cloudflare
-  # so TLS and WAF apply. A grey-clouded record bypasses all of it.
-  proxied = true
-  ttl     = 1
-  comment = "${local.name_prefix} api origin"
+  # Route the API hostname to the Worker. The Worker is named to match
+  # apps/api/wrangler.jsonc (teammate-api) so the script deploy and this
+  # topology describe one workload.
+  pattern = "api.${var.domain}/*"
+  name    = "teammate-api"
+  comment = "${local.name_prefix} api worker route"
+}
+
+# ---------------------------------------------------------------------------
+# Hyperdrive (binding only; the config itself is created outside Terraform)
+# ---------------------------------------------------------------------------
+# The Hyperdrive config lifecycle/compute settings are managed outside
+# Terraform (dashboard/CI); its id is injected via var.hyperdrive_id so the
+# Worker binds to it without duplicating the resource. The existing config id
+# is the one apps/api/wrangler.jsonc references.
+#
+# resource "cloudflare_hyperdrive" "api" {
+#   zone_id  = var.zone_id
+#   name     = "${local.name_prefix} api hyperdrive"
+#   disabled = false
+# }
+
+# The Worker itself. Terraform owns the Worker resource: name, compatibility,
+# Hyperdrive binding, observability, and the route above. The script bundle is
+# built by `pywrangler`/`wrangler` from apps/api (see DEPLOYMENT.md) and must
+# exist at the path below before `terraform apply`; a cold plan without the
+# build fails fast rather than planning a worker with no script. The name must
+# equal wrangler.jsonc's `name` (teammate-api) so the script deploy and this
+# resource describe one workload.
+resource "cloudflare_worker" "api" {
+  account_id = var.cloudflare_account_id
+  name       = "teammate-api"
+
+  # Build output consumed by Terraform. Build with `pywrangler deploy` (or the
+  # equivalent bundle step) before `terraform apply`; adjust the path if the
+  # pywrangler version emits a different artifact.
+  content = file("${path.module}/../../apps/api/dist/worker.js")
+
+  compatibility_date = "2026-12-19"
+  compatibility_flags = ["python_workers", "python_workers_20250116"]
+
+  hyperdrive_id = var.hyperdrive_id
+
+  observability = {
+    enabled = true
+  }
 }
 
 resource "cloudflare_dns_record" "web" {
@@ -99,7 +142,7 @@ resource "cloudflare_dns_record" "web" {
 resource "cloudflare_dns_record" "www" {
   zone_id = var.zone_id
   name    = "www.${var.domain}"
-  content = var.web_hostname
+  content = local.web_hostname
   type    = "CNAME"
   proxied = true
   ttl     = 1
@@ -113,9 +156,9 @@ resource "cloudflare_zone_settings_override" "main" {
   zone_id = var.zone_id
 
   settings {
-    # Full (strict) requires a valid cert at the origin. Set to "full" until the
-    # origin cert is issued, then switch. Never leave "flexible" on: it makes
-    # Cloudflare to origin plaintext HTTP over the public internet.
+    # TLS to the client. The API is a Worker (no origin host), so this governs
+    # Cloudflare-to-client TLS; the web CNAME terminates at Vercel. Never set
+    # "flexible" (plaintext Cloudflare-to-origin where an origin exists).
     ssl = "strict"
 
     always_use_https    = true
@@ -266,7 +309,7 @@ resource "cloudflare_ruleset" "waf" {
     enabled     = true
   }
 
-  # The API origin is never a crawl target. Bots are blocked, not challenged,
+  # The API Worker is never a crawl target. Bots are blocked, not challenged,
   # because a challenge on a JSON endpoint is wasted round trips.
   rules {
     action = "block"
