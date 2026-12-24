@@ -16,13 +16,15 @@ dependencies = [
     "python-ulid",
     # PyJWT uses it for EC/RSA (ES256/RS256) JWKS verification.
     "cryptography",
+    # HTTP client used by server/core/health.py at runtime.
+    "httpx",
 ]
 
 [dependency-groups]
 dev = [
     "pytest",
     "pytest-asyncio",
-    "httpx",
+
     "mypy",
     "ruff",
     # Build tool for pywrangler (Cloudflare Python Workers).
