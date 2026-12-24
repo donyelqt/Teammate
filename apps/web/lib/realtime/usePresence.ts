@@ -142,13 +142,18 @@ export function usePresence(
     };
   }, [ttlMs]);
 
+  // Keep the latest card list in a ref so the interval stays stable on
+  // intervalMs but still prunes against the current cards on every tick.
+  const cardIdsRef = useRef(cardIds);
+  cardIdsRef.current = cardIds;
+
   useEffect(() => {
     const tick = async () => {
       const repo = repoRef.current;
       const userId = userIdRef.current;
       const session = sessionRef.current;
       if (!repo || !userId || !session) return;
-      editingRef.current = pruneEditing(editingRef.current, cardIds);
+      editingRef.current = pruneEditing(editingRef.current, cardIdsRef.current);
       for (const cid of editingRef.current) {
         try {
           await repo.upsert(cid, session);
