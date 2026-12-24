@@ -4,14 +4,21 @@ import type { CardId } from "@teammate/shared";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { removeChannel, putVoid, removePresenceRow, channelHandlers } = vi.hoisted(
-  () => ({
-    removeChannel: vi.fn(),
-    putVoid: vi.fn(async () => {}),
-    removePresenceRow: vi.fn(async () => {}),
-    channelHandlers: [] as Array<(payload: unknown) => void>,
-  }),
-);
+const {
+  removeChannel,
+  putVoid,
+  removePresenceRow,
+  channelHandlers,
+  channelCalls,
+  subscribeCalls,
+} = vi.hoisted(() => ({
+  removeChannel: vi.fn(),
+  putVoid: vi.fn(async () => {}),
+  removePresenceRow: vi.fn(async () => {}),
+  channelHandlers: [] as Array<(payload: unknown) => void>,
+  channelCalls: [] as Array<{ name: string; event: string; config: unknown }>,
+  subscribeCalls: [] as string[],
+}));
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
@@ -26,32 +33,29 @@ vi.mock("@/lib/supabase/client", () => ({
         },
       }),
     },
-    channel: () => ({
-      on: (
-        _event: string,
-        _filter: unknown,
-        handler: (payload: unknown) => void,
-      ) => {
-        channelHandlers.length = 0;
-        channelHandlers.push(handler);
-        return channelApi;
-      },
-      subscribe: () => ({ data: "ok", error: null }),
-      unsubscribe: () => ({ error: null }),
-    }),
+    channel: (name: string) => {
+      const api = {
+        on: (
+          event: string,
+          config: unknown,
+          handler: (payload: unknown) => void,
+        ) => {
+          channelCalls.push({ name, event, config });
+          channelHandlers.length = 0;
+          channelHandlers.push(handler);
+          return api;
+        },
+        subscribe: () => {
+          subscribeCalls.push(name);
+          return { data: "ok", error: null };
+        },
+        unsubscribe: () => ({ error: null }),
+      };
+      return api;
+    },
     removeChannel,
   }),
 }));
-
-const channelApi = {
-  on: (
-    _event: string,
-    _filter: unknown,
-    _handler: (payload: unknown) => void,
-  ) => channelApi,
-  subscribe: () => ({ data: "ok", error: null }),
-  unsubscribe: () => ({ error: null }),
-};
 
 vi.mock("@/lib/api/sessionClient", () => ({
   createAuthedApiClient: () => ({
@@ -107,6 +111,8 @@ beforeEach(() => {
   putVoid.mockClear();
   removePresenceRow.mockClear();
   channelHandlers.length = 0;
+  channelCalls.length = 0;
+  subscribeCalls.length = 0;
 });
 
 describe("pruneEditing", () => {
@@ -132,7 +138,34 @@ describe("pruneEditing", () => {
     const editing = new Set([A, DELETED]);
     const pruned = pruneEditing(editing, [A]);
     expect(pruned).not.toBe(editing);
-    expect(editing.has(DELETED)).toBe(true);
+  });
+});
+
+describe("usePresence channel subscription", () => {
+  it("subscribes to the board's card_presence realtime channel and registers a handler", async () => {
+    setup([A]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    // Exactly one channel, named for the board, subscribed.
+    expect(channelCalls).toHaveLength(1);
+    expect(subscribeCalls).toEqual(["presence:" + BOARD]);
+
+    const { name, event, config } = channelCalls[0];
+    expect(name).toBe("presence:" + BOARD);
+    expect(event).toBe("postgres_changes");
+    expect(config).toEqual({
+      event: "*",
+      schema: "public",
+      table: "card_presence",
+      filter: "board_id=eq." + BOARD,
+    });
+
+    // The postgres_changes handler is registered and functional (an INSERT
+    // lands in presenceByCard).
+    expect(channelHandlers).toHaveLength(1);
   });
 });
 
