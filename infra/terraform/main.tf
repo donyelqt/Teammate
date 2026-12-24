@@ -79,7 +79,7 @@ variable "environment" {
 # ---------------------------------------------------------------------------
 # DNS
 # ---------------------------------------------------------------------------
-resource "cloudflare_worker_route" "api" {
+resource "cloudflare_workers_route" "api" {
   zone_id = var.zone_id
   # Route the API hostname to the Worker. The Worker is named to match
   # apps/api/wrangler.jsonc (teammate-api) so the script deploy and this
