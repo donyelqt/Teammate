@@ -296,3 +296,55 @@ async def test_invalid_token_detail_does_not_leak_internals(monkeypatch):
     assert "TEAMMATE_SUPABASE_URL" not in detail
     assert "PyJWTError" not in detail
 
+
+
+@pytest.mark.parametrize("iss_suffixed", [False, True])
+async def test_token_with_or_without_auth_v1_issuer_verifies(
+    monkeypatch, iss_suffixed: bool
+):
+    # Real Supabase tokens carry iss = <url>/auth/v1; older/local tokens may
+    # omit the path. Both must verify against the bare project URL (O4 fix).
+    iss = "https://example.supabase.co" + ("/auth/v1" if iss_suffixed else "")
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+    token = jwt.encode(
+        {
+            "sub": str(USER_ID),
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": iss,
+            "exp": 2**31,
+            "kid": "test-kid",
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-kid"},
+    )
+    monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
+    assert await auth._verify_token(token) == USER_ID
+
+
+async def test_foreign_issuer_rejected(monkeypatch):
+    # A token minted by another authority must be rejected (O4).
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+    token = jwt.encode(
+        {
+            "sub": str(USER_ID),
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": "https://evil.example.com/auth/v1",
+            "exp": 2**31,
+            "kid": "test-kid",
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-kid"},
+    )
+    monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
+    with pytest.raises(jwt.InvalidIssuerError):
+        await auth._verify_token(token)

@@ -48,6 +48,8 @@ apps/web/src/app/prototypes/
 apps/web/coverage/
 .venv-workers/
 .apivenv/
+apps/api/python_modules/
+apps/api/pylock.toml
 
 # Terraform
 **/.terraform/*

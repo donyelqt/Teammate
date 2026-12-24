@@ -186,15 +186,17 @@ def _token_alg(token: str) -> str | None:
 
 async def _decode_token(token: str) -> dict:
     settings = get_settings()
+    # Supabase access tokens carry iss = <url>/auth/v1. Accept either the bare
+    # project URL or the /auth/v1 form so a missing/extra path never rejects a
+    # valid token. An explicit TEAMMATE_SUPABASE_JWT_ISSUER wins as-is.
+    expected_issuer = settings.supabase_jwt_issuer or (settings.supabase_url or "").rstrip("/")
     # HS256 fallback: only when HS256 is explicitly opted in (local dev) OR
     # there is no JWKS configured at all (pure local). Without the opt-in, an
     # HS256 token is not verified against the shared secret, so an asymmetric
     # (JWKS) deployment rejects it and cannot be confused (R4).
-    expected_issuer = settings.supabase_jwt_issuer or settings.supabase_url
     hs256_enabled = (settings.allow_hs256 or not settings.supabase_url) and bool(
         settings.supabase_jwt_secret
     )
-    expected_issuer = settings.supabase_jwt_issuer or settings.supabase_url
     if hs256_enabled and _token_alg(token) == "HS256":
         return _decode_and_check_aud(
             token,
@@ -239,12 +241,14 @@ def _decode_and_check_aud(
     aud = payload.get("aud")
     if expected_audience and aud is not None and aud != expected_audience:
         raise jwt.InvalidAudienceError(f"Invalid audience: {aud!r}")
-    # O4: enforce the issuer. When expected_issuer is set, the token must carry
-    # iss == expected_issuer; a missing or foreign issuer is rejected so a token
-    # minted by another authority can't be accepted.
+    # O4: enforce the issuer. Accept the bare project URL or the /auth/v1 form,
+    # so a valid token is never rejected for a path difference. A foreign
+    # issuer is still rejected so a token minted by another authority can't
+    # be accepted.
     if expected_issuer:
         iss = payload.get("iss")
-        if iss is None or iss != expected_issuer:
+        variants = {expected_issuer, expected_issuer.rstrip("/") + "/auth/v1"}
+        if iss is None or iss not in variants:
             raise jwt.InvalidIssuerError(f"Invalid issuer: {iss!r}")
     return payload
 
