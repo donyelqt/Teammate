@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import type { ReactElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardId, WorkspaceId } from "@teammate/shared";
 
@@ -71,6 +73,15 @@ afterEach(() => {
   state.paths = [];
 });
 
+function renderWithQuery(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+  );
+}
+
 describe("WorkspaceSwitcherClient", () => {
   it("loads workspaces and boards in parallel and groups boards under the selected workspace", async () => {
     let releaseGate = () => {};
@@ -99,7 +110,7 @@ describe("WorkspaceSwitcherClient", () => {
       return [];
     };
 
-    render(<WorkspaceSwitcherClient />);
+    renderWithQuery(<WorkspaceSwitcherClient />);
 
     const nav = await screen.findByRole("navigation", { name: "Boards" }, { timeout: 2000 });
     const demoLink = screen.getByRole("link", { name: "Demo Board" });

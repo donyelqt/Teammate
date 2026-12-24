@@ -64,24 +64,36 @@ vi.mock("@/lib/api/sessionClient", () => ({
   }),
 }));
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+
 import SettingsPage from "./page";
+
+function renderWithQuery(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+  );
+}
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 
-describe("SettingsPage load", () => {
   afterEach(() => {
     cleanup();
     listCalls = 0;
     updateRoleCalls = 0;
     updateRoleError = null;
     membersResult = [];
-  });
+});
 
+describe("SettingsPage load", () => {
   it("loads the workspace once and does not refetch on every render", async () => {
     const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
 
     await act(async () => {
-      render(
+      renderWithQuery(
         <Suspense fallback={<div>loading</div>}>
           <SettingsPage searchParams={searchParams} />
         </Suspense>,
@@ -99,7 +111,7 @@ describe("SettingsPage load", () => {
     const searchParams = Promise.resolve({});
 
     await act(async () => {
-      render(
+      renderWithQuery(
         <Suspense fallback={<div>loading</div>}>
           <SettingsPage searchParams={searchParams} />
         </Suspense>,
@@ -116,7 +128,7 @@ describe("SettingsPage load", () => {
     const searchParams = Promise.resolve({ workspaceId: "not-a-uuid" });
 
     await act(async () => {
-      render(
+      renderWithQuery(
         <Suspense fallback={<div>loading</div>}>
           <SettingsPage searchParams={searchParams} />
         </Suspense>,
@@ -141,7 +153,7 @@ describe("SettingsPage load", () => {
     const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
 
     await act(async () => {
-      render(
+      renderWithQuery(
         <Suspense fallback={<div>loading</div>}>
           <SettingsPage searchParams={searchParams} />
         </Suspense>,
@@ -171,7 +183,7 @@ describe("SettingsPage load", () => {
     const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
 
     await act(async () => {
-      render(
+      renderWithQuery(
         <Suspense fallback={<div>loading</div>}>
           <SettingsPage searchParams={searchParams} />
         </Suspense>,

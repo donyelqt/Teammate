@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
-import type { Viewport } from "next";
-import { Space_Grotesk } from "next/font/google";
-
-import "./globals.css";
+import { QueryProvider } from "@/lib/query/QueryProvider";
+ import type { ReactNode } from "react";
+ import type { Viewport } from "next";
+ import { Space_Grotesk } from "next/font/google";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -46,7 +45,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        {children}
+        <QueryProvider>
+          {children}
+        </QueryProvider>
+
       </body>
     </html>
   );
