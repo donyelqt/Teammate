@@ -91,10 +91,18 @@ const BOARD = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as Parameters<
 const USER = "22222222-2222-4222-8222-222222222222";
 const SESSION = "editor-session-1";
 
-function setup(cardIds: readonly CardId[] | undefined) {
+function setup(
+  cardIds: readonly CardId[] | undefined,
+  opts: { ttlMs?: number } = {},
+) {
   return renderHook(
     ({ cardIds: ids }: { cardIds: readonly CardId[] | undefined }) =>
-      usePresence({ boardId: BOARD, intervalMs: 1000, cardIds: ids }),
+      usePresence({
+        boardId: BOARD,
+        intervalMs: 1000,
+        ttlMs: opts.ttlMs,
+        cardIds: ids,
+      }),
     { initialProps: { cardIds } },
   );
 }
@@ -202,6 +210,64 @@ describe("usePresence unmount cleanup", () => {
     expect(String(deletedPath)).toMatch(
       new RegExp(`^/api/v1/presence/${A}\\?editor_session=.+$`),
     );
+  });
+});
+
+describe("usePresence presence TTL pruning", () => {
+  it("removes entries older than the TTL cutoff while keeping fresh ones", async () => {
+    // Fixed clock so the cutoff is deterministic.
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const STALE = new Date(Date.now() - 60_000).toISOString(); // 60s old, ttl is 3s
+
+    const { result, unmount } = setup([A, B], { ttlMs: 3000 });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    // Seed a stale row for A only.
+    await act(async () => {
+      emit({
+        eventType: "INSERT",
+        new: {
+          card_id: A,
+          user_id: USER,
+          editor_session: SESSION,
+          last_seen: STALE,
+        },
+      });
+    });
+    expect(result.current.presenceByCard.has(A)).toBe(true);
+
+    // Advance past the prune interval (min(ttlMs, 60000) = 3000ms). The prune
+    // cutoff is now-3000ms, so A (60s old) is dropped.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    expect(result.current.presenceByCard.has(A)).toBe(false);
+
+    // Insert a fresh row for B now (after the clock has advanced). It is within
+    // TTL, so the next prune tick must keep it.
+    await act(async () => {
+      emit({
+        eventType: "INSERT",
+        new: {
+          card_id: B,
+          user_id: USER,
+          editor_session: SESSION,
+          last_seen: new Date().toISOString(),
+        },
+      });
+    });
+    expect(result.current.presenceByCard.has(B)).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    expect(result.current.presenceByCard.has(B)).toBe(true);
+
+    unmount();
+    vi.useRealTimers();
   });
 });
 
