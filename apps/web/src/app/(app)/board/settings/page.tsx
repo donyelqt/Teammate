@@ -31,8 +31,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const boardId = resolved.boardId ?? null;
   const queryClient = useQueryClient();
   const { data: workspaces = [] } = useWorkspaces();
-  const { data: members = [], isLoading, error: membersError } =
-    useMembers(workspaceId);
+  const { data: members = [], error: membersError } = useMembers(workspaceId);
   const [roleError, setRoleError] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
 
