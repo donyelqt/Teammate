@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-
-import type { WorkspaceId } from "@teammate/shared";
-
-import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
-import { createBoardRepository, type BoardSummary } from "@/lib/boards/boardRepository";
-import { createAuthedApiClient } from "@/lib/api/sessionClient";
-import { createClient } from "@/lib/supabase/client";
-import type { WorkspaceSummary } from "@/lib/workspaces/workspaceRepository";
+ import Link from "next/link";
+ import { usePathname } from "next/navigation";
+ import { useQueryClient } from "@tanstack/react-query";
+ 
+ import type { WorkspaceId } from "@teammate/shared";
+ 
+ import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
+ import { ThemeToggle } from "@/components/theme/ThemeToggle";
+ import { useBoards, useWorkspaces } from "@/lib/query/queries";
+ import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
+ import { createAuthedApiClient } from "@/lib/api/sessionClient";
+ import { createClient } from "@/lib/supabase/client";
 
 function initialsFromEmail(email: string): string {
   const local = email.split("@")[0] ?? "";
@@ -26,41 +26,31 @@ function initialsFromEmail(email: string): string {
 
 export default function WorkspaceSwitcherClient() {
   const pathname = usePathname();
-  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const queryClient = useQueryClient();
+  const { data: workspaces = [] } = useWorkspaces();
+  const { data: allBoards = [] } = useBoards();
   const [currentWorkspaceId, setCurrentWorkspaceId] = useState<WorkspaceId | null>(
     null,
   );
-  const [allBoards, setAllBoards] = useState<readonly BoardSummary[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  // Adopt the first workspace once the list loads, so the switcher has an
+  // active workspace on first render. Explicit choices are never overwritten.
+  useEffect(() => {
+    if (currentWorkspaceId === null && workspaces.length > 0) {
+      setCurrentWorkspaceId(workspaces[0]?.id ?? null);
+    }
+  }, [currentWorkspaceId, workspaces]);
+
   useEffect(() => {
     let cancelled = false;
-    const supabase = createClient();
-    const api = createAuthedApiClient(supabase);
-    const workspaceRepository = createWorkspaceRepository(api);
-    const boardRepository = createBoardRepository(api);
-
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!cancelled) setUserEmail(data.session?.user?.email ?? null);
-    });
-    void workspaceRepository
-      .list()
-      .then((list) => {
-        if (cancelled) return;
-        setWorkspaces(list);
-        const first = list[0];
-        if (first) setCurrentWorkspaceId(first.id);
-      })
-      .catch(() => {});
-    void boardRepository
-      .listAll()
-      .then((list) => {
-        if (!cancelled) setAllBoards(list);
-      })
-      .catch(() => {});
-
+    void createClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        if (!cancelled) setUserEmail(data.session?.user?.email ?? null);
+      });
     return () => {
       cancelled = true;
     };
@@ -79,12 +69,13 @@ export default function WorkspaceSwitcherClient() {
   }
 
   function handleCreate(name: string, slug: string) {
-    const repository = createWorkspaceRepository(createAuthedApiClient(createClient()));
     setCreateError(null);
-    repository
+    createWorkspaceRepository(createAuthedApiClient(createClient()))
       .create(name, slug)
       .then((created) => {
-        setWorkspaces((prev) => [...prev, created]);
+        // Invalidate the shared workspace list so every consumer (switcher,
+        // settings) sees the new workspace without a second fetch race.
+        void queryClient.invalidateQueries({ queryKey: ["workspaces"] });
         setCurrentWorkspaceId(created.id);
       })
       .catch((err: unknown) => {

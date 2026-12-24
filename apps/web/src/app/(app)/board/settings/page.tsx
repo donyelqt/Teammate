@@ -1,25 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { use } from "react";
+import { useEffect, use, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { InviteBySlug } from "@/components/workspace/InviteBySlug";
 import { RoleSelector } from "@/components/workspace/RoleSelector";
 import { resolveSettingsFocus } from "./settingsFocus";
+import { useMembers, useWorkspaces, queryKeys } from "@/lib/query/queries";
+import { createMemberRepository } from "@/lib/workspaces/memberRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
-import {
-  createMemberRepository,
-  type MemberSummary,
-} from "@/lib/workspaces/memberRepository";
-import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
 import { createClient } from "@/lib/supabase/client";
 import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
-import {
-  isUserId,
-  type UserId,
-  type WorkspaceId,
-} from "@teammate/shared";
+import { isUserId } from "@teammate/shared";
+import type { MemberSummary } from "@/lib/workspaces/memberRepository";
 
 interface SettingsPageProps {
   searchParams: Promise<{ workspaceId?: string; boardId?: string }>;
@@ -35,105 +29,89 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const focus = resolveSettingsFocus(resolved.workspaceId);
   const workspaceId = focus.kind === "present" ? focus.workspaceId : null;
   const boardId = resolved.boardId ?? null;
-  const [members, setMembers] = useState<MemberSummary[]>([]);
-  const [slug, setSlug] = useState("");
-  const [currentRole, setCurrentRole] = useState<
-    "owner" | "admin" | "member" | "viewer"
-  >("viewer");
-  const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { data: workspaces = [] } = useWorkspaces();
+  const { data: members = [], isLoading, error: membersError } =
+    useMembers(workspaceId);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
 
+  // The workspace's slug/role come from the shared workspace list, so settings
+  // no longer fetches the full list just to find one entry.
+  const workspace = workspaces.find((item) => item.id === workspaceId) ?? null;
+  const slug = workspace?.slug ?? "";
+  const currentRole = workspace?.role ?? "viewer";
+
+  // Resolve the current user's id from the session once.
   useEffect(() => {
-    if (workspaceId === null) {
-      setError("Choose a board to open its workspace settings.");
-      setLoading(false);
-      return;
-    }
-    const targetWorkspaceId = workspaceId;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setRoleError(null);
-
-    async function load() {
-      try {
-        const supabase = createClient();
-        const api = createAuthedApiClient(supabase);
-        const workspaceRepo = createWorkspaceRepository(api);
-        const memberRepo = createMemberRepository(api);
-
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        const userId = token ? resolveJwtUserId(token) : null;
-
-        const [workspaceList, membersResult] = await Promise.all([
-          workspaceRepo.list(),
-          memberRepo.list(targetWorkspaceId).then(
-            (members) => ({ ok: true as const, members }),
-            (error: unknown) => ({ ok: false as const, error }),
-          ),
-        ]);
-
-        const workspace = workspaceList.find(
-          (item) => item.id === targetWorkspaceId,
-        );
-        if (!workspace) {
-          throw new Error("Not a member of this workspace");
-        }
-        if (!membersResult.ok) throw membersResult.error;
-
+    void createClient()
+      .auth.getSession()
+      .then(({ data }) => {
         if (cancelled) return;
-
-        setCurrentRole(workspace.role);
-        if (isUserId(userId)) setCurrentUserId(userId);
-        setMembers(membersResult.members);
-        setSlug(workspace.slug);
-        setError(null);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load");
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
+        const token = data.session?.access_token;
+        const sub = token ? resolveJwtUserId(token) : null;
+        if (isUserId(sub ?? "")) setCurrentUserId(sub);
+      });
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, []);
 
-  const handleRoleChange = async (
+  const loading = workspaceId !== null && workspace === null && !membersError;
+  const error =
+    workspaceId === null
+      ? "Choose a board to open its workspace settings."
+      : workspace === null
+        ? membersError instanceof Error
+          ? membersError.message
+          : "Failed to load workspace"
+        : null;
+
+  const updateRole = useMutation({
+    mutationFn: async ({
+      workspaceId: wsId,
+      userId,
+      role,
+    }: {
+      workspaceId: WorkspaceId;
+      userId: UserId;
+      role: "owner" | "admin" | "member" | "viewer";
+    }) => {
+      const supabase = createClient();
+      const repo = createMemberRepository(createAuthedApiClient(supabase));
+      await repo.updateRole(wsId, userId, role);
+    },
+    onMutate: async ({ userId, role }) => {
+      // Optimistic update on the cached members list.
+      await queryClient.cancelQueries({ queryKey: queryKeys.members(workspaceId ?? "none") });
+      const previous = queryClient.getQueryData<MemberSummary[]>(
+        queryKeys.members(workspaceId ?? "none"),
+      );
+      queryClient.setQueryData<MemberSummary[]>(queryKeys.members(workspaceId ?? "none"), (old) =>
+        old?.map((m) => (m.userId === userId ? { ...m, role } : m)),
+      );
+      return { previous };
+    },
+    onError: (err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKeys.members(workspaceId ?? "none"), context.previous);
+      }
+      setRoleError(
+        err instanceof Error ? err.message : "Failed to update role",
+      );
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.members(workspaceId ?? "none") });
+    },
+  });
+
+  const handleRoleChange = (
     wsId: WorkspaceId,
     userId: UserId,
     role: "owner" | "admin" | "member" | "viewer",
   ) => {
-    const supabase = createClient();
-    const repo = createMemberRepository(createAuthedApiClient(supabase));
-    const previousRole = members.find((m) => m.userId === userId)?.role;
-
-    setRoleError(null);
-    setMembers((prev) =>
-      prev.map((m) => (m.userId === userId ? { ...m, role } : m)),
-    );
-
-    try {
-      await repo.updateRole(wsId, userId, role);
-    } catch (err) {
-      if (previousRole !== undefined) {
-        setMembers((prev) =>
-          prev.map((m) =>
-            m.userId === userId ? { ...m, role: previousRole } : m,
-          ),
-        );
-      }
-      setRoleError(err instanceof Error ? err.message : "Failed to update role");
-    }
+    updateRole.mutate({ workspaceId: wsId, userId, role });
   };
 
   const handleInvite = async () => {
