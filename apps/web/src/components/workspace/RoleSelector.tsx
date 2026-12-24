@@ -24,6 +24,20 @@ interface RoleSelectorProps {
 
 const ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
 
+/**
+ * A member's human-facing name. Falls back to the email local-part, then a
+ * generic label, so the roster and the role control never expose a bare uuid
+ * when display_name is missing (e.g. a seeded account without metadata).
+ */
+function memberLabel(member: MemberSummary): string {
+  if (member.displayName) return member.displayName;
+  if (member.email) {
+    const local = member.email.split("@")[0];
+    if (local) return local;
+  }
+  return "Member";
+}
+
 const ROLE_BADGE: Record<WorkspaceRole, string> = {
   owner: "bg-primary text-primary-foreground",
   admin: "bg-accent text-accent-foreground",
@@ -74,7 +88,7 @@ export function RoleSelector({
                   className="border-t border-border/15 first:border-t-0"
                 >
                   <td className="py-3 font-semibold text-foreground">
-                    {member.displayName || "—"}
+                    {memberLabel(member)}
                     {isSelf && (
                       <span className="ml-2 text-xs font-bold uppercase tracking-widest text-muted">
                         you
@@ -94,11 +108,11 @@ export function RoleSelector({
                       className="sr-only"
                       htmlFor={`role-${member.userId}`}
                     >
-                      Role for {member.displayName || member.userId}
+                      Role for {memberLabel(member)}
                     </label>
                     <select
                       id={`role-${member.userId}`}
-                      aria-label={`Role for ${member.displayName || member.userId}`}
+                      aria-label={`Role for ${memberLabel(member)}`}
                       value={member.role}
                       disabled={disabled}
                       onChange={(e) => {

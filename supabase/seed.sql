@@ -29,6 +29,13 @@ begin
 
   if existing_user is not null then
     seed_user := existing_user;
+    -- Backfill display_name for users created before the seed carried it, so
+    -- the member directory never falls back to a bare uuid in the UI.
+    update auth.users
+    set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb)
+          || '{"display_name":"Developer"}'::jsonb
+    where id = existing_user
+      and raw_user_meta_data ->> 'display_name' is null;
   else
     insert into auth.users (
       id, instance_id, aud, role, email,
@@ -53,7 +60,7 @@ begin
       '', '',
       '', '',
       '{"provider":"email","providers":["email"]}',
-      '{}',
+      '{"display_name":"Developer"}',
       now(),
       now()
     ) on conflict (id) do nothing;

@@ -33,6 +33,7 @@ export default function WorkspaceSwitcherClient() {
   const [allBoards, setAllBoards] = useState<readonly BoardSummary[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,13 +80,18 @@ export default function WorkspaceSwitcherClient() {
 
   function handleCreate(name: string, slug: string) {
     const repository = createWorkspaceRepository(createAuthedApiClient(createClient()));
+    setCreateError(null);
     repository
       .create(name, slug)
       .then((created) => {
         setWorkspaces((prev) => [...prev, created]);
         setCurrentWorkspaceId(created.id);
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        setCreateError(
+          err instanceof Error ? err.message : "Could not create the workspace.",
+        );
+      });
   }
 
   async function handleSignOut() {
@@ -111,6 +117,15 @@ export default function WorkspaceSwitcherClient() {
         onSelect={handleSelect}
         onCreate={handleCreate}
       />
+
+      {createError !== null && (
+        <p
+          role="alert"
+          className="max-w-[12rem] rounded-[3px] border-l-2 border-[var(--color-error)] bg-[var(--color-surface)] px-2 py-1 text-[11px] font-medium text-[var(--color-error)] max-sm:max-w-none"
+        >
+          {createError}
+        </p>
+      )}
 
       {boards.length > 0 ? (
         <>
