@@ -11,6 +11,7 @@ const {
   channelHandlers,
   channelCalls,
   subscribeCalls,
+  removedChannels,
 } = vi.hoisted(() => ({
   removeChannel: vi.fn(),
   putVoid: vi.fn(async () => {}),
@@ -18,6 +19,7 @@ const {
   channelHandlers: [] as Array<(payload: unknown) => void>,
   channelCalls: [] as Array<{ name: string; event: string; config: unknown }>,
   subscribeCalls: [] as string[],
+  removedChannels: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -35,6 +37,7 @@ vi.mock("@/lib/supabase/client", () => ({
     },
     channel: (name: string) => {
       const api = {
+        name,
         on: (
           event: string,
           config: unknown,
@@ -53,7 +56,10 @@ vi.mock("@/lib/supabase/client", () => ({
       };
       return api;
     },
-    removeChannel,
+    removeChannel: (channel: { name?: string }) => {
+      removedChannels.push(channel?.name ?? String(channel));
+      removeChannel(channel);
+    },
   }),
 }));
 
@@ -113,6 +119,7 @@ beforeEach(() => {
   channelHandlers.length = 0;
   channelCalls.length = 0;
   subscribeCalls.length = 0;
+  removedChannels.length = 0;
 });
 
 describe("pruneEditing", () => {
@@ -138,6 +145,7 @@ describe("pruneEditing", () => {
     const editing = new Set([A, DELETED]);
     const pruned = pruneEditing(editing, [A]);
     expect(pruned).not.toBe(editing);
+    expect(editing.has(DELETED)).toBe(true);
   });
 });
 
@@ -166,6 +174,34 @@ describe("usePresence channel subscription", () => {
     // The postgres_changes handler is registered and functional (an INSERT
     // lands in presenceByCard).
     expect(channelHandlers).toHaveLength(1);
+  });
+});
+
+describe("usePresence unmount cleanup", () => {
+  it("unsubscribes the channel and deletes the edited session's rows on unmount", async () => {
+    const { result, unmount } = setup([A]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    // Edit a card so the unmount cleanup has a row to delete.
+    act(() => {
+      result.current.startEditing(A);
+    });
+    expect(removePresenceRow).not.toHaveBeenCalled();
+
+    unmount();
+
+    // The realtime channel is removed.
+    expect(removedChannels).toEqual(["presence:" + BOARD]);
+    // The edited card's presence row is deleted on the way out (with whatever
+    // editor session the hook generated for this mount).
+    expect(removePresenceRow).toHaveBeenCalledTimes(1);
+    const [deletedPath] = removePresenceRow.mock.calls[0];
+    expect(String(deletedPath)).toMatch(
+      new RegExp(`^/api/v1/presence/${A}\\?editor_session=.+$`),
+    );
   });
 });
 
