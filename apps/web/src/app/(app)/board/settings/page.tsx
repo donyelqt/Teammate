@@ -12,7 +12,7 @@ import { createMemberRepository } from "@/lib/workspaces/memberRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createClient } from "@/lib/supabase/client";
 import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
-import { isUserId } from "@teammate/shared";
+import { isUserId, type UserId, type WorkspaceId } from "@teammate/shared";
 import type { MemberSummary } from "@/lib/workspaces/memberRepository";
 
 interface SettingsPageProps {
