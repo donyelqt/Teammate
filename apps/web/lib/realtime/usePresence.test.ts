@@ -269,6 +269,49 @@ describe("usePresence presence TTL pruning", () => {
     unmount();
     vi.useRealTimers();
   });
+
+  it("does not prune before the prune interval elapses", async () => {
+    // Fixed clock so the cutoff is deterministic.
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const STALE = new Date(Date.now() - 60_000).toISOString(); // 60s old, ttl is 5s
+
+    // ttlMs = 5000 -> prune interval min(5000, 60000) = 5000ms.
+    const { result, unmount } = setup([A], { ttlMs: 5000 });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    // Seed a stale row for A.
+    await act(async () => {
+      emit({
+        eventType: "INSERT",
+        new: {
+          card_id: A,
+          user_id: USER,
+          editor_session: SESSION,
+          last_seen: STALE,
+        },
+      });
+    });
+    expect(result.current.presenceByCard.has(A)).toBe(true);
+
+    // Advance LESS than the prune interval (2000 < 5000). The prune must not
+    // have fired yet, so the stale row is still present.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(result.current.presenceByCard.has(A)).toBe(true);
+
+    // Advance past the interval; the prune fires and drops the stale row.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000); // total 6000 > 5000
+    });
+    expect(result.current.presenceByCard.has(A)).toBe(false);
+
+    unmount();
+    vi.useRealTimers();
+  });
 });
 
 describe("usePresence presenceByCard state", () => {
