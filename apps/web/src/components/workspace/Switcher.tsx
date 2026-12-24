@@ -44,6 +44,7 @@ export function WorkspaceSwitcher({
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [createName, setCreateName] = useState("");
   const [createSlug, setCreateSlug] = useState("");
+  const [showCustomSlug, setShowCustomSlug] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -53,6 +54,7 @@ export function WorkspaceSwitcher({
       setShowCreateForm(false);
       setCreateName("");
       setCreateSlug("");
+      setShowCustomSlug(false);
       setFocusedIndex(0);
     }
   }, [isOpen]);
@@ -87,8 +89,12 @@ export function WorkspaceSwitcher({
     setShowCreateForm(false);
     setCreateName("");
     setCreateSlug("");
+    setShowCustomSlug(false);
   }, []);
 
+  const toggleCustomSlug = useCallback(() => {
+    setShowCustomSlug((prev) => !prev);
+  }, []);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (!isOpen) return;
@@ -218,17 +224,29 @@ export function WorkspaceSwitcher({
                 autoFocus
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded px-2 py-1"
               />
-              <label className="sr-only" htmlFor="ws-slug">
-                Slug
-              </label>
-              <input
-                id="ws-slug"
-                type="text"
-                placeholder="slug"
-                value={createSlug}
-                onChange={(e) => setCreateSlug(e.target.value)}
-                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded px-2 py-1"
-              />
+              {showCustomSlug ? (
+                <>
+                  <label className="sr-only" htmlFor="ws-slug">
+                    Workspace link (slug)
+                  </label>
+                  <input
+                    id="ws-slug"
+                    type="text"
+                    placeholder="a-unique-link"
+                    value={createSlug}
+                    onChange={(e) => setCreateSlug(e.target.value)}
+                    className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded px-2 py-1"
+                  />
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={toggleCustomSlug}
+                  className="self-start text-xs text-[var(--color-muted)] hover:text-[var(--color-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded"
+                >
+                  + Custom link
+                </button>
+              )}
               <div className="workspace-switcher-create-actions">
                 <button
                   type="submit"
