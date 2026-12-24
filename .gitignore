@@ -48,3 +48,8 @@ apps/web/src/app/prototypes/
 apps/web/coverage/
 .venv-workers/
 .apivenv/
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
