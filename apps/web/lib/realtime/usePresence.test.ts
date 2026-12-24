@@ -2,11 +2,17 @@
 
 import type { CardId } from "@teammate/shared";
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const { removeChannel, putVoid, removePresenceRow, channelHandlers } = vi.hoisted(
+  () => ({
+    removeChannel: vi.fn(),
+    putVoid: vi.fn(async () => {}),
+    removePresenceRow: vi.fn(async () => {}),
+    channelHandlers: [] as Array<(payload: unknown) => void>,
+  }),
+);
 
-const upsert = vi.fn(async (_cardId: CardId, _session: string) => {});
-const removeChannel = vi.fn();
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
@@ -21,28 +27,45 @@ vi.mock("@/lib/supabase/client", () => ({
       }),
     },
     channel: () => ({
-      on: () => ({ subscribe: () => ({ data: "ok", error: null }) }),
+      on: (
+        _event: string,
+        _filter: unknown,
+        handler: (payload: unknown) => void,
+      ) => {
+        channelHandlers.length = 0;
+        channelHandlers.push(handler);
+        return channelApi;
+      },
+      subscribe: () => ({ data: "ok", error: null }),
       unsubscribe: () => ({ error: null }),
     }),
     removeChannel,
   }),
 }));
 
+const channelApi = {
+  on: (
+    _event: string,
+    _filter: unknown,
+    _handler: (payload: unknown) => void,
+  ) => channelApi,
+  subscribe: () => ({ data: "ok", error: null }),
+  unsubscribe: () => ({ error: null }),
+};
+
 vi.mock("@/lib/api/sessionClient", () => ({
   createAuthedApiClient: () => ({
-    putVoid: vi.fn(async () => {}),
-    delete: vi.fn(async () => {}),
+    putVoid,
+    delete: removePresenceRow,
     get: vi.fn(async () => []),
     post: vi.fn(async () => ({})),
     patch: vi.fn(async () => ({})),
   }),
 }));
 
-vi.mock("@/lib/cards/presenceRepository", () => ({
-  createPresenceRepository: () => ({ upsert, delete: vi.fn(async () => {}) }),
-  presencePayloadRow: () => null,
-  toCardPresence: () => null,
-}));
+// NOTE: do not mock @/lib/cards/presenceRepository -- presencePayloadRow and
+// toCardPresence are pure helpers the hook uses to turn realtime payloads into
+// presence state, and we want them real here.
 
 import { pruneEditing, usePresence } from "./usePresence";
 
@@ -55,6 +78,9 @@ const BOARD = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as Parameters<
   typeof usePresence
 >[0]["boardId"];
 
+const USER = "22222222-2222-4222-8222-222222222222";
+const SESSION = "editor-session-1";
+
 function setup(cardIds: readonly CardId[] | undefined) {
   return renderHook(
     ({ cardIds: ids }: { cardIds: readonly CardId[] | undefined }) =>
@@ -63,13 +89,24 @@ function setup(cardIds: readonly CardId[] | undefined) {
   );
 }
 
+function emit(payload: unknown) {
+  for (const handler of channelHandlers) handler(payload);
+}
+
+// The real presence repository calls putVoid(`/api/v1/presence/<cardId>`, body),
+// so extract the card id from the path to assert which cards were ticked.
+function tickedCardIds(): string[] {
+  return putVoid.mock.calls.map(([path]) => {
+    const match = /\/api\/v1\/presence\/([^/]+)$/.exec(String(path));
+    return match?.[1] ?? String(path);
+  });
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
-  upsert.mockClear();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
+  putVoid.mockClear();
+  removePresenceRow.mockClear();
+  channelHandlers.length = 0;
 });
 
 describe("pruneEditing", () => {
@@ -99,6 +136,73 @@ describe("pruneEditing", () => {
   });
 });
 
+describe("usePresence presenceByCard state", () => {
+  it("adds a card's presence when the channel delivers an insert", async () => {
+    const { result } = setup([A, B]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(channelHandlers).toHaveLength(1);
+
+    await act(async () => {
+      emit({
+        eventType: "INSERT",
+        new: {
+          card_id: A,
+          user_id: USER,
+          editor_session: SESSION,
+          last_seen: new Date().toISOString(),
+        },
+      });
+    });
+
+    const presence = result.current.presenceByCard.get(A);
+    expect(presence).toBeDefined();
+    expect(presence).toHaveLength(1);
+    expect(presence?.[0]).toMatchObject({
+      card_id: A,
+      user_id: USER,
+      editor_session: SESSION,
+    });
+  });
+
+  it("removes the card's presence when the channel delivers a delete", async () => {
+    const { result } = setup([A]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await act(async () => {
+      emit({
+        eventType: "INSERT",
+        new: {
+          card_id: A,
+          user_id: USER,
+          editor_session: SESSION,
+          last_seen: new Date().toISOString(),
+        },
+      });
+    });
+    expect(result.current.presenceByCard.get(A)).toBeDefined();
+
+    await act(async () => {
+      emit({
+        eventType: "DELETE",
+        old: {
+          card_id: A,
+          user_id: USER,
+          editor_session: SESSION,
+          last_seen: new Date().toISOString(),
+        },
+      });
+    });
+
+    expect(result.current.presenceByCard.get(A)).toBeUndefined();
+  });
+});
+
 describe("usePresence presence interval", () => {
   it("ticks against the latest card list after cards change without restarting the interval", async () => {
     const { result, rerender } = setup([A, B]);
@@ -113,7 +217,7 @@ describe("usePresence presence interval", () => {
     });
 
     // Clear the pre-change noise so we only assert post-change behavior.
-    upsert.mockClear();
+    putVoid.mockClear();
 
     // A leaves the board; B remains. intervalMs is unchanged, so the interval
     // must NOT restart -- it must still read the current card list.
@@ -122,7 +226,7 @@ describe("usePresence presence interval", () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
 
-    const upserted = upsert.mock.calls.map(([cardId]) => cardId);
+    const upserted = tickedCardIds();
     expect(upserted.length).toBeGreaterThan(0);
     // The remaining card B is tracked...
     expect(upserted).toContain(B);
@@ -139,7 +243,7 @@ describe("usePresence presence interval", () => {
     act(() => {
       result.current.startEditing(A);
     });
-    upsert.mockClear();
+    putVoid.mockClear();
 
     // Same single card, new array identity, interval unchanged.
     rerender({ cardIds: [A] });
@@ -147,7 +251,7 @@ describe("usePresence presence interval", () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
 
-    const upserted = upsert.mock.calls.map(([cardId]) => cardId);
+    const upserted = tickedCardIds();
     expect(upserted.length).toBeGreaterThan(0);
     expect(upserted.every((cardId) => cardId === A)).toBe(true);
   });
