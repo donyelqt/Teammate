@@ -93,17 +93,23 @@ const SESSION = "editor-session-1";
 
 function setup(
   cardIds: readonly CardId[] | undefined,
-  opts: { ttlMs?: number } = {},
+  opts: { ttlMs?: number; intervalMs?: number } = {},
 ) {
   return renderHook(
-    ({ cardIds: ids }: { cardIds: readonly CardId[] | undefined }) =>
+    ({
+      cardIds: ids,
+      intervalMs,
+    }: {
+      cardIds: readonly CardId[] | undefined;
+      intervalMs: number;
+    }) =>
       usePresence({
         boardId: BOARD,
-        intervalMs: 1000,
+        intervalMs,
         ttlMs: opts.ttlMs,
         cardIds: ids,
       }),
-    { initialProps: { cardIds } },
+    { initialProps: { cardIds, intervalMs: opts.intervalMs ?? 1000 } },
   );
 }
 
@@ -399,7 +405,7 @@ describe("usePresence presence interval", () => {
 
     // A leaves the board; B remains. intervalMs is unchanged, so the interval
     // must NOT restart -- it must still read the current card list.
-    rerender({ cardIds: [B] });
+    rerender({ cardIds: [B], intervalMs: 1000 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
@@ -424,11 +430,44 @@ describe("usePresence presence interval", () => {
     putVoid.mockClear();
 
     // Same single card, new array identity, interval unchanged.
-    rerender({ cardIds: [A] });
+    rerender({ cardIds: [A], intervalMs: 1000 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
 
+    const upserted = tickedCardIds();
+    expect(upserted.length).toBeGreaterThan(0);
+    expect(upserted.every((cardId) => cardId === A)).toBe(true);
+  });
+
+  it("restarts the interval when intervalMs changes", async () => {
+    // Start with a 1000ms interval, then switch to 3000ms. The old 1000ms
+    // interval must be cleared so no tick fires in the 1000-3000ms window after
+    // the change; the new 3000ms interval fires once after that.
+    const { result, rerender } = setup([A], { intervalMs: 1000 });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    act(() => {
+      result.current.startEditing(A);
+    });
+    putVoid.mockClear();
+
+    // Move to the new interval.
+    rerender({ cardIds: [A], intervalMs: 3000 });
+
+    // Advance into the gap between the old and new interval: the old 1000ms
+    // interval must be gone, so no tick yet.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(tickedCardIds().length).toBe(0);
+
+    // Advance past the new 3000ms interval: one tick fires.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500); // total 3500 > 3000
+    });
     const upserted = tickedCardIds();
     expect(upserted.length).toBeGreaterThan(0);
     expect(upserted.every((cardId) => cardId === A)).toBe(true);
