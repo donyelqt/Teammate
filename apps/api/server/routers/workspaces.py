@@ -61,12 +61,15 @@ class UpdateMemberRoleRequest(BaseModel):
 
 
 async def _require_member(conn: Conn, workspace_id: object, user_id: object) -> bool:
-    return await fetch_row_optional(
-        conn,
-        "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
-        workspace_id,
-        user_id,
-    ) is not None
+    return (
+        await fetch_row_optional(
+            conn,
+            "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
+            workspace_id,
+            user_id,
+        )
+        is not None
+    )
 
 
 @router.get("/workspaces", response_model=list[WorkspaceResponse], tags=["workspaces"])
@@ -117,16 +120,14 @@ async def create_workspace(
     workspace_id = uuid.uuid4()
     try:
         await conn.execute(
-            "INSERT INTO workspaces (id, name, slug, created_by) "
-            "VALUES ($1, $2, $3, $4)",
+            "INSERT INTO workspaces (id, name, slug, created_by) VALUES ($1, $2, $3, $4)",
             workspace_id,
             body.name,
             body.slug,
             str(user.id),
         )
         await conn.execute(
-            "INSERT INTO workspace_members (workspace_id, user_id, role) "
-            "VALUES ($1, $2, 'owner')",
+            "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')",
             workspace_id,
             user.id,
         )
@@ -138,8 +139,7 @@ async def create_workspace(
             detail="Workspace slug already exists.",
         ) from exc
     row = await conn.fetchrow(
-        "SELECT id, name, slug, created_at::text, updated_at::text "
-        "FROM workspaces WHERE id = $1",
+        "SELECT id, name, slug, created_at::text, updated_at::text FROM workspaces WHERE id = $1",
         workspace_id,
     )
     if row is None:
@@ -178,14 +178,15 @@ async def list_members(
     except DataError:
         rows = []
     if not rows and not await _require_member(conn, workspace_id, user.id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
     return [
         MemberResponse(
             user_id=str(r["user_id"]),
             email=r["email"],
-            display_name=r["display_name"],
+            # Fall back to the email local-part so a member without a
+            # display_name (e.g. a magic-link user whose auth metadata is
+            # empty) still renders a human name instead of a bare uuid.
+            display_name=r["display_name"] or (r["email"].split("@")[0] if r["email"] else None),
             role=str(r["role"]),
         )
         for r in rows
@@ -205,16 +206,13 @@ async def update_member_role(
     conn: DbDep,
 ) -> MemberResponse:
     if not await _require_member(conn, workspace_id, actor.id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
     # O1: prevent self-demotion that would leave the workspace with no owner.
     # Fetch the target's current role and the workspace's owner count; if the
     # change would remove the last owner, reject with 409.
     try:
         current = await conn.fetchrow(
-            "SELECT role FROM workspace_members "
-            "WHERE workspace_id = $1 AND user_id = $2",
+            "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
             workspace_id,
             user_id,
         )
@@ -225,8 +223,7 @@ async def update_member_role(
             )
         if str(current["role"]) != body.role:
             owner_count = await conn.fetchval(
-                "SELECT count(*) FROM workspace_members "
-                "WHERE workspace_id = $1 AND role = 'owner'",
+                "SELECT count(*) FROM workspace_members WHERE workspace_id = $1 AND role = 'owner'",
                 workspace_id,
             )
             # O1: never allow a change that leaves the workspace without an
@@ -273,9 +270,7 @@ async def update_member_role(
             detail="Failed to update member role.",
         ) from exc
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found.")
     return MemberResponse(
         user_id=str(row["user_id"]),
         email=None,
