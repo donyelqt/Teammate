@@ -72,6 +72,32 @@ async def _require_member(conn: Conn, workspace_id: object, user_id: object) -> 
     )
 
 
+def role_change_denial(
+    actor_role: str,
+    current_role: str,
+    next_role: str,
+    owner_count: int,
+) -> str | None:
+    """Return "owner-only" or "last-owner" when a role change is denied.
+
+    Owners may change any role, subject to the last-owner invariant. Admins
+    may change admin/member/viewer only; owner rows stay read-only for them.
+    Members and viewers are blocked by RLS for non-owner changes (404); when
+    a change would touch an owner the API returns 403 instead of leaking the
+    row. No-op changes still need the actor to be allowed to touch the row.
+    """
+    if current_role == next_role:
+        if current_role == "owner" and actor_role != "owner":
+            return "owner-only"
+        return None
+    involves_owner = current_role == "owner" or next_role == "owner"
+    if involves_owner and actor_role != "owner":
+        return "owner-only"
+    if current_role == "owner" and next_role != "owner" and owner_count <= 1:
+        return "last-owner"
+    return None
+
+
 @router.get("/workspaces", response_model=list[WorkspaceResponse], tags=["workspaces"])
 async def list_workspaces(
     user: AuthDep,
@@ -207,10 +233,18 @@ async def update_member_role(
 ) -> MemberResponse:
     if not await _require_member(conn, workspace_id, actor.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
-    # O1: prevent self-demotion that would leave the workspace with no owner.
-    # Fetch the target's current role and the workspace's owner count; if the
-    # change would remove the last owner, reject with 409.
     try:
+        # Lock the workspace so concurrent role changes serialize before the
+        # owner count is read. The last-owner invariant is a safety property.
+        await conn.fetchval(
+            "SELECT id FROM workspaces WHERE id = $1 FOR UPDATE",
+            workspace_id,
+        )
+        actor_role = await conn.fetchval(
+            "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
+            workspace_id,
+            actor.id,
+        )
         current = await conn.fetchrow(
             "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
             workspace_id,
@@ -221,23 +255,28 @@ async def update_member_role(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Member not found.",
             )
-        if str(current["role"]) != body.role:
+        owner_count = None
+        if str(current["role"]) == "owner" or body.role == "owner":
             owner_count = await conn.fetchval(
                 "SELECT count(*) FROM workspace_members WHERE workspace_id = $1 AND role = 'owner'",
                 workspace_id,
             )
-            # O1: never allow a change that leaves the workspace without an
-            # owner (covers an owner demoting themselves when sole owner).
-            removing_last_owner = (
-                str(current["role"]) == "owner"
-                and body.role != "owner"
-                and int(owner_count or 0) <= 1
+        denial = role_change_denial(
+            str(actor_role),
+            str(current["role"]),
+            body.role,
+            int(owner_count or 0),
+        )
+        if denial == "owner-only":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only owners can change owner roles.",
             )
-            if removing_last_owner:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Cannot change the last owner's role.",
-                )
+        if denial == "last-owner":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot change the last owner's role.",
+            )
         row = await conn.fetchrow(
             "UPDATE workspace_members SET role = $1 "
             "WHERE workspace_id = $2 AND user_id = $3 RETURNING " + MemberCols,
