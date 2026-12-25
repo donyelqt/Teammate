@@ -30,8 +30,16 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const workspaceId = focus.kind === "present" ? focus.workspaceId : null;
   const boardId = resolved.boardId ?? null;
   const queryClient = useQueryClient();
-  const { data: workspaces = [] } = useWorkspaces();
-  const { data: members = [], error: membersError } = useMembers(workspaceId);
+  const {
+    data: workspaces = [],
+    error: workspacesError,
+    isPending: workspacesPending,
+  } = useWorkspaces();
+  const {
+    data: members = [],
+    error: membersError,
+    isPending: membersPending,
+  } = useMembers(workspaceId);
   const [roleError, setRoleError] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
 
@@ -57,15 +65,24 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     };
   }, []);
 
-  const loading = workspaceId !== null && workspace === null && !membersError;
+  const loading =
+    workspaceId !== null &&
+    workspacesError === null &&
+    (workspacesPending || (workspace !== null && membersPending));
   const error =
     workspaceId === null
       ? "Choose a board to open its workspace settings."
-      : workspace === null
-        ? membersError instanceof Error
-          ? membersError.message
+      : workspacesError !== null
+        ? workspacesError instanceof Error
+          ? workspacesError.message
           : "Failed to load workspace"
-        : null;
+        : !workspacesPending && workspace === null
+          ? "Not a member of this workspace"
+          : membersError !== null
+            ? membersError instanceof Error
+              ? membersError.message
+              : "Failed to load workspace"
+            : null;
 
   const updateRole = useMutation({
     mutationFn: async ({
