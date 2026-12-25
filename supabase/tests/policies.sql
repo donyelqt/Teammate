@@ -19,9 +19,9 @@ grant usage, select on all sequences in schema public to authenticated;
 -- Fixture identities, matching what supabase_auth would create.
 insert into auth.users (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)
 values
-  ('11111111-1111-1111-1111-111111111111', 'owner@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
-  ('22222222-2222-2222-2222-222222222222', 'member@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
-  ('33333333-3333-3333-3333-333333333333', 'outsider@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
+  ('11111111-1111-1111-1111-111111111111', 'policy-owner@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
+  ('22222222-2222-2222-2222-222222222222', 'policy-staff@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
+  ('33333333-3333-3333-3333-333333333333', 'policy-outsider@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
   ('55555555-5555-4555-8555-555555555555', 'policy-member@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
   ('66666666-6666-4666-8666-666666666666', 'policy-insert-6666@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
   ('77777777-7777-4777-8777-777777777777', 'policy-insert-7777@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now())
