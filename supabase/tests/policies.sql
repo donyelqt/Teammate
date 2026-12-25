@@ -433,7 +433,9 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 5c. A workspace must keep at least one owner.
+-- 5c. A workspace must keep at least one owner. Owner last-owner attempts
+-- raise 23514; admin attempts on owner rows raise 42501 and are covered in
+-- 5d. The owner is the only owner here, so the invariant is isolated.
 -- ---------------------------------------------------------------------------
 
 select tests.as_user('11111111-1111-1111-1111-111111111111');
@@ -451,11 +453,11 @@ values ('f0000000-0000-0000-0000-00000000000f', '33333333-3333-3333-3333-3333333
 
 do $$
 begin
-  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+  perform tests.as_user('11111111-1111-1111-1111-111111111111');
   delete from workspace_members
    where workspace_id = 'f0000000-0000-0000-0000-00000000000f'
      and user_id = '11111111-1111-1111-1111-111111111111';
-  raise exception 'POLICY TEST FAILED: admin deleted the last owner';
+  raise exception 'POLICY TEST FAILED: owner deleted the last owner';
 exception
   when check_violation then null;
 end;
@@ -463,21 +465,21 @@ $$;
 
 do $$
 begin
-  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+  perform tests.as_user('11111111-1111-1111-1111-111111111111');
   update workspace_members
      set role = 'member'
    where workspace_id = 'f0000000-0000-0000-0000-00000000000f'
      and user_id = '11111111-1111-1111-1111-111111111111';
-  raise exception 'POLICY TEST FAILED: admin demoted the last owner';
+  raise exception 'POLICY TEST FAILED: owner demoted the last owner';
 exception
   when check_violation then null;
 end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 5d. Only owners may change or delete owner rows (migration 009).
+-- 5d. Only owners may change or delete owner rows (migrations 009/011).
 -- The workspace has two owners so a non-last owner can be targeted; an admin
--- must not demote, promote, or delete it. Admins keep non-owner changes.
+-- attempt raises 42501. Admins keep non-owner changes.
 -- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspaces (id, name, slug, created_by)
@@ -500,7 +502,7 @@ begin
      and user_id = '33333333-3333-3333-3333-333333333333';
   raise exception 'POLICY TEST FAILED: admin demoted a non-last owner';
 exception
-  when check_violation then null;
+  when insufficient_privilege then null;
 end;
 $$;
 
@@ -512,7 +514,7 @@ begin
      and user_id = '22222222-2222-2222-2222-222222222222';
   raise exception 'POLICY TEST FAILED: admin promoted self to owner';
 exception
-  when check_violation then null;
+  when insufficient_privilege then null;
 end;
 $$;
 
@@ -524,7 +526,7 @@ begin
      and user_id = '55555555-5555-4555-8555-555555555555';
   raise exception 'POLICY TEST FAILED: admin promoted a member to owner';
 exception
-  when check_violation then null;
+  when insufficient_privilege then null;
 end;
 $$;
 
@@ -536,7 +538,7 @@ begin
      and user_id = '33333333-3333-3333-3333-333333333333';
   raise exception 'POLICY TEST FAILED: admin deleted a non-last owner';
 exception
-  when check_violation then null;
+  when insufficient_privilege then null;
 end;
 $$;
 
