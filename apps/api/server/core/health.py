@@ -1,6 +1,5 @@
 """Health check endpoint with dependency probes."""
 
-import httpx
 from fastapi import APIRouter, Request, Response, status
 
 from .config import get_settings
@@ -9,6 +8,31 @@ from .db import ping_db
 router = APIRouter(tags=["health"])
 
 _REALTIME_PROBE_TIMEOUT = 2.0
+
+
+async def _fetch_realtime_status(url: str) -> int:
+    """Return the realtime probe HTTP status code.
+
+    Cloudflare Python Workers cannot run httpx's async timeout path (it
+    schedules through Pyodide's event loop and can burn the Worker CPU limit),
+    so use the Workers JS ``fetch`` with an ``AbortSignal.timeout`` there.
+    Under CPython/uvicorn (local runs and tests) the ``js`` bridge is absent,
+    so keep httpx's timeout.
+    """
+    try:
+        import js  # type: ignore[import-not-found]
+        from pyodide.ffi import to_js  # type: ignore[import-not-found]
+    except ImportError:
+        import httpx
+
+        async with httpx.AsyncClient(timeout=_REALTIME_PROBE_TIMEOUT) as client:
+            resp = await client.get(url)
+        return resp.status_code
+
+    signal = js.AbortSignal.timeout(int(_REALTIME_PROBE_TIMEOUT * 1000))
+    options = to_js({"signal": signal}, dict_converter=js.Object.fromEntries)
+    resp = await js.globalThis.fetch(url, options)
+    return int(resp.status)
 
 
 async def _probe_realtime() -> str:
@@ -27,13 +51,10 @@ async def _probe_realtime() -> str:
         return "configured"
     url = f"{supabase_url.rstrip('/')}/realtime/health"
     try:
-        async with httpx.AsyncClient(timeout=_REALTIME_PROBE_TIMEOUT) as client:
-            resp = await client.get(url)
-        return "up" if resp.status_code < 500 else "down"
-    except httpx.HTTPError:
-        return "down"
+        status_code = await _fetch_realtime_status(url)
     except Exception:
         return "down"
+    return "up" if status_code < 500 else "down"
 
 
 @router.get("/health")
