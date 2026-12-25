@@ -102,7 +102,7 @@ def _skip_with_ctes(query: str) -> tuple[bool, str]:
         if not m:
             # Not a CTE definition; the remainder is the main statement.
             return False, rest
-        rest = rest[m.end():]
+        rest = rest[m.end() :]
         # Skip the balanced parenthesized body, checking if it modifies data.
         if not rest.startswith("("):
             return False, rest
@@ -151,13 +151,19 @@ class PostgresError(pg8000.DatabaseError):
     """Any other server error; routers map it to a 400."""
 
 
+class LastOwnerViolationError(PostgresError):
+    """Last-owner invariant violated (SQLSTATE 23514); mapped to 409."""
+
+
 # SQLSTATE -> alias. 42501/42502 are privilege denials (RLS / role grants);
 # 22P02/22001 are malformed input (bad uuid / truncation) -> DataError.
+# 23514 is the membership trigger's last-owner invariant.
 _PGERROR_ALIASES: dict[str, type[BaseException]] = {
     "22P02": DataError,
     "22001": DataError,
     "23503": ForeignKeyViolationError,
     "23505": UniqueViolationError,
+    "23514": LastOwnerViolationError,
     "42501": InsufficientPrivilegeError,
     "42502": InsufficientPrivilegeError,
 }
@@ -629,6 +635,7 @@ async def fetch_row_optional(
         return await conn.fetchrow(query, *args)
     except DataError:
         return None
+
 
 __all__ = [
     "Conn",

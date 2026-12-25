@@ -21,6 +21,7 @@ from ..core.db import (
     DataError,
     ForeignKeyViolationError,
     InsufficientPrivilegeError,
+    LastOwnerViolationError,
     PostgresError,
     UniqueViolationError,
     fetch_row_optional,
@@ -334,6 +335,12 @@ async def update_member_role(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid workspace request.",
+        ) from exc
+    except LastOwnerViolationError as exc:
+        log.warning("update_member_role denied: reason=last-owner trigger: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot change the last owner's role.",
         ) from exc
     except PostgresError as exc:
         log.warning("update_member_role failed: %s", exc)
