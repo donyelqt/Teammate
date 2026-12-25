@@ -346,5 +346,6 @@ async def test_foreign_issuer_rejected(monkeypatch):
         headers={"kid": "test-kid"},
     )
     monkeypatch.setattr(auth, "_get_jwk_client", lambda: _FakeJWKClient(public_key, "ES256"))
-    with pytest.raises(jwt.InvalidIssuerError):
+    with pytest.raises(HTTPException) as exc:
         await auth._verify_token(token)
+    assert exc.value.status_code == 401
