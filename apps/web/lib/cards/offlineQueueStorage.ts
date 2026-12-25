@@ -1,4 +1,4 @@
-import { isBoardId, isCardId, isListId, isUserId } from "@teammate/shared";
+import { isCardId, isListId, isUserId } from "@teammate/shared";
 import type { BoardId, UserId } from "@teammate/shared";
 
 import type { QueuedWrite } from "./offlineQueue";
@@ -155,7 +155,7 @@ export function readStoredQueue(storage: Storage, scope: string): StoredWrite[] 
 }
 
 export function clearOfflineQueues(storage: Storage): void {
-  let keys: string[] = [];
+  const keys: string[] = [];
   try {
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
