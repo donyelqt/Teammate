@@ -11,6 +11,7 @@ export type QueuedWrite =
 export interface OfflineQueue {
   enqueue(write: QueuedWrite): void;
   flush(): void;
+  clear(): void;
   size(): number;
   dropped(): number;
   takeDropped(): CardId[];
@@ -121,6 +122,16 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
     },
     flush() {
       void drain();
+    },
+    clear() {
+      pending.length = 0;
+      failed.clear();
+      droppedCardIds = [];
+      retryAt = 0;
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
     },
     size() {
       return pending.length;

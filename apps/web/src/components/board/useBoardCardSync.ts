@@ -16,10 +16,11 @@ export interface StoredWriteEntry {
 
 export function restoreStoredWrites(
   storage: Storage,
+  scope: string,
   now: number,
   staleMs: number,
 ): { fresh: QueuedWrite[]; stale: StoredWriteEntry[] } {
-  const stored = readStoredQueue(storage);
+  const stored = readStoredQueue(storage, scope);
   const { fresh, stale } = partitionStaleWrites(stored, now, staleMs);
   return { fresh: fresh.map((e) => e.write), stale };
 }
@@ -69,14 +70,19 @@ export function shouldFlushQueue(
   return queue.nextRetryMs() <= 0;
 }
 
-export function persistQueue(storage: Storage, writes: readonly QueuedWrite[]): void {
+export function persistQueue(
+  storage: Storage,
+  writes: readonly QueuedWrite[],
+  scope: string | null,
+): void {
+  if (scope === null) return;
   if (writes.length === 0) {
     try {
-      storage.removeItem(OFFLINE_QUEUE_KEY);
+      storage.removeItem(scope);
     } catch {
       // Storage being unavailable only costs persistence, never data.
     }
     return;
   }
-  writeStoredQueue(storage, writes, Date.now());
+  writeStoredQueue(storage, writes, Date.now(), scope);
 }

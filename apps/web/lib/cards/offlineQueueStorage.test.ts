@@ -1,16 +1,31 @@
-import type { CardId, ListId, UserId } from "@teammate/shared";
+import type { BoardId, CardId, ListId, UserId } from "@teammate/shared";
 import { describe, expect, it } from "vitest";
 
 import type { QueuedWrite } from "./offlineQueue";
 import {
   OFFLINE_QUEUE_KEY,
-  readStoredQueue,
-  writeStoredQueue,
+  clearOfflineQueues,
+  offlineQueueScopeKey,
+  readStoredQueue as readQueued,
+  writeStoredQueue as writeQueued,
 } from "./offlineQueueStorage";
 
 const CARD_ID = "11111111-1111-4111-8111-111111111111" as CardId;
 const LIST_ID = "22222222-2222-4222-8222-222222222222" as ListId;
 const USER_ID = "33333333-3333-4333-8333-333333333333" as UserId;
+const SCOPE = "test-scope";
+
+function put(
+  storage: Storage,
+  writes: readonly QueuedWrite[],
+  queuedAt: number,
+): void {
+  writeQueued(storage, writes, queuedAt, SCOPE);
+}
+
+function read(storage: Storage) {
+  return readQueued(storage, SCOPE);
+}
 
 const UPDATE = {
   kind: "update" as const,
@@ -61,9 +76,9 @@ describe("queued write base in storage", () => {
       },
     ];
 
-    writeStoredQueue(storage, writes, 1700000000000);
+    put(storage, writes, 1700000000000);
 
-    expect(readStoredQueue(storage).map((entry) => entry.write)).toEqual(writes);
+    expect(read(storage).map((entry) => entry.write)).toEqual(writes);
   });
 
   it("keeps the enqueue time when the base is unchanged and re-stamps when it changes", () => {
@@ -75,12 +90,12 @@ describe("queued write base in storage", () => {
       baseUpdatedAt,
     });
 
-    writeStoredQueue(storage, [write("2026-12-16T12:00:00.000Z")], 1000);
-    writeStoredQueue(storage, [write("2026-12-16T12:00:00.000Z")], 2000);
-    expect(readStoredQueue(storage)[0]?.queuedAt).toBe(1000);
+    put(storage, [write("2026-12-16T12:00:00.000Z")], 1000);
+    put(storage, [write("2026-12-16T12:00:00.000Z")], 2000);
+    expect(read(storage)[0]?.queuedAt).toBe(1000);
 
-    writeStoredQueue(storage, [write("2026-12-16T13:00:00.000Z")], 3000);
-    expect(readStoredQueue(storage)[0]?.queuedAt).toBe(3000);
+    put(storage, [write("2026-12-16T13:00:00.000Z")], 3000);
+    expect(read(storage)[0]?.queuedAt).toBe(3000);
   });
 });
 
@@ -101,9 +116,9 @@ describe("offline queue storage", () => {
     ];
     const stampedAt = 1700000000000;
 
-    writeStoredQueue(storage, writes, stampedAt);
+    put(storage, writes, stampedAt);
 
-    const restored = readStoredQueue(storage);
+    const restored = read(storage);
     expect(restored).toHaveLength(3);
     expect(restored[0]!.write).toEqual(UPDATE);
     expect(restored[1]!.write).toEqual(writes[1]);
@@ -119,31 +134,31 @@ describe("offline queue storage", () => {
     const storage = memoryStorage();
     const earlier = 1600000000000;
 
-    writeStoredQueue(storage, [UPDATE], earlier);
-    const restored = readStoredQueue(storage);
+    put(storage, [UPDATE], earlier);
+    const restored = read(storage);
     expect(restored[0]!.queuedAt).toBe(earlier);
 
-    writeStoredQueue(storage, restored.map((e) => e.write), 1800000000000);
-    expect(readStoredQueue(storage)[0]!.queuedAt).toBe(earlier);
+    put(storage, restored.map((e) => e.write), 1800000000000);
+    expect(read(storage)[0]!.queuedAt).toBe(earlier);
   });
 
   it("returns an empty queue when nothing is stored", () => {
-    expect(readStoredQueue(memoryStorage())).toEqual([]);
+    expect(read(memoryStorage())).toEqual([]);
   });
 
   it("returns an empty queue instead of throwing on corrupt data", () => {
     const storage = memoryStorage();
-    storage.setItem(OFFLINE_QUEUE_KEY, "{not json at all");
-    expect(readStoredQueue(storage)).toEqual([]);
+    storage.setItem(SCOPE, "{not json at all");
+    expect(read(storage)).toEqual([]);
 
-    storage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify({ nope: true }));
-    expect(readStoredQueue(storage)).toEqual([]);
+    storage.setItem(SCOPE, JSON.stringify({ nope: true }));
+    expect(read(storage)).toEqual([]);
   });
 
   it("drops malformed entries and keeps the valid ones", () => {
     const storage = memoryStorage();
     storage.setItem(
-      OFFLINE_QUEUE_KEY,
+      SCOPE,
       JSON.stringify([
         { write: UPDATE, queuedAt: 1 },
         { write: { kind: "bogus" }, queuedAt: 2 },
@@ -154,7 +169,7 @@ describe("offline queue storage", () => {
       ]),
     );
 
-    const restored = readStoredQueue(storage);
+    const restored = read(storage);
     expect(restored).toHaveLength(1);
     expect(restored[0]!.write).toEqual(UPDATE);
     expect(restored[0]!.queuedAt).toBe(1);
@@ -166,14 +181,14 @@ describe("offline queue storage", () => {
       OFFLINE_QUEUE_KEY,
       JSON.stringify([{ write: UPDATE, queuedAt: "long ago" }]),
     );
-    expect(readStoredQueue(storage)).toEqual([]);
+    expect(read(storage)).toEqual([]);
   });
 
   it("reads back what a cleared queue wrote", () => {
     const storage = memoryStorage();
-    writeStoredQueue(storage, [UPDATE], 1700000000000);
-    writeStoredQueue(storage, [], 1700000001000);
-    expect(readStoredQueue(storage)).toEqual([]);
+    put(storage, [UPDATE], 1700000000000);
+    put(storage, [], 1700000001000);
+    expect(read(storage)).toEqual([]);
   });
 });
 describe("queued writes with assignees", () => {
@@ -185,9 +200,9 @@ describe("queued writes with assignees", () => {
 
   it("round-trips a valid user id", () => {
     const storage = memoryStorage();
-    writeStoredQueue(storage, [UPDATE_WITH_ASSIGNEES], 1700000000000);
+    put(storage, [UPDATE_WITH_ASSIGNEES], 1700000000000);
 
-    expect(readStoredQueue(storage)[0]?.write).toEqual(UPDATE_WITH_ASSIGNEES);
+    expect(read(storage)[0]?.write).toEqual(UPDATE_WITH_ASSIGNEES);
   });
 
   it("drops an entry that holds a non-user id where an assignee belongs", () => {
@@ -206,6 +221,44 @@ describe("queued writes with assignees", () => {
       ]),
     );
 
-    expect(readStoredQueue(storage)).toEqual([]);
+    expect(read(storage)).toEqual([]);
+  });
+});
+
+describe("queued write scoping", () => {
+  const SCOPE_A = offlineQueueScopeKey(USER_ID, "eeeeeeee-9999-9999-9999-999999999999" as BoardId);
+  const SCOPE_B = offlineQueueScopeKey(USER_ID, "ffffffff-9999-9999-9999-999999999999" as BoardId);
+
+  it("keeps queues per scope and clears all queues together", () => {
+    const storage = memoryStorage();
+    writeQueued(storage, [UPDATE], 1, SCOPE_A);
+    writeQueued(storage, [UPDATE], 2, SCOPE_B);
+
+    expect(readQueued(storage, SCOPE_A)).toHaveLength(1);
+    expect(readQueued(storage, SCOPE_B)).toHaveLength(1);
+
+    clearOfflineQueues(storage);
+
+    expect(readQueued(storage, SCOPE_A)).toEqual([]);
+    expect(readQueued(storage, SCOPE_B)).toEqual([]);
+  });
+
+  it("ignores the legacy unscoped queue key", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      OFFLINE_QUEUE_KEY,
+      JSON.stringify([{ write: UPDATE, queuedAt: 1 }]),
+    );
+
+    expect(readQueued(storage, SCOPE_A)).toEqual([]);
+  });
+
+  it("builds a scope key from user and board", () => {
+    expect(offlineQueueScopeKey(
+      "11111111-1111-4111-8111-111111111111" as UserId,
+      "eeeeeeee-9999-9999-9999-999999999999" as BoardId,
+    )).toBe(
+      `${OFFLINE_QUEUE_KEY}:11111111-1111-4111-8111-111111111111:eeeeeeee-9999-9999-9999-999999999999`,
+    );
   });
 });

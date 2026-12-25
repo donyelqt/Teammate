@@ -1,8 +1,15 @@
-import { isCardId, isListId, isUserId } from "@teammate/shared";
+import { isBoardId, isCardId, isListId, isUserId } from "@teammate/shared";
+import type { BoardId, UserId } from "@teammate/shared";
 
 import type { QueuedWrite } from "./offlineQueue";
 
 export const OFFLINE_QUEUE_KEY = "offline-card-queue";
+
+const OFFLINE_QUEUE_PREFIX = `${OFFLINE_QUEUE_KEY}:`;
+
+export function offlineQueueScopeKey(userId: UserId, boardId: BoardId): string {
+  return `${OFFLINE_QUEUE_PREFIX}${userId}:${boardId}`;
+}
 
 export interface StoredWrite {
   write: QueuedWrite;
@@ -108,23 +115,24 @@ export function writeStoredQueue(
   storage: Storage,
   writes: readonly QueuedWrite[],
   queuedAt: number,
+  scope: string,
 ): void {
-  const previous = readStoredQueue(storage);
+  const previous = readStoredQueue(storage, scope);
   const entries: StoredWrite[] = writes.map((write) => {
     const existing = previous.find((entry) => sameWrite(entry.write, write));
     return { write, queuedAt: existing ? existing.queuedAt : queuedAt };
   });
 
   try {
-    storage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(entries));
+    storage.setItem(scope, JSON.stringify(entries));
   } catch {
   }
 }
 
-export function readStoredQueue(storage: Storage): StoredWrite[] {
+export function readStoredQueue(storage: Storage, scope: string): StoredWrite[] {
   let raw: string | null = null;
   try {
-    raw = storage.getItem(OFFLINE_QUEUE_KEY);
+    raw = storage.getItem(scope);
   } catch {
     return [];
   }
@@ -144,6 +152,26 @@ export function readStoredQueue(storage: Storage): StoredWrite[] {
     if (entry) entries.push(entry);
   }
   return entries;
+}
+
+export function clearOfflineQueues(storage: Storage): void {
+  let keys: string[] = [];
+  try {
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key) keys.push(key);
+    }
+  } catch {
+    return;
+  }
+  for (const key of keys) {
+    if (key === OFFLINE_QUEUE_KEY || key.startsWith(OFFLINE_QUEUE_PREFIX)) {
+      try {
+        storage.removeItem(key);
+      } catch {
+      }
+    }
+  }
 }
 
 export function partitionStaleWrites(
