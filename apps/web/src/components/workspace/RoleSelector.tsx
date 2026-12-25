@@ -22,7 +22,8 @@ interface RoleSelectorProps {
   ) => void;
 }
 
-const ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
+const ALL_ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
+const ADMIN_ROLES: readonly WorkspaceRole[] = ["admin", "member", "viewer"];
 
 /**
  * A member's human-facing name. Falls back to the email local-part, then a
@@ -52,7 +53,11 @@ export function RoleSelector({
   currentUserId,
   onChange,
 }: RoleSelectorProps) {
-  const canManage = currentRole === "owner" || currentRole === "admin";
+  const isOwner = currentRole === "owner";
+  const isAdmin = currentRole === "admin";
+  const canManage = isOwner || isAdmin;
+  const selectRoles = isOwner ? ALL_ROLES : ADMIN_ROLES;
+  const ownerCount = members.filter((member) => member.role === "owner").length;
 
   const handleChange = useCallback(
     (userId: UserId, role: WorkspaceRole) => {
@@ -81,7 +86,13 @@ export function RoleSelector({
           <tbody>
             {members.map((member) => {
               const isSelf = member.userId === currentUserId;
-              const disabled = !canManage || isSelf;
+              const isOwnerRow = member.role === "owner";
+              // Owners can change their own role once another owner exists.
+              // Admins cannot touch owner rows or their own row; those render
+              // read-only instead of offering a forbidden transition.
+              const readOnly =
+                (isAdmin && (isSelf || isOwnerRow)) ||
+                (isOwner && isSelf && isOwnerRow && ownerCount <= 1);
               return (
                 <tr
                   key={member.userId}
@@ -100,33 +111,40 @@ export function RoleSelector({
                   </td>
                   <td className="py-3">
                     <span
-                      className={`mr-2 inline-block rounded-[3px] border border-border/20 px-2 py-0.5 text-xs font-extrabold uppercase tracking-widest ${ROLE_BADGE[member.role] ?? ""}`}
+                      className={`inline-block rounded-[3px] border border-border/20 px-2 py-0.5 text-xs font-extrabold uppercase tracking-widest ${ROLE_BADGE[member.role] ?? ""}`}
                     >
                       {member.role}
                     </span>
-                    <label
-                      className="sr-only"
-                      htmlFor={`role-${member.userId}`}
-                    >
-                      Role for {memberLabel(member)}
-                    </label>
-                    <select
-                      id={`role-${member.userId}`}
-                      aria-label={`Role for ${memberLabel(member)}`}
-                      value={member.role}
-                      disabled={disabled}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        if (isWorkspaceRole(next)) handleChange(member.userId, next);
-                      }}
-                      className="rounded-[3px] border border-border bg-background px-2 py-1 text-xs font-bold text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
+                    {readOnly ? (
+                      <span className="ml-2 text-xs font-bold uppercase tracking-widest text-muted">
+                        {isSelf ? "you" : "read-only"}
+                      </span>
+                    ) : (
+                      <>
+                        <label
+                          className="sr-only"
+                          htmlFor={`role-${member.userId}`}
+                        >
+                          Role for {memberLabel(member)}
+                        </label>
+                        <select
+                          id={`role-${member.userId}`}
+                          aria-label={`Role for ${memberLabel(member)}`}
+                          value={member.role}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            if (isWorkspaceRole(next)) handleChange(member.userId, next);
+                          }}
+                          className="rounded-[3px] border border-border bg-background px-2 py-1 text-xs font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                        >
+                          {selectRoles.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
                   </td>
                 </tr>
               );
