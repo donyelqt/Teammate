@@ -95,6 +95,49 @@ async def _list_visible(conn: Conn, list_id: uuid.UUID) -> bool:
     return await fetch_row_optional(conn, "SELECT 1 FROM lists WHERE id = $1", list_id) is not None
 
 
+def _as_uuid(value: str | uuid.UUID) -> uuid.UUID:
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(value)
+
+
+async def _list_workspace(conn: Conn, list_id: uuid.UUID) -> uuid.UUID | None:
+    row = await fetch_row_optional(
+        conn,
+        "SELECT b.workspace_id FROM lists l "
+        "JOIN boards b ON b.id = l.board_id WHERE l.id = $1",
+        list_id,
+    )
+    return row["workspace_id"] if row else None
+
+
+async def _validate_assignees(
+    conn: Conn,
+    workspace_id: uuid.UUID,
+    assignee_ids: list[str],
+) -> None:
+    if not assignee_ids:
+        return
+    try:
+        uuids = [_as_uuid(value) for value in assignee_ids]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid assignee id.",
+        ) from exc
+    rows = await conn.fetch(
+        "SELECT user_id FROM workspace_members "
+        "WHERE workspace_id = $1 AND user_id = ANY($2)",
+        workspace_id,
+        uuids,
+    )
+    seen = {str(row["user_id"]) for row in rows}
+    missing = [value for value, uu in zip(assignee_ids, uuids) if str(uu) not in seen]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Assignees must be members of this workspace.",
+        )
+
+
 @router.get(
     "/boards/{board_id}/cards",
     response_model=list[CardResponse],
@@ -163,6 +206,10 @@ async def create_card(
     list_uuid = uuid_or_404(list_id)
     if not await _list_visible(conn, list_uuid):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
+    workspace_id = await _list_workspace(conn, list_uuid)
+    if workspace_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
+    await _validate_assignees(conn, workspace_id, body.assignee_ids)
     try:
         row = await conn.fetchrow(
             "INSERT INTO cards "
@@ -205,6 +252,22 @@ async def update_card(
     existing = await _get_card(conn, card_id)
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
+
+    target_list_id = (
+        _as_uuid(body.list_id) if body.list_id is not None else _as_uuid(existing["list_id"])
+    )
+    target_workspace = await _list_workspace(conn, target_list_id)
+    if target_workspace is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found.")
+    if body.list_id is not None:
+        current_workspace = await _list_workspace(conn, _as_uuid(existing["list_id"]))
+        if current_workspace != target_workspace:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A card cannot move across workspaces.",
+            )
+    if body.assignee_ids is not None:
+        await _validate_assignees(conn, target_workspace, body.assignee_ids)
 
     sets: list[str] = []
     args: list[object] = []
