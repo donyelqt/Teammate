@@ -501,6 +501,37 @@ async def test_admin_can_change_non_owner_role(client, role_seeded) -> None:
     assert response.status_code == 200
 
 
+async def test_admin_can_promote_member_to_admin(client, role_seeded) -> None:
+    # Admin may move admin/member/viewer, not just demote within them.
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member_id']}",
+        json={"role": "admin"},
+        headers=auth_header(role_seeded["admin_id"]),
+    )
+    assert response.status_code == 200
+
+
+async def test_admin_can_promote_viewer_to_admin(client, role_seeded) -> None:
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['viewer_id']}",
+        json={"role": "admin"},
+        headers=auth_header(role_seeded["admin_id"]),
+    )
+    assert response.status_code == 200
+
+
+async def test_admin_can_downgrade_another_admin_to_member(client, role_seeded, db_conn) -> None:
+    # Admins may also step another admin down to member. The second admin is
+    # seeded directly because the API has no invite endpoint.
+    second_admin = await add_member(db_conn, role_seeded["workspace_id"], "admin")
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{second_admin}",
+        json={"role": "member"},
+        headers=auth_header(role_seeded["admin_id"]),
+    )
+    assert response.status_code == 200
+
+
 async def test_owner_can_promote_admin_to_owner(client, role_seeded) -> None:
     response = await client.patch(
         f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['admin_id']}",
