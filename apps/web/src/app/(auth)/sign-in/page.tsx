@@ -14,10 +14,6 @@ type Phase =
 
 const RED = "#b3261e";
 
-const DEMO_EMAIL = "developer@teammate.local";
-const DEMO_PASSWORD = "local-dev-password";
-const DEMO_BOARD_ID = "eeeeeeee-9999-9999-9999-999999999999";
-
 export default function SignInPage() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") ?? "/";
@@ -26,7 +22,6 @@ export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState("");
-  const [demoPending, setDemoPending] = useState(false);
 
   const linkError = searchParams.get("error");
 
@@ -53,26 +48,6 @@ export default function SignInPage() {
 
     setSentTo(email);
     setPhase({ kind: "sent" });
-  }
-
-  async function signInAsDemo() {
-    setDemoPending(true);
-
-    const supabase = createClient();
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email: DEMO_EMAIL,
-      password: DEMO_PASSWORD,
-    });
-
-    if (error) {
-      setDemoPending(false);
-      setPhase({ kind: "error", message: error.message });
-      return;
-    }
-
-    const target = nextPath !== "/" ? nextPath : `/board/${DEMO_BOARD_ID}`;
-    window.location.assign(target);
   }
 
   const field =
@@ -197,31 +172,19 @@ export default function SignInPage() {
                   className={`mt-2 ${field}`}
                   placeholder="you@work.com"
                 />
-                <button type="submit" disabled={pending || demoPending} className={`${button} mt-6`}>
+                <button type="submit" disabled={pending} className={`${button} mt-6`}>
                   {pending ? "Sending…" : "Send sign-in link"}
                 </button>
               </form>
 
               <div className="mt-8 border-t border-[#e6e2da] pt-6">
                 <p className="text-[12.5px] leading-[1.5] text-[#8f8b84]">
-                  Not ready to wire up your inbox? Skip the email entirely.
-                </p>
-                <button
-                  type="button"
-                  onClick={signInAsDemo}
-                  disabled={pending || demoPending}
-                  className={`${quiet} mt-4`}
-                >
-                  {demoPending ? "Entering demo…" : "Try the demo board"}
-                </button>
-                <p className="mt-3 text-[12.5px] leading-[1.5] text-[#8f8b84]">
-                  Seeded demo account. Lands on the demo board, no real
-                  sign-in involved.
+                  Sign in with the email link. Demo access is local-only.
                 </p>
               </div>
 
               <p className="mt-6 text-[12.5px] leading-[1.5] text-[#8f8b84]">
-                New here? The link creates your workspace on first sign-in.
+                New here? Create a workspace after you sign in.
               </p>
             </>
           )}
