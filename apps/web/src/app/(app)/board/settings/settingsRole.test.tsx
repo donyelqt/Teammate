@@ -7,6 +7,15 @@ let workspaceListError: Error | null = null;
 let updateRoleCalls = 0;
 let updateRoleError: Error | null = null;
 let membersResult: MemberSummary[] = [];
+let workspaceRole: "owner" | "admin" | "member" | "viewer" = "owner";
+
+const CURRENT_USER_ID = vi.hoisted(
+  () => "33333333-3333-4333-8333-333333333333",
+);
+
+vi.mock("@/lib/auth/jwtIdentity", () => ({
+  resolveJwtUserId: () => CURRENT_USER_ID,
+}));
 
 vi.mock("@/lib/workspaces/memberRepository", () => ({
   createMemberRepository: () => ({
@@ -27,7 +36,9 @@ vi.mock("@/lib/workspaces/memberRepository", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
-      getSession: async () => ({ data: { session: null } }),
+      getSession: async () => ({
+        data: { session: { access_token: "test-token" } },
+      }),
     },
   }),
 }));
@@ -41,7 +52,7 @@ vi.mock("@/lib/workspaces/workspaceRepository", () => ({
           id: "11111111-1111-4111-8111-111111111111",
           name: "Local Dev",
           slug: "slug",
-          role: "owner",
+          role: workspaceRole,
         },
       ];
     },
@@ -84,6 +95,8 @@ import type { UserId, WorkspaceId } from "@teammate/shared";
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111" as WorkspaceId;
 const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222" as UserId;
+const OWNER_ID = "44444444-4444-4444-8444-444444444444" as UserId;
+const SECOND_OWNER_ID = "55555555-5555-4555-8555-555555555555" as UserId;
 
   afterEach(() => {
     cleanup();
@@ -91,6 +104,7 @@ const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222" as UserId;
     updateRoleCalls = 0;
     updateRoleError = null;
     membersResult = [];
+    workspaceRole = "owner";
   });
 
 describe("SettingsPage role mutation", () => {
@@ -161,6 +175,139 @@ describe("SettingsPage role mutation", () => {
 
     await waitFor(() => {
       expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
+  it("hides owner options and owner/self rows from an admin", async () => {
+    workspaceRole = "admin";
+    membersResult = [
+      {
+        userId: OWNER_ID,
+        displayName: "Owner",
+        email: "owner@teammate.local",
+        role: "owner",
+      },
+      {
+        userId: CURRENT_USER_ID as UserId,
+        displayName: "Admin",
+        email: "admin@teammate.local",
+        role: "admin",
+      },
+      {
+        userId: OTHER_USER_ID,
+        displayName: "Member",
+        email: "member@teammate.local",
+        role: "member",
+      },
+    ];
+    const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
+
+    await act(async () => {
+      renderWithQuery(
+        <Suspense fallback={<div>loading</div>}>
+          <SettingsPage searchParams={searchParams} />
+        </Suspense>,
+      );
+    });
+
+    expect(screen.queryByLabelText("Role for Owner")).toBeNull();
+    expect(screen.queryByLabelText("Role for Admin")).toBeNull();
+
+    const memberSelect = (await screen.findByLabelText(
+      "Role for Member",
+    )) as HTMLSelectElement;
+    const options = Array.from(memberSelect.options).map((option) => option.value);
+    expect(options).toEqual(["admin", "member", "viewer"]);
+    expect(options).not.toContain("owner");
+  });
+
+  it("lets an owner change their own role when another owner exists", async () => {
+    workspaceRole = "owner";
+    membersResult = [
+      {
+        userId: CURRENT_USER_ID as UserId,
+        displayName: "Owner",
+        email: "owner@teammate.local",
+        role: "owner",
+      },
+      {
+        userId: SECOND_OWNER_ID,
+        displayName: "Second Owner",
+        email: "second@teammate.local",
+        role: "owner",
+      },
+      {
+        userId: OTHER_USER_ID,
+        displayName: "Member",
+        email: "member@teammate.local",
+        role: "member",
+      },
+    ];
+    const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
+
+    await act(async () => {
+      renderWithQuery(
+        <Suspense fallback={<div>loading</div>}>
+          <SettingsPage searchParams={searchParams} />
+        </Suspense>,
+      );
+    });
+
+    const selfSelect = (await screen.findByLabelText(
+      "Role for Owner",
+    )) as HTMLSelectElement;
+    expect(selfSelect.disabled).toBe(false);
+    expect(Array.from(selfSelect.options).map((option) => option.value)).toEqual([
+      "owner",
+      "admin",
+      "member",
+      "viewer",
+    ]);
+
+    fireEvent.change(selfSelect, { target: { value: "admin" } });
+
+    await waitFor(() => {
+      expect(updateRoleCalls).toBe(1);
+    });
+  });
+
+  it("keeps a sole owner's self row read-only but allows promoting another", async () => {
+    workspaceRole = "owner";
+    membersResult = [
+      {
+        userId: CURRENT_USER_ID as UserId,
+        displayName: "Owner",
+        email: "owner@teammate.local",
+        role: "owner",
+      },
+      {
+        userId: OTHER_USER_ID,
+        displayName: "Member",
+        email: "member@teammate.local",
+        role: "member",
+      },
+    ];
+    const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
+
+    await act(async () => {
+      renderWithQuery(
+        <Suspense fallback={<div>loading</div>}>
+          <SettingsPage searchParams={searchParams} />
+        </Suspense>,
+      );
+    });
+
+    expect(screen.queryByLabelText("Role for Owner")).toBeNull();
+
+    const memberSelect = (await screen.findByLabelText(
+      "Role for Member",
+    )) as HTMLSelectElement;
+    expect(memberSelect.disabled).toBe(false);
+
+    fireEvent.change(memberSelect, { target: { value: "owner" } });
+
+    await waitFor(() => {
+      expect(updateRoleCalls).toBe(1);
     });
   });
 });
