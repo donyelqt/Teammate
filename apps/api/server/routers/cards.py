@@ -72,6 +72,11 @@ class UpdateCardRequest(BaseModel):
     due_at: str | None = None
     labels: list[str] | None = None
     list_id: str | None = None
+    # Optimistic-concurrency token. When present, the update only applies if
+    # the card still carries this exact updated_at; otherwise the server
+    # returns 409 so the client can surface a conflict instead of silently
+    # overwriting a newer write (ADR-0006). Omitted for older callers.
+    base_updated_at: str | None = None
 
 
 async def _get_card(conn: Conn, card_id: str) -> dict | None:
@@ -221,12 +226,14 @@ async def update_card(
     if not sets:
         return CardResponse.model_validate(stringify(dict(existing)))
 
+    sql = f"UPDATE cards SET {', '.join(sets)} WHERE id = $1"
+    if body.base_updated_at is not None:
+        sql += f" AND updated_at = ${len(args) + 2}"
+        args.append(body.base_updated_at)
+    sql += f" RETURNING {CardCols}"
+
     try:
-        row = await conn.fetchrow(
-            f"UPDATE cards SET {', '.join(sets)} WHERE id = $1 RETURNING {CardCols}",
-            card_id,
-            *args,
-        )
+        row = await conn.fetchrow(sql, card_id, *args)
     except InsufficientPrivilegeError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -245,7 +252,17 @@ async def update_card(
             detail="Failed to update card.",
         ) from exc
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
+        if body.base_updated_at is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
+        # The guarded update matched no row: the card is gone, or another
+        # write moved it past the base the client sent.
+        current = await _get_card(conn, card_id)
+        if current is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Card was modified by someone else. Reload to resolve the conflict.",
+        )
     return CardResponse.model_validate(stringify(dict(row)))
 
 
