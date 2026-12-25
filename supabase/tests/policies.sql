@@ -22,7 +22,9 @@ values
   ('11111111-1111-1111-1111-111111111111', 'owner@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
   ('22222222-2222-2222-2222-222222222222', 'member@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
   ('33333333-3333-3333-3333-333333333333', 'outsider@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
-  ('55555555-5555-4555-8555-555555555555', 'policy-member@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now())
+  ('55555555-5555-4555-8555-555555555555', 'policy-member@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
+  ('66666666-6666-4666-8666-666666666666', 'policy-insert-6666@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
+  ('77777777-7777-4777-8777-777777777777', 'policy-insert-7777@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now())
 on conflict (id) do nothing;
 
 create or replace function tests.set_claim(uid uuid)
@@ -564,6 +566,60 @@ begin
       where workspace_id = 'f0000000-0000-0000-0000-000000000010'
         and user_id = '33333333-3333-3333-3333-333333333333') = 'member',
     'owner demoted another owner'
+  );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5e. Only owners may insert owner rows (migration 010). Admins may insert
+-- admin/member/viewer. The fixture is a fresh workspace so the 5c/5d
+-- owner-count cases stay isolated.
+-- ---------------------------------------------------------------------------
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspaces (id, name, slug, created_by)
+values ('f0000000-0000-0000-0000-000000000011', 'Insert Guard Workspace', 'insert-guard-workspace', '11111111-1111-1111-1111-111111111111');
+insert into workspace_members (workspace_id, user_id, role)
+values ('f0000000-0000-0000-0000-000000000011', '11111111-1111-1111-1111-111111111111', 'owner');
+insert into workspace_members (workspace_id, user_id, role)
+values ('f0000000-0000-0000-0000-000000000011', '22222222-2222-2222-2222-222222222222', 'admin');
+insert into workspace_members (workspace_id, user_id, role)
+values ('f0000000-0000-0000-0000-000000000011', '55555555-5555-4555-8555-555555555555', 'member');
+
+do $$
+begin
+  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+  insert into workspace_members (workspace_id, user_id, role)
+  values ('f0000000-0000-0000-0000-000000000011', '66666666-6666-4666-8666-666666666666', 'owner');
+  raise exception 'POLICY TEST FAILED: admin inserted an owner';
+exception
+  when insufficient_privilege then null;
+end;
+$$;
+
+do $$
+begin
+  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+  insert into workspace_members (workspace_id, user_id, role)
+  values ('f0000000-0000-0000-0000-000000000011', '66666666-6666-4666-8666-666666666666', 'member');
+  perform tests.check(
+    (select role from workspace_members
+      where workspace_id = 'f0000000-0000-0000-0000-000000000011'
+        and user_id = '66666666-6666-4666-8666-666666666666') = 'member',
+    'admin inserted a non-owner member'
+  );
+end;
+$$;
+
+do $$
+begin
+  perform tests.as_user('11111111-1111-1111-1111-111111111111');
+  insert into workspace_members (workspace_id, user_id, role)
+  values ('f0000000-0000-0000-0000-000000000011', '77777777-7777-4777-8777-777777777777', 'owner');
+  perform tests.check(
+    (select role from workspace_members
+      where workspace_id = 'f0000000-0000-0000-0000-000000000011'
+        and user_id = '77777777-7777-4777-8777-777777777777') = 'owner',
+    'owner inserted an owner'
   );
 end;
 $$;
