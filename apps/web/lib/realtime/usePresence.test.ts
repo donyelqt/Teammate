@@ -14,8 +14,8 @@ const {
   removedChannels,
 } = vi.hoisted(() => ({
   removeChannel: vi.fn(),
-  putVoid: vi.fn(async () => {}),
-  removePresenceRow: vi.fn(async () => {}),
+  putVoid: vi.fn(async (_path: string, _body: unknown) => {}),
+  removePresenceRow: vi.fn(async (_path: string) => {}),
   channelHandlers: [] as Array<(payload: unknown) => void>,
   channelCalls: [] as Array<{ name: string; event: string; config: unknown }>,
   subscribeCalls: [] as string[],
@@ -106,8 +106,8 @@ function setup(
       usePresence({
         boardId: BOARD,
         intervalMs,
-        ttlMs: opts.ttlMs,
-        cardIds: ids,
+        ...(opts.ttlMs === undefined ? {} : { ttlMs: opts.ttlMs }),
+        ...(ids === undefined ? {} : { cardIds: ids }),
       }),
     { initialProps: { cardIds, intervalMs: opts.intervalMs ?? 1000 } },
   );
@@ -175,7 +175,9 @@ describe("usePresence channel subscription", () => {
     expect(channelCalls).toHaveLength(1);
     expect(subscribeCalls).toEqual(["presence:" + BOARD]);
 
-    const { name, event, config } = channelCalls[0];
+    const firstChannel = channelCalls[0];
+    if (!firstChannel) throw new Error("expected one channel registration");
+    const { name, event, config } = firstChannel;
     expect(name).toBe("presence:" + BOARD);
     expect(event).toBe("postgres_changes");
     expect(config).toEqual({
@@ -212,7 +214,7 @@ describe("usePresence unmount cleanup", () => {
     // The edited card's presence row is deleted on the way out (with whatever
     // editor session the hook generated for this mount).
     expect(removePresenceRow).toHaveBeenCalledTimes(1);
-    const [deletedPath] = removePresenceRow.mock.calls[0];
+    const deletedPath = removePresenceRow.mock.calls[0]?.[0];
     expect(String(deletedPath)).toMatch(
       new RegExp(`^/api/v1/presence/${A}\\?editor_session=.+$`),
     );
