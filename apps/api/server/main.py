@@ -4,9 +4,7 @@ Routers are mounted under `/api/v1`. The database pool is opened lazily on
 first request and closed on shutdown.
 """
 
-import contextlib
 import logging
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -37,29 +35,6 @@ class RequestEnvMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
             env = scope.get("env")
-            # Bridge the Worker env/secrets into os.environ so settings (and any
-            # code reading os.environ) see them regardless of whether the ASGI
-            # layer exposes them as scope["env"] or not. Secrets are static per
-            # deployment, so this is safe to repeat per request.
-            if env is not None:
-                candidates: dict[str, object] = {}
-                try:
-                    for k, v in env.items():  # type: ignore[union-attr]
-                        candidates[str(k)] = v
-                except (AttributeError, TypeError):
-                    pass
-                # _EnvWrapper may not be dict-like; also read known keys directly.
-                for key in (
-                    "TEAMMATE_DATABASE_URL",
-                    "TEAMMATE_SUPABASE_URL",
-                    "TEAMMATE_SUPABASE_JWT_SECRET",
-                ):
-                    if key not in candidates:
-                        with contextlib.suppress(AttributeError):
-                            candidates[key] = getattr(env, key)
-                for k, v in candidates.items():
-                    if isinstance(k, str) and k.startswith("TEAMMATE_") and v is not None:
-                        os.environ[k] = v  # type: ignore[assignment]
             token = set_request_env(env)
             try:
                 await self.app(scope, receive, send)
