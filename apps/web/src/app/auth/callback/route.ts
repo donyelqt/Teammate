@@ -2,10 +2,15 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 
+function isSafeNextPath(next: string | null): next is string {
+  return next !== null && next.startsWith("/") && !next.startsWith("//");
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/";
+  const nextParam = searchParams.get("next");
+  const next = isSafeNextPath(nextParam) ? nextParam : "/";
 
   if (!code) {
     return redirectToSignIn(origin, next, "missing_code");
