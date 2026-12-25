@@ -134,9 +134,9 @@ do $$
 declare
   ws uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
 begin
-  -- Ordering invariant: the creator must join as owner before any other
-  -- member, because workspace_members_insert only allows a member to add
-  -- someone when an owner already exists. This is the real product flow.
+  -- Ordering invariant: the creator must insert themselves as owner before any
+  -- other member, because only an owner or admin can insert members and the
+  -- creator has no role yet. This is the real product flow.
   insert into workspace_members (workspace_id, user_id, role)
   values (ws, '11111111-1111-1111-1111-111111111111', 'owner');
 
@@ -307,6 +307,127 @@ begin
   end if;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 5b. Membership insert boundary.
+-- ---------------------------------------------------------------------------
+
+-- A member cannot join a foreign workspace as any role, and cannot add
+-- another user to it either.
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspaces (id, name, slug, created_by)
+values ('eeeeeeee-5555-5555-5555-555555555555', 'Foreign Workspace', 'foreign-workspace', '11111111-1111-1111-1111-111111111111');
+
+insert into workspace_members (workspace_id, user_id, role)
+values ('eeeeeeee-5555-5555-5555-555555555555', '11111111-1111-1111-1111-111111111111', 'owner');
+
+do $$
+declare
+  v_roles text[] := array['owner', 'admin', 'member', 'viewer'];
+  v_role text;
+begin
+  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+
+  foreach v_role in array v_roles loop
+    begin
+      insert into workspace_members (workspace_id, user_id, role)
+      values ('eeeeeeee-5555-5555-5555-555555555555', '22222222-2222-2222-2222-222222222222', v_role::workspace_role);
+      raise exception 'POLICY TEST FAILED: member inserted into foreign workspace as %', v_role;
+    exception
+      when insufficient_privilege then null;
+    end;
+  end loop;
+
+  begin
+    insert into workspace_members (workspace_id, user_id, role)
+    values ('eeeeeeee-5555-5555-5555-555555555555', '33333333-3333-3333-3333-333333333333', 'member');
+    raise exception 'POLICY TEST FAILED: member added another user to a foreign workspace';
+  exception
+    when insufficient_privilege then null;
+  end;
+end $$;
+
+-- An owner can still add a member.
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspace_members (workspace_id, user_id, role)
+values ('eeeeeeee-5555-5555-5555-555555555555', '33333333-3333-3333-3333-333333333333', 'member');
+
+-- The creator can still insert themselves as owner in a brand-new workspace.
+insert into workspaces (id, name, slug, created_by)
+values ('ffffffff-6666-6666-6666-666666666666', 'Creator Workspace', 'creator-workspace', '11111111-1111-1111-1111-111111111111');
+
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspace_members (workspace_id, user_id, role)
+values ('ffffffff-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', 'owner');
+
+-- A creator cannot re-enter as owner after leaving a workspace that still has
+-- another member.
+insert into workspaces (id, name, slug, created_by)
+values ('aaaaaaaa-7777-7777-7777-777777777777', 'Reinsert Workspace', 'reinsert-workspace', '11111111-1111-1111-1111-111111111111');
+
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspace_members (workspace_id, user_id, role)
+values ('aaaaaaaa-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', 'owner');
+
+insert into workspace_members (workspace_id, user_id, role)
+values ('aaaaaaaa-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', 'member');
+
+delete from workspace_members
+ where workspace_id = 'aaaaaaaa-7777-7777-7777-777777777777'
+   and user_id = '11111111-1111-1111-1111-111111111111';
+
+do $$
+begin
+  insert into workspace_members (workspace_id, user_id, role)
+  values ('aaaaaaaa-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', 'owner');
+  raise exception 'POLICY TEST FAILED: creator re-inserted as owner after leaving';
+exception
+  when insufficient_privilege then null;
+end;
+$$;
+
+-- The last member cannot leave.
+insert into workspaces (id, name, slug, created_by)
+values ('bbbbbbbb-8888-8888-8888-888888888888', 'Last Member Workspace', 'last-member-workspace', '11111111-1111-1111-1111-111111111111');
+
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspace_members (workspace_id, user_id, role)
+values ('bbbbbbbb-8888-8888-8888-888888888888', '11111111-1111-1111-1111-111111111111', 'owner');
+
+do $$
+begin
+  delete from workspace_members
+   where workspace_id = 'bbbbbbbb-8888-8888-8888-888888888888'
+     and user_id = '11111111-1111-1111-1111-111111111111';
+  raise exception 'POLICY TEST FAILED: last member left the workspace';
+exception
+  when check_violation then null;
+end;
+$$;
+
+-- Deleting a workspace cascades its memberships and remains allowed.
+insert into workspaces (id, name, slug, created_by)
+values ('cccccccc-9999-9999-9999-999999999999', 'Cascade Workspace', 'cascade-workspace', '11111111-1111-1111-1111-111111111111');
+
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspace_members (workspace_id, user_id, role)
+values ('cccccccc-9999-9999-9999-999999999999', '11111111-1111-1111-1111-111111111111', 'owner');
+
+insert into workspace_members (workspace_id, user_id, role)
+values ('cccccccc-9999-9999-9999-999999999999', '22222222-2222-2222-2222-222222222222', 'member');
+
+delete from workspaces where id = 'cccccccc-9999-9999-9999-999999999999';
+
+reset role;
+do $$
+declare
+  n bigint;
+begin
+  select count(*) into n from workspace_members where workspace_id = 'cccccccc-9999-9999-9999-999999999999';
+  if n <> 0 then
+    raise exception 'POLICY TEST FAILED: workspace delete left % membership rows', n;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- 6. Positions stay contiguous per parent after insert, delete, and move.
