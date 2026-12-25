@@ -83,6 +83,20 @@ function renderWithQuery(ui: ReactElement) {
 }
 
 describe("WorkspaceSwitcherClient", () => {
+  it("clears offline queues on sign out", async () => {
+    localStorage.setItem("offline-card-queue", "[]");
+    localStorage.setItem("offline-card-queue:user:board", "[]");
+    state.handler = () => [];
+
+    renderWithQuery(<WorkspaceSwitcherClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => {
+      expect(localStorage.getItem("offline-card-queue")).toBeNull();
+    });
+    expect(localStorage.getItem("offline-card-queue:user:board")).toBeNull();
+  });
+
   it("loads workspaces and boards in parallel and groups boards under the selected workspace", async () => {
     let releaseGate = () => {};
     const gate = new Promise<void>((resolve) => {
