@@ -878,6 +878,53 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Member directory email redaction (migration 015): a viewer receives names
+-- only; owners and members still receive emails so they can invite and
+-- moderate. Assert the actual column, not just the row count.
+-- ---------------------------------------------------------------------------
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+do $$
+declare
+  v_email text;
+begin
+  select email into v_email
+    from public.workspace_member_directory('aaaaaaaa-0000-0000-0000-000000000001')
+   where user_id = '11111111-1111-1111-1111-111111111111';
+  if v_email is null then
+    raise exception 'POLICY TEST FAILED: owner email redacted from owner';
+  end if;
+end;
+$$;
+
+select tests.as_user('22222222-2222-2222-2222-222222222222');
+do $$
+declare
+  v_email text;
+begin
+  select email into v_email
+    from public.workspace_member_directory('aaaaaaaa-0000-0000-0000-000000000001')
+   where user_id = '11111111-1111-1111-1111-111111111111';
+  if v_email is null then
+    raise exception 'POLICY TEST FAILED: member email redacted from member';
+  end if;
+end;
+$$;
+
+select tests.as_user('33333333-3333-3333-3333-333333333333');
+do $$
+declare
+  v_email text;
+begin
+  select email into v_email
+    from public.workspace_member_directory('aaaaaaaa-0000-0000-0000-000000000001')
+   where user_id = '11111111-1111-1111-1111-111111111111';
+  if v_email is not null then
+    raise exception 'POLICY TEST FAILED: viewer saw member email %', v_email;
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Card presence: one row per (card, user, session); sessions coexist.
 -- Guards the composite key the presence repository upserts on.
 -- ---------------------------------------------------------------------------
