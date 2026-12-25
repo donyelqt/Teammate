@@ -401,6 +401,20 @@ jobs:
         # before running it.
         run: supabase db push --local --include-all
 
+      - name: Assert hardened security objects
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
+        run: |
+          triggers=$(psql "$DATABASE_URL" -tAc "
+            select count(*) from pg_trigger
+            where tgname in ('cards_keep_workspace','lists_keep_workspace','boards_keep_workspace')
+              and not tgisinternal;")
+          test "$triggers" = "3"
+          anon_exec=$(psql "$DATABASE_URL" -tAc "
+            select has_function_privilege('anon',
+              'private.claim_position(text,uuid,integer,text,text)','execute');")
+          test "$anon_exec" = "f"
+
       - name: Run policy tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
