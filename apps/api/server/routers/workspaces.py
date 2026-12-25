@@ -1,7 +1,9 @@
 """Workspace routes.
 
 Workspaces and their member roster. RLS scopes every row to the caller's
-workspaces and memberships, so handlers set the principal and query directly.
+workspaces and memberships. The role-change handler adds the explicit
+owner/admin matrix so non-manager members get 403 and last-owner removals
+get 409; RLS and the database trigger remain the backstop for direct writes.
 """
 
 from __future__ import annotations
@@ -78,18 +80,14 @@ def role_change_denial(
     next_role: str,
     owner_count: int,
 ) -> str | None:
-    """Return "owner-only" or "last-owner" when a role change is denied.
+    """Return "owner-only" or "last-owner" when an owner/admin actor is denied.
 
-    Owners may change any role, subject to the last-owner invariant. Admins
-    may change admin/member/viewer only; owner rows stay read-only for them.
-    Members and viewers are blocked by RLS for non-owner changes (404); when
-    a change would touch an owner the API returns 403 instead of leaking the
-    row. No-op changes still need the actor to be allowed to touch the row.
+    The handler rejects any authenticated member who is not an owner or admin
+    before calling this. Owners may change any role, subject to the last-owner
+    invariant. Admins may change admin/member/viewer only; owner rows stay
+    read-only for them. RLS and the database trigger remain the backstop for
+    direct writes.
     """
-    if current_role == next_role:
-        if current_role == "owner" and actor_role != "owner":
-            return "owner-only"
-        return None
     involves_owner = current_role == "owner" or next_role == "owner"
     if involves_owner and actor_role != "owner":
         return "owner-only"
@@ -245,6 +243,23 @@ async def update_member_role(
             workspace_id,
             actor.id,
         )
+        # Non-managers are denied before the target/owner-count reads. The
+        # denial is uniform for any member role that is not owner/admin and
+        # avoids a lookup/count for the common forbidden case. Non-members
+        # still get 404 from _require_member above.
+        if str(actor_role) not in ("owner", "admin"):
+            log.warning(
+                "update_member_role denied: reason=not-manager "
+                "actor=%s workspace=%s target=%s next=%s",
+                actor.id,
+                workspace_id,
+                user_id,
+                body.role,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to change this role.",
+            )
         current = await conn.fetchrow(
             "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
             workspace_id,
@@ -268,11 +283,29 @@ async def update_member_role(
             int(owner_count or 0),
         )
         if denial == "owner-only":
+            log.warning(
+                "update_member_role denied: reason=owner-row "
+                "actor=%s workspace=%s target=%s current=%s next=%s",
+                actor.id,
+                workspace_id,
+                user_id,
+                current["role"],
+                body.role,
+            )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only owners can change owner roles.",
+                detail="You do not have permission to change this role.",
             )
         if denial == "last-owner":
+            log.warning(
+                "update_member_role denied: reason=last-owner "
+                "actor=%s workspace=%s target=%s current=%s next=%s",
+                actor.id,
+                workspace_id,
+                user_id,
+                current["role"],
+                body.role,
+            )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Cannot change the last owner's role.",
