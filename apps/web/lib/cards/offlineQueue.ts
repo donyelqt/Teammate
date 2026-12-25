@@ -1,5 +1,7 @@
 import type { CardId, ListId, UserId } from "@teammate/shared";
 
+import { ApiError } from "@/lib/api/client";
+
 export type QueuedWrite =
   | { kind: "create"; cardId: CardId; listId: ListId; title: string; position: number; userId: UserId }
   | { kind: "update"; cardId: CardId; title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined }
@@ -23,6 +25,15 @@ interface OfflineQueueOptions {
 }
 
 const BACKOFF_CAP_MS = 30000;
+
+function isPermanentWriteError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 429
+  );
+}
 
 function backoffDelay(fails: number): number {
   const base = Math.min(BACKOFF_CAP_MS, 1000 * Math.pow(2, fails - 1));
@@ -71,7 +82,17 @@ export function createOfflineQueue(options: OfflineQueueOptions): OfflineQueue {
               retryTimer = null;
             }
           }
-        } catch {
+        } catch (error) {
+          if (isPermanentWriteError(error)) {
+            pending.shift();
+            failed.delete(write);
+            droppedCardIds.push(write.cardId);
+            if (pending.length === 0 && retryTimer !== null) {
+              clearTimeout(retryTimer);
+              retryTimer = null;
+            }
+            continue;
+          }
           if (failed.has(write) && isOnline()) {
             pending.shift();
             failed.delete(write);
