@@ -64,6 +64,36 @@ pywrangler dev server/worker.py --port 8787
 
 This starts the Worker on `http://localhost:8787`, wired to the local Supabase instance started by `supabase start`.
 
+### Alternative build and deploy (CI rate limited, or local `pywrangler` broken)
+
+The normal path is the CI `deploy-worker` job, which on Ubuntu runs `uv sync --frozen`, `uv run pywrangler sync`, then `wrangler deploy`. When that job is rate limited or not running, or when local `pywrangler sync` fails on Windows (uv cannot create a Pyodide venv because its helper module is missing inside Pyodide, and the space in the home username breaks some launches), build the bundle in a Linux container, where Pyodide works, then deploy with the local `wrangler`.
+
+Prerequisites: Docker running, and a working local `wrangler` login (the same credentials the CI job uses). The container builds the bundle; the deploy runs on the host with the existing wrangler auth.
+
+```bash
+cd apps/api
+
+# 1. Clean stale build output first. A leftover python_modules breaks the
+#    setuptools flat-layout build during uv sync.
+Remove-Item -Recurse -Force python_modules, .venv-workers, src\vendor -ErrorAction SilentlyContinue
+
+# 2. Build the bundle in Linux. Node is required inside the container,
+#    because Pyodide's interpreter runs on it.
+docker run --rm -v "${PWD}:/app" -w /app -e UV_PROJECT_ENVIRONMENT=/tmp/venv python:3.13-slim bash -c "apt-get update -qq && apt-get install -y -qq nodejs >/dev/null 2>&1 && python -m pip install --no-cache-dir uv && uv python install 3.13 && uv sync --frozen --python 3.13 && uv run --python 3.13 pywrangler sync"
+
+# 3. Deploy with the existing wrangler auth (use npx/pnpm dlx wrangler if
+#    wrangler is not on PATH).
+wrangler deploy
+```
+
+Notes:
+
+- The bundle lands in `python_modules`, not `src/vendor`, for pywrangler 1.17.9. `wrangler deploy` consumes it the same way the CI job does. The CI job also removes `.venv` and `.venv-workers` before deploying; remove the Linux `.venv-workers` the container created if present.
+- Set the Worker secrets first if they are not already on the worker: `wrangler secret put TEAMMATE_SUPABASE_URL` and `wrangler secret put TEAMMATE_DATABASE_URL` (CI sets these from repo secrets). Secrets persist across deploys, so normally only needed once.
+- Verify after deploying: `curl https://<worker-subdomain>.workers.dev/health` returns ok with database and realtime up, and `https://<worker-subdomain>.workers.dev/openapi.json` lists the new routes.
+
+This path was used to deploy the workspace invite endpoint (`POST /api/v1/workspaces/{workspace_id}/members`) after the CI deploy job was not running.
+
 ## API scaling (direct deployment)
 
 This rule applies to the direct uvicorn deployment (`server.main:app` behind a
