@@ -175,3 +175,41 @@ describe("offlineQueue self-scheduled retry", () => {
     }
   });
 });
+
+describe("queued write base", () => {
+  it("delivers the card base to the runner", async () => {
+    const seen: Array<{ kind: string; baseUpdatedAt?: string | undefined }> = [];
+    const queue = createOfflineQueue({
+      run: async (write) => {
+        seen.push({
+          kind: write.kind,
+          baseUpdatedAt:
+            write.kind === "update" || write.kind === "move"
+              ? write.baseUpdatedAt
+              : undefined,
+        });
+      },
+    });
+
+    queue.enqueue({
+      kind: "update",
+      cardId: CARD_ID,
+      title: "offline edit",
+      baseUpdatedAt: "2026-12-16T12:00:00.000Z",
+    });
+    queue.enqueue({
+      kind: "move",
+      cardId: CARD_ID,
+      listId: LIST_ID,
+      position: 2,
+      baseUpdatedAt: "2026-12-16T12:00:00.000Z",
+    });
+    queue.flush();
+
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen).toEqual([
+      { kind: "update", baseUpdatedAt: "2026-12-16T12:00:00.000Z" },
+      { kind: "move", baseUpdatedAt: "2026-12-16T12:00:00.000Z" },
+    ]);
+  });
+});
