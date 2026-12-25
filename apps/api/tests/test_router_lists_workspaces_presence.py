@@ -1,7 +1,9 @@
 """Tests for the list, workspace, and presence routes.
 
-These exercise the RLS chain directly: a caller only sees workspaces and
-memberships they belong to, and only their own presence rows.
+The role-change tests exercise the API matrix and the RLS/trigger backstops:
+non-manager members get 403, admins are blocked from owner rows, last-owner
+removal gets 409, and non-members/non-member targets keep 404. The presence
+tests exercise the RLS chain directly.
 """
 
 from __future__ import annotations
@@ -113,15 +115,33 @@ async def role_seeded(seeded, db_conn):
     )
     owner_id = await add_member(db_conn, workspace_id, "owner", OWNER)
     member_id = await add_member(db_conn, workspace_id, "member", MEMBER)
+    member2_id = await add_member(db_conn, workspace_id, "member")
+    viewer_id = await add_member(db_conn, workspace_id, "viewer")
     admin_id = await add_member(db_conn, workspace_id, "admin")
     second_owner_id = await add_member(db_conn, workspace_id, "owner")
     return {
         "workspace_id": workspace_id,
         "owner_id": owner_id,
         "member_id": member_id,
+        "member2_id": member2_id,
+        "viewer_id": viewer_id,
         "admin_id": admin_id,
         "second_owner_id": second_owner_id,
     }
+
+
+@pytest.fixture
+async def sole_admin_seeded(seeded, db_conn):
+    """A sole-owner workspace with an admin, for 403-before-409 precedence."""
+    workspace_id = await create_workspace(
+        db_conn,
+        "Solo Admin Workspace",
+        f"solo-admin-{uuid.uuid4().hex[:12]}",
+        OWNER,
+    )
+    owner_id = await add_member(db_conn, workspace_id, "owner", OWNER)
+    admin_id = await add_member(db_conn, workspace_id, "admin")
+    return {"workspace_id": workspace_id, "owner_id": owner_id, "admin_id": admin_id}
 
 
 async def test_list_workspaces_returns_member_workspaces(client, seeded) -> None:
@@ -228,6 +248,7 @@ async def test_owner_cannot_demote_self_when_last_owner(client, seeded) -> None:
         headers=auth_header(OWNER),
     )
     assert response.status_code == 409, response.status_code
+    assert response.json()["detail"] == "Cannot change the last owner's role."
 
 
 async def test_owner_can_demote_non_owner_member(client, seeded) -> None:
@@ -270,15 +291,16 @@ async def test_update_member_role_nonexistent_member_returns_not_found(client, s
 
 
 async def test_update_member_role_member_demotes_self(client, seeded) -> None:
-    # RLS lets only owners and admins update memberships, so a MEMBER self
-    # demotion is a 404, not a 500.
+    # A MEMBER is not a manager, so the API denies the self-demotion before
+    # the target read with the generic 403.
     response = await client.patch(
         f"/api/v1/workspaces/{seeded['workspace_id']}/members/"
         f"07299273-9c7c-48ce-9455-d05507f48a8c",  # MEMBER self
         json={"role": "viewer"},
         headers=auth_header(MEMBER),
     )
-    assert response.status_code == 404, response.status_code
+    assert response.status_code == 403, response.status_code
+    assert response.json()["detail"] == "You do not have permission to change this role."
 
 
 async def test_update_member_role_member_cannot_demote_owner(client, seeded) -> None:
@@ -327,14 +349,100 @@ async def test_update_member_role_member_cannot_change_owner(client, seeded) -> 
 
 
 async def test_update_member_role_rejects_non_admin(client, seeded) -> None:
-    # RLS lets only owners and admins update memberships, so a MEMBER cannot
-    # promote a peer. The filtered update is a 404, not a 500.
+    # A MEMBER is not a manager, so the API denies the peer promotion before
+    # the target read with the generic 403.
     response = await client.patch(
         f"/api/v1/workspaces/{seeded['workspace_id']}/members/07299273-9c7c-48ce-9455-d05507f48a8c",
         json={"role": "admin"},
         headers=auth_header(MEMBER),
     )
-    assert response.status_code == 404
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
+
+
+async def test_update_member_role_member_peer_demote_returns_403(client, role_seeded) -> None:
+    # A MEMBER actor denying a peer demotion is blocked before the target read.
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member2_id']}",
+        json={"role": "viewer"},
+        headers=auth_header(role_seeded["member_id"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
+
+
+async def test_update_member_role_member_noop_peer_returns_403(client, role_seeded) -> None:
+    # A no-op is still a role-change request by a non-manager.
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member2_id']}",
+        json={"role": "member"},
+        headers=auth_header(role_seeded["member_id"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
+
+
+async def test_update_member_role_member_nonexistent_target_returns_403(
+    client, role_seeded
+) -> None:
+    # Non-manager members get 403 even for a nonexistent target; the target
+    # lookup happens after the manager gate.
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{uuid.uuid4()}",
+        json={"role": "admin"},
+        headers=auth_header(role_seeded["member_id"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
+
+
+async def test_viewer_cannot_change_member(client, role_seeded) -> None:
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member_id']}",
+        json={"role": "admin"},
+        headers=auth_header(role_seeded["viewer_id"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
+
+
+async def test_viewer_noop_member_returns_403(client, role_seeded) -> None:
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member_id']}",
+        json={"role": "viewer"},
+        headers=auth_header(role_seeded["viewer_id"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
+
+
+async def test_admin_noop_non_owner_returns_200(client, role_seeded) -> None:
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member_id']}",
+        json={"role": "member"},
+        headers=auth_header(role_seeded["admin_id"]),
+    )
+    assert response.status_code == 200
+
+
+async def test_owner_noop_non_owner_returns_200(client, role_seeded) -> None:
+    response = await client.patch(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members/{role_seeded['member_id']}",
+        json={"role": "member"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 200
+
+
+async def test_admin_demotes_last_owner_returns_403_not_409(client, sole_admin_seeded) -> None:
+    # Authorization precedes the last-owner invariant: an admin is 403, not 409.
+    response = await client.patch(
+        f"/api/v1/workspaces/{sole_admin_seeded['workspace_id']}/members/{sole_admin_seeded['owner_id']}",
+        json={"role": "member"},
+        headers=auth_header(sole_admin_seeded["admin_id"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You do not have permission to change this role."
 
 
 async def test_admin_cannot_promote_self_to_owner(client, role_seeded) -> None:
