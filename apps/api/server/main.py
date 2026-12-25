@@ -15,7 +15,7 @@ from .core.config import reset_request_env, set_request_env
 from .core.cors import CORSMiddleware
 from .core.db import close_db_pool
 from .core.health import router as health_router
-from .core.logging import setup_logging
+from .core.logging import RequestIDMiddleware, setup_logging
 from .routers import activity, boards, cards, comments, lists, presence, workspaces
 
 log = logging.getLogger("teammate.main")
@@ -57,6 +57,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(RequestEnvMiddleware)
+# Stamp a request id onto every log record for the request.
+app.add_middleware(RequestIDMiddleware)
 # Outermost: answer browser preflights before request env/db work, and add CORS
 # headers to every response (including errors) for allowed origins.
 app.add_middleware(CORSMiddleware)
