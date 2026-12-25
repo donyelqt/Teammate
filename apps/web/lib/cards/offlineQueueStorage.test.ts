@@ -42,6 +42,48 @@ function memoryStorage(): Storage {
   };
 }
 
+describe("queued write base in storage", () => {
+  it("round-trips the card base on updates and moves", () => {
+    const storage = memoryStorage();
+    const writes: QueuedWrite[] = [
+      {
+        kind: "update",
+        cardId: CARD_ID,
+        title: "offline edit",
+        baseUpdatedAt: "2026-12-16T12:00:00.000Z",
+      },
+      {
+        kind: "move",
+        cardId: CARD_ID,
+        listId: LIST_ID,
+        position: 2,
+        baseUpdatedAt: "2026-12-16T12:00:00.000Z",
+      },
+    ];
+
+    writeStoredQueue(storage, writes, 1700000000000);
+
+    expect(readStoredQueue(storage).map((entry) => entry.write)).toEqual(writes);
+  });
+
+  it("keeps the enqueue time when the base is unchanged and re-stamps when it changes", () => {
+    const storage = memoryStorage();
+    const write = (baseUpdatedAt: string): QueuedWrite => ({
+      kind: "update",
+      cardId: CARD_ID,
+      title: "offline edit",
+      baseUpdatedAt,
+    });
+
+    writeStoredQueue(storage, [write("2026-12-16T12:00:00.000Z")], 1000);
+    writeStoredQueue(storage, [write("2026-12-16T12:00:00.000Z")], 2000);
+    expect(readStoredQueue(storage)[0]?.queuedAt).toBe(1000);
+
+    writeStoredQueue(storage, [write("2026-12-16T13:00:00.000Z")], 3000);
+    expect(readStoredQueue(storage)[0]?.queuedAt).toBe(3000);
+  });
+});
+
 describe("offline queue storage", () => {
   it("round-trips writes with their original timestamps and order", () => {
     const storage = memoryStorage();
