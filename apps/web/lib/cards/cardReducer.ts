@@ -8,6 +8,9 @@ export interface Card {
   labels: readonly string[];
   assignee_ids: readonly UserId[];
   due_at: string | null;
+  // Server version the client last saw. Absent for an optimistic card that
+  // has not been acknowledged, so there is no base to send with it.
+  updated_at?: string | undefined;
 }
 
 export type CardMutation =
