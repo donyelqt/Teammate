@@ -132,6 +132,21 @@ describe("card update", () => {
     expect(call.path).toBe(`/api/v1/cards/${CARD_ID}`);
     expect(call.body).toEqual({ title: "Renamed", labels: ["bug"] });
   });
+
+  it("includes base_updated_at when the caller supplies the card version", async () => {
+    const api = fakeApi(() => cardRow({ title: "Renamed" }));
+    const repo = createCardRepository(api);
+
+    await repo.update(CARD_ID, {
+      title: "Renamed",
+      baseUpdatedAt: "2026-12-16T12:00:00.000Z",
+    });
+
+    expect(api.calls[0]!.body).toEqual({
+      title: "Renamed",
+      base_updated_at: "2026-12-16T12:00:00.000Z",
+    });
+  });
 });
 
 describe("card move", () => {
@@ -144,6 +159,23 @@ describe("card move", () => {
     const call = api.calls[0]!;
     expect(call.method).toBe("PATCH");
     expect(call.body).toEqual({ list_id: LIST_ID, position: 3 });
+  });
+
+  it("includes the base and returns the updated card", async () => {
+    const api = fakeApi(() =>
+      cardRow({ position: 3, updated_at: "2026-12-16T13:00:00.000Z" }),
+    );
+    const repo = createCardRepository(api);
+
+    const moved = await repo.move(CARD_ID, LIST_ID, 3, "2026-12-16T12:00:00.000Z");
+
+    expect(api.calls[0]!.body).toEqual({
+      list_id: LIST_ID,
+      position: 3,
+      base_updated_at: "2026-12-16T12:00:00.000Z",
+    });
+    expect(moved.position).toBe(3);
+    expect(moved.updated_at).toBe("2026-12-16T13:00:00.000Z");
   });
 });
 
