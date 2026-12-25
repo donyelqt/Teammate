@@ -95,6 +95,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   const [editing, setEditing] = useState<{
     id: CardId;
     title: string;
+    baseUpdatedAt: string | null;
   } | null>(null);
   const [_dragOverCardId, setDragOverCardId] = useState<CardId | null>(null);
 
@@ -105,6 +106,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   const userIdRef = useRef<UserId | null>(null);
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
   const pendingPositionsRef = useRef<Map<ListId, number[]>>(new Map());
+  const versionsRef = useRef<Map<CardId, string>>(new Map());
   const offlineQueue = useRef(
     createOfflineQueue({
       isOnline: () => navigator.onLine,
@@ -112,8 +114,8 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         const repo = repositoryRef.current;
         if (!repo) throw new Error("repository not ready");
         switch (write.kind) {
-          case "create":
-            await repo.create({
+          case "create": {
+            const created = await repo.create({
               boardId,
               id: write.cardId,
               listId: write.listId,
@@ -121,21 +123,48 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
               position: write.position,
               userId: write.userId,
             });
+            if (created.updated_at !== undefined) {
+              versionsRef.current.set(created.id, created.updated_at);
+            }
             break;
-          case "update":
-            await repo.update(write.cardId, {
+          }
+          case "update": {
+            const base =
+              write.baseUpdatedAt ??
+              versionsRef.current.get(write.cardId) ??
+              null;
+            const updated = await repo.update(write.cardId, {
               title: write.title,
               labels: write.labels,
               assignee_ids: write.assignee_ids,
               due_at: write.due_at,
+              baseUpdatedAt: base ?? undefined,
             });
+            if (updated.updated_at !== undefined) {
+              versionsRef.current.set(write.cardId, updated.updated_at);
+            }
             break;
+          }
           case "delete":
+            versionsRef.current.delete(write.cardId);
             await repo.delete(write.cardId);
             break;
-          case "move":
-            await repo.move(write.cardId, write.listId, write.position);
+          case "move": {
+            const base =
+              write.baseUpdatedAt ??
+              versionsRef.current.get(write.cardId) ??
+              null;
+            const moved = await repo.move(
+              write.cardId,
+              write.listId,
+              write.position,
+              base ?? undefined,
+            );
+            if (moved.updated_at !== undefined) {
+              versionsRef.current.set(write.cardId, moved.updated_at);
+            }
             break;
+          }
         }
         acknowledgeReplayRef.current?.(write.cardId);
       },
@@ -204,6 +233,11 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     listIdsRef.current = ids;
     const allowedListIds = new Set(ids);
     const cards = boardCards.filter((card) => allowedListIds.has(card.list_id));
+    for (const card of cards) {
+      if (card.updated_at !== undefined) {
+        versionsRef.current.set(card.id, card.updated_at);
+      }
+    }
     dispatch({ type: "hydrate", cards });
 
     const cardIds = cards.map((c) => c.id);
@@ -239,6 +273,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     }
     const card = event.card;
     if (!listIdsRef.current.includes(card.list_id)) return;
+    if (card.updated_at !== undefined) {
+      versionsRef.current.set(card.id, card.updated_at);
+    }
     dispatch({ type: "remoteUpsert", card });
   }, []);
 
@@ -352,7 +389,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       };
 
       try {
-        await repo.create({
+        const created = await repo.create({
           boardId,
           id: cardId,
           listId,
@@ -360,6 +397,9 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
           position,
           userId,
         });
+        if (created.updated_at !== undefined) {
+          versionsRef.current.set(cardId, created.updated_at);
+        }
         retirePendingPosition();
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
@@ -387,20 +427,32 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   );
 
   const saveCard = useCallback(
-    async (cardId: CardId, patch: SavePatch) => {
+    async (
+      cardId: CardId,
+      patch: SavePatch,
+      baseUpdatedAt?: string | null,
+    ) => {
       const repo = repositoryRef.current;
       if (!repo) return;
+      const base =
+        baseUpdatedAt === undefined
+          ? (versionsRef.current.get(cardId) ?? null)
+          : baseUpdatedAt;
       dispatch({
         type: "optimistic",
         mutation: { kind: "update", cardId, ...patch },
       });
       try {
-        await repo.update(cardId, {
+        const updated = await repo.update(cardId, {
           title: patch.title,
           labels: patch.labels,
           assignee_ids: patch.assignee_ids,
           due_at: patch.due_at,
+          baseUpdatedAt: base ?? undefined,
         });
+        if (updated.updated_at !== undefined) {
+          versionsRef.current.set(cardId, updated.updated_at);
+        }
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
         offlineQueue.enqueue({
@@ -410,6 +462,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
           labels: patch.labels,
           assignee_ids: patch.assignee_ids,
           due_at: patch.due_at,
+          baseUpdatedAt: base ?? undefined,
         });
         setNotice(isNetworkFailure(err) ? "Offline. Edit will sync when you're back." : "Could not save card. Reload to resync.");
       }
@@ -443,6 +496,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     dispatch({ type: "optimistic", mutation: { kind: "delete", cardId } });
 try {
         await repo.delete(cardId);
+        versionsRef.current.delete(cardId);
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
         offlineQueue.enqueue({ kind: "delete", cardId });
@@ -454,15 +508,30 @@ try {
     async (cardId: CardId, listId: ListId, position: number) => {
       const repo = repositoryRef.current;
       if (!repo) return;
+      const base = versionsRef.current.get(cardId) ?? null;
       dispatch({
         type: "optimistic",
         mutation: { kind: "move", cardId, listId, position },
       });
       try {
-        await repo.move(cardId, listId, position);
+        const moved = await repo.move(
+          cardId,
+          listId,
+          position,
+          base ?? undefined,
+        );
+        if (moved.updated_at !== undefined) {
+          versionsRef.current.set(cardId, moved.updated_at);
+        }
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        offlineQueue.enqueue({ kind: "move", cardId, listId, position });
+        offlineQueue.enqueue({
+          kind: "move",
+          cardId,
+          listId,
+          position,
+          baseUpdatedAt: base ?? undefined,
+        });
         setNotice(isNetworkFailure(err) ? "Offline. Move will sync when you're back." : "Could not move card. Reload to resync.");
       }
     },
@@ -531,13 +600,17 @@ try {
                         ).map((p: CardPresence) => p.user_id.slice(0, 8))
                       )}
                       onEditStart={(target) => {
-                        setEditing({ id: target.id, title: target.title });
+                        setEditing({
+                          id: target.id,
+                          title: target.title,
+                          baseUpdatedAt: target.updated_at ?? null,
+                        });
                         startPresenceEditing(target.id);
                       }}
                       onEditChange={(title) =>
                         setEditing((current) =>
                           current && current.id === card.id
-                            ? { id: current.id, title }
+                            ? { ...current, title }
                             : current,
                         )
                       }
@@ -546,7 +619,7 @@ try {
                         stopPresenceEditing(editing.id);
                         const title = editing.title;
                         setEditing(null);
-                        void saveCard(editing.id, { title });
+                        void saveCard(editing.id, { title }, editing.baseUpdatedAt);
                       }}
                       onEditCancel={() => {
                         if (editing?.id === card.id) {
