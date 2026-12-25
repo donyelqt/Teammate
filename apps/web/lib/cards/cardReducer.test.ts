@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
 import type { CardId, ListId } from "@teammate/shared";
 import { isCardId } from "@teammate/shared";
-import { cardReducer, createCardState, isPending, type Card } from "./cardReducer";
+import {
+  cardReducer,
+  createCardState,
+  isPending,
+  resolveDropPositions,
+  type Card,
+} from "./cardReducer";
 
 function toCardId(raw: string): CardId {
 	if (!isCardId(raw)) throw new Error("invalid card id");
@@ -128,7 +134,31 @@ describe("cardReducer", () => {
 	});
 });
 
-it('resolveDropPositions assigns unique positions for a drop', async () => {
-  const mod = await import('./cardReducer');
-  expect(typeof (mod as Record<string, unknown>).resolveDropPositions).toBe('function');
+it("resolveDropPositions accounts for the dragged card leaving the list", () => {
+  const cards = [
+    { id: "a", position: 0 },
+    { id: "b", position: 1 },
+    { id: "c", position: 2 },
+  ];
+  expect(resolveDropPositions(cards, "a", "c")).toEqual({
+    draggedPosition: 1,
+    targetPosition: 2,
+  });
+});
+
+it("resolveDropPositions uses the target's reduced index when the drag moves upward", () => {
+  const cards = [
+    { id: "a", position: 0 },
+    { id: "b", position: 1 },
+  ];
+  expect(resolveDropPositions(cards, "b", "a")).toEqual({
+    draggedPosition: 0,
+    targetPosition: 1,
+  });
+});
+
+it("resolveDropPositions throws for an unknown target", () => {
+  expect(() =>
+    resolveDropPositions([{ id: "a", position: 0 }], "a", "zz"),
+  ).toThrow("unknown target zz");
 });
