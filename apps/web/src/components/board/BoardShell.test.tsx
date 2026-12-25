@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardId } from "@teammate/shared";
@@ -234,5 +234,40 @@ describe("BoardShell load", () => {
     rerender(<BoardShell boardId={BOARD_ID} />);
 
     await waitFor(() => expect(cardFetches).toBe(2), { timeout: 5000 });
+  });
+});
+
+describe("BoardShell save base", () => {
+  it("sends the card version as the base when the inline title is saved", async () => {
+    const patches: unknown[] = [];
+    state.handler = (call) => {
+      if (call.path === `/api/v1/boards/${BOARD_ID}`) return boardRow();
+      if (call.path === `/api/v1/boards/${BOARD_ID}/lists`) {
+        return [listRow(LIST_ID, "Todo", 0)];
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/cards`) {
+        return [cardRow(CARD_ID, LIST_ID, "Ship it", 0)];
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/comments`) return [];
+      if (call.method === "PATCH") {
+        patches.push(call.body);
+        return cardRow(CARD_ID, LIST_ID, "Renamed", 0);
+      }
+      return [];
+    };
+
+    render(<BoardShell boardId={BOARD_ID} />);
+    await waitFor(() => expect(screen.getByText("Ship it")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Ship it" }));
+    const input = await screen.findByDisplayValue("Ship it");
+    fireEvent.change(input, { target: { value: "Renamed" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({
+      title: "Renamed",
+      base_updated_at: "2026-12-16T12:00:00.000Z",
+    });
   });
 });
