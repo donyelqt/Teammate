@@ -68,12 +68,7 @@ def _settings_from_mapping(mapping: Any) -> Settings:
     """
 
     prefix = Settings.model_config.get("env_prefix", "TEAMMATE_")
-    known = (
-        "DATABASE_URL",
-        "SUPABASE_URL",
-        "SUPABASE_JWT_SECRET",
-        "SUPABASE_JWT_AUDIENCE",
-    )
+    known = tuple(name.upper() for name in Settings.model_fields)
     full_keys = [prefix + k for k in known]
 
     def _read(key: str) -> Any:
