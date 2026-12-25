@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 let listCalls = 0;
+let workspaceListError: Error | null = null;
 let updateRoleCalls = 0;
 let updateRoleError: Error | null = null;
 let membersResult: Array<{
@@ -37,14 +38,17 @@ vi.mock("@/lib/supabase/client", () => ({
 
 vi.mock("@/lib/workspaces/workspaceRepository", () => ({
   createWorkspaceRepository: () => ({
-    list: async () => [
-      {
-        id: "11111111-1111-4111-8111-111111111111",
-        name: "Local Dev",
-        slug: "slug",
-        role: "owner",
-      },
-    ],
+    list: async () => {
+      if (workspaceListError) throw workspaceListError;
+      return [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          name: "Local Dev",
+          slug: "slug",
+          role: "owner",
+        },
+      ];
+    },
     create: async () => ({
       id: "11111111-1111-4111-8111-111111111111",
       name: "Local Dev",
@@ -83,6 +87,7 @@ const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
   afterEach(() => {
     cleanup();
     listCalls = 0;
+    workspaceListError = null;
     updateRoleCalls = 0;
     updateRoleError = null;
     membersResult = [];
@@ -139,6 +144,49 @@ describe("SettingsPage load", () => {
       await screen.findByText("Choose a board to open its workspace settings."),
     ).toBeTruthy();
     expect(listCalls).toBe(0);
+  });
+
+  it("shows the workspace list error instead of loading forever when members succeed", async () => {
+    workspaceListError = new Error("Failed to list workspaces");
+    membersResult = [
+      {
+        userId: "99999999-9999-9999-9999-999999999999",
+        displayName: "Dev User",
+        email: "dev@teammate.local",
+        role: "owner",
+      },
+    ];
+    const searchParams = Promise.resolve({ workspaceId: WORKSPACE_ID });
+
+    await act(async () => {
+      renderWithQuery(
+        <Suspense fallback={<div>loading</div>}>
+          <SettingsPage searchParams={searchParams} />
+        </Suspense>,
+      );
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Failed to list workspaces");
+    expect(screen.queryByText("Loading settings…")).toBeNull();
+  });
+
+  it("shows not-a-member when the loaded workspace list omits the requested workspace", async () => {
+    const searchParams = Promise.resolve({
+      workspaceId: "22222222-2222-4222-8222-222222222222",
+    });
+
+    await act(async () => {
+      renderWithQuery(
+        <Suspense fallback={<div>loading</div>}>
+          <SettingsPage searchParams={searchParams} />
+        </Suspense>,
+      );
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Not a member of this workspace");
+    expect(screen.queryByText("Loading settings…")).toBeNull();
   });
 
   it("renders the member roster and invite link from the loaded workspace", async () => {
