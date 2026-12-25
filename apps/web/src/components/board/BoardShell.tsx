@@ -271,7 +271,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
     const cardIds = cards.map((c) => c.id);
     void loadComments(cardIds);
-  }, [boardId, offlineQueue, loadComments, setUserId, currentUserId]);
+  }, [boardId, offlineQueue, loadComments, setUserId]);
 
   useEffect(() => {
     let active = true;
