@@ -136,11 +136,11 @@ async def _destroy(seeded: dict[str, str]) -> None:
         await conn.execute("DELETE FROM cards WHERE id = $1", seeded["card_id"])
         await conn.execute("DELETE FROM lists WHERE id = $1", seeded["list_id"])
         await conn.execute("DELETE FROM boards WHERE id = $1", seeded["board_id"])
+        await conn.execute("DELETE FROM workspaces WHERE id = $1", seeded["workspace_id"])
         await conn.execute(
             "DELETE FROM workspace_members WHERE workspace_id = $1",
             seeded["workspace_id"],
         )
-        await conn.execute("DELETE FROM workspaces WHERE id = $1", seeded["workspace_id"])
     finally:
         await conn.close()
 
