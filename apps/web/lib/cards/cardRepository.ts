@@ -28,8 +28,22 @@ interface CardRepository {
     position: number;
     userId: UserId;
   }): Promise<Card>;
-  update(cardId: CardId, patch: { title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined }): Promise<Card>;
-  move(cardId: CardId, listId: ListId, position: number): Promise<void>;
+  update(
+      cardId: CardId,
+      patch: {
+        title?: string | undefined;
+        labels?: string[] | undefined;
+        assignee_ids?: UserId[] | undefined;
+        due_at?: string | null | undefined;
+        baseUpdatedAt?: string | undefined;
+      },
+    ): Promise<Card>;
+  move(
+    cardId: CardId,
+    listId: ListId,
+    position: number,
+    baseUpdatedAt?: string | undefined,
+  ): Promise<Card>;
   delete(cardId: CardId): Promise<void>;
 }
 
@@ -82,13 +96,22 @@ export function createCardRepository(api: ApiClient): CardRepository {
     },
     async update(
       cardId: CardId,
-      patch: { title?: string | undefined; labels?: string[] | undefined; assignee_ids?: UserId[] | undefined; due_at?: string | null | undefined },
+      patch: {
+        title?: string | undefined;
+        labels?: string[] | undefined;
+        assignee_ids?: UserId[] | undefined;
+        due_at?: string | null | undefined;
+        baseUpdatedAt?: string | undefined;
+      },
     ): Promise<Card> {
       const body: Record<string, unknown> = {};
       if (patch.title !== undefined) body["title"] = patch.title;
       if (patch.labels !== undefined) body["labels"] = patch.labels;
       if (patch.assignee_ids !== undefined) body["assignee_ids"] = patch.assignee_ids;
       if (patch.due_at !== undefined) body["due_at"] = patch.due_at;
+      if (patch.baseUpdatedAt !== undefined) {
+        body["base_updated_at"] = patch.baseUpdatedAt;
+      }
       const row = await api.patch(
         `/api/v1/cards/${cardId}`,
         body,
@@ -96,12 +119,22 @@ export function createCardRepository(api: ApiClient): CardRepository {
       );
       return toCard(row);
     },
-    async move(cardId: CardId, listId: ListId, position: number): Promise<void> {
-      await api.patch(
+    async move(
+      cardId: CardId,
+      listId: ListId,
+      position: number,
+      baseUpdatedAt?: string | undefined,
+    ): Promise<Card> {
+      const body: Record<string, unknown> = { list_id: listId, position };
+      if (baseUpdatedAt !== undefined) {
+        body["base_updated_at"] = baseUpdatedAt;
+      }
+      const row = await api.patch(
         `/api/v1/cards/${cardId}`,
-        { list_id: listId, position },
+        body,
         CardResponseSchema,
       );
+      return toCard(row);
     },
     async delete(cardId: CardId): Promise<void> {
       await api.delete(`/api/v1/cards/${cardId}`);
