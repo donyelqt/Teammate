@@ -19,6 +19,7 @@ interface StoredWriteShape {
   labels?: unknown;
   assignee_ids?: unknown;
   due_at?: unknown;
+  baseUpdatedAt?: unknown;
 }
 
 function toQueuedWrite(raw: unknown): QueuedWrite | null {
@@ -60,18 +61,35 @@ function toQueuedWrite(raw: unknown): QueuedWrite | null {
         if (r.due_at !== null && typeof r.due_at !== "string") return null;
         patch.due_at = r.due_at;
       }
-      return { kind: "update", cardId: r.cardId, ...patch };
+      let baseUpdatedAt: string | undefined;
+      if (r.baseUpdatedAt !== undefined) {
+        if (typeof r.baseUpdatedAt !== "string") return null;
+        baseUpdatedAt = r.baseUpdatedAt;
+      }
+      return {
+        kind: "update",
+        cardId: r.cardId,
+        ...patch,
+        ...(baseUpdatedAt === undefined ? {} : { baseUpdatedAt }),
+      };
     }
     case "delete":
       return { kind: "delete", cardId: r.cardId };
-    case "move":
+    case "move": {
       if (!isListId(r.listId) || typeof r.position !== "number") return null;
+      let baseUpdatedAt: string | undefined;
+      if (r.baseUpdatedAt !== undefined) {
+        if (typeof r.baseUpdatedAt !== "string") return null;
+        baseUpdatedAt = r.baseUpdatedAt;
+      }
       return {
         kind: "move",
         cardId: r.cardId,
         listId: r.listId,
         position: r.position,
+        ...(baseUpdatedAt === undefined ? {} : { baseUpdatedAt }),
       };
+    }
     default:
       return null;
   }
@@ -157,7 +175,8 @@ function sameWrite(a: QueuedWrite, b: QueuedWrite): boolean {
     return (
       a.cardId === b.cardId &&
       a.listId === b.listId &&
-      a.position === b.position
+      a.position === b.position &&
+      a.baseUpdatedAt === b.baseUpdatedAt
     );
   }
   if (a.kind === "delete" && b.kind === "delete") {
@@ -169,7 +188,8 @@ function sameWrite(a: QueuedWrite, b: QueuedWrite): boolean {
       a.title === b.title &&
       JSON.stringify(a.labels) === JSON.stringify(b.labels) &&
       JSON.stringify(a.assignee_ids) === JSON.stringify(b.assignee_ids) &&
-      a.due_at === b.due_at
+      a.due_at === b.due_at &&
+      a.baseUpdatedAt === b.baseUpdatedAt
     );
   }
   return false;
