@@ -63,6 +63,11 @@ class UpdateMemberRoleRequest(BaseModel):
     role: str = Field(..., pattern=r"^(owner|admin|member|viewer)$")
 
 
+class InviteMemberRequest(BaseModel):
+    user_id: uuid.UUID
+    role: str = Field(..., pattern=r"^(owner|admin|member|viewer)$")
+
+
 async def _require_member(conn: Conn, workspace_id: object, user_id: object) -> bool:
     return (
         await fetch_row_optional(
@@ -178,6 +183,84 @@ async def create_workspace(
         role="owner",
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/members",
+    response_model=MemberResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["workspaces"],
+)
+async def invite_member(
+    workspace_id: str,
+    body: InviteMemberRequest,
+    actor: AuthDep,
+    conn: DbDep,
+) -> MemberResponse:
+    if not await _require_member(conn, workspace_id, actor.id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
+    try:
+        # The insert matrix (owner any role, admin non-owner, creator self-owner)
+        # lives in RLS policy 010, the same source create_workspace uses. This
+        # endpoint deliberately does not re-implement it; the denial surfaces as
+        # 42501 and maps to 403 below.
+        row = await conn.fetchrow(
+            "INSERT INTO workspace_members (workspace_id, user_id, role)"
+            " VALUES ($1, $2, $3) RETURNING " + MemberCols,
+            workspace_id,
+            body.user_id,
+            body.role,
+        )
+    except InsufficientPrivilegeError as exc:
+        log.warning(
+            "invite_member denied: reason=rls actor=%s workspace=%s target=%s role=%s",
+            actor.id,
+            workspace_id,
+            body.user_id,
+            body.role,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not permitted to add this member.",
+        ) from exc
+    except ForeignKeyViolationError as exc:
+        log.warning(
+            "invite_member unknown user: workspace=%s target=%s",
+            workspace_id,
+            body.user_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found."
+        ) from exc
+    except UniqueViolationError as exc:
+        log.warning(
+            "invite_member duplicate: workspace=%s target=%s",
+            workspace_id,
+            body.user_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Already a member."
+        ) from exc
+    except DataError as exc:
+        log.warning("invite_member rejected input: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid workspace request.",
+        ) from exc
+    except PostgresError as exc:
+        log.warning("invite_member failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to add member.",
+        ) from exc
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to add member.")
+    return MemberResponse(
+        user_id=str(row["user_id"]),
+        email=None,
+        display_name=None,
+        role=str(row["role"]),
     )
 
 
