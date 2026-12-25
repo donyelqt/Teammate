@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import {
-  isBoardId,
   isCardId,
   isWorkspaceId,
   type BoardId,
@@ -37,7 +36,6 @@ import { createBoardRepository } from "@/lib/boards/boardRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
 import {
-  clearOfflineQueues,
   offlineQueueScopeKey,
 } from "@/lib/cards/offlineQueueStorage";
 import { createClient } from "@/lib/supabase/client";
