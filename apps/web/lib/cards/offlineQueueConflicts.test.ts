@@ -1,23 +1,42 @@
-import type { CardId, ListId, UserId } from "@teammate/shared";
+import {
+  isCardId,
+  isListId,
+  isUserId,
+  type CardId,
+  type ListId,
+  type UserId,
+} from "@teammate/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
 import { restoreStoredWrites } from "@/components/board/useBoardCardSync";
-import { createOfflineQueue } from "./offlineQueue";
+import { createOfflineQueue, type QueuedWrite } from "./offlineQueue";
 import { writeStoredQueue } from "./offlineQueueStorage";
 
-const CARD_ID = "11111111-1111-4111-8111-111111111111" as CardId;
-const LIST_ID = "22222222-2222-4222-8222-222222222222" as ListId;
-const USER_ID = "33333333-3333-4333-8333-333333333333" as UserId;
+function cardId(value: string): CardId {
+  if (!isCardId(value)) throw new Error(`invalid card id: ${value}`);
+  return value;
+}
 
-function createCard(): {
-  kind: "create";
-  cardId: CardId;
-  listId: ListId;
-  title: string;
-  position: number;
-  userId: UserId;
-} {
+function listId(value: string): ListId {
+  if (!isListId(value)) throw new Error(`invalid list id: ${value}`);
+  return value;
+}
+
+function userId(value: string): UserId {
+  if (!isUserId(value)) throw new Error(`invalid user id: ${value}`);
+  return value;
+}
+
+const CARD_ID = cardId("11111111-1111-4111-8111-111111111111");
+const LIST_ID = listId("22222222-2222-4222-8222-222222222222");
+const USER_ID = userId("33333333-3333-4333-8333-333333333333");
+
+type CreateWrite = Extract<QueuedWrite, { kind: "create" }>;
+type UpdateWrite = Extract<QueuedWrite, { kind: "update" }>;
+type DeleteWrite = Extract<QueuedWrite, { kind: "delete" }>;
+
+function createCard(): CreateWrite {
   return {
     kind: "create",
     cardId: CARD_ID,
@@ -28,28 +47,36 @@ function createCard(): {
   };
 }
 
-function updateCard(title: string): { kind: "update"; cardId: CardId; title: string } {
+function updateCard(title: string): UpdateWrite {
   return { kind: "update", cardId: CARD_ID, title };
 }
 
-function deleteCard(): { kind: "delete"; cardId: CardId } {
+function deleteCard(): DeleteWrite {
   return { kind: "delete", cardId: CARD_ID };
 }
 
 function memoryStorage(): Storage {
   const store = new Map<string, string>();
   return {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
+    get length() {
+      return store.size;
     },
-    removeItem: (key: string) => {
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
       store.delete(key);
     },
-    clear: () => store.clear(),
-    key: () => null,
-    length: 0,
-  } as unknown as Storage;
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
 }
 
 describe("offline replay order", () => {
@@ -216,7 +243,9 @@ describe("offline restore", () => {
 
       const { fresh, stale } = restoreStoredWrites(storage, now, 60000);
       expect(stale).toHaveLength(1);
-      expect(stale[0]?.write).toEqual(updateCard("stale"));
+      const onlyStale = stale[0];
+      if (!onlyStale) throw new Error("expected a stale write");
+      expect(onlyStale.write).toEqual(updateCard("stale"));
       expect(fresh).toEqual([createCard(), deleteCard()]);
 
       const sent: string[] = [];
