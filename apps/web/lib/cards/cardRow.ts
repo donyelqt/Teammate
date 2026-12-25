@@ -29,6 +29,7 @@ export function parseCardRow(
     labels: readStrings(r["labels"]),
     assignee_ids: readUserIds(r["assignee_ids"]),
     due_at: typeof dueAt === "string" ? dueAt : null,
+    updated_at: typeof r["updated_at"] === "string" ? r["updated_at"] : undefined,
   };
 }
 
