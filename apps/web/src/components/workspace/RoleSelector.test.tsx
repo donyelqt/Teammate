@@ -31,8 +31,12 @@ function toUserId(raw: string): UserId {
   return raw;
 }
 
-function member(role: WorkspaceRole, userId: UserId = toUserId(USER_1)): MemberSummary {
-  return { userId, displayName: "kd", email: "kd@example.com", role };
+function member(
+  role: WorkspaceRole,
+  userId: UserId = toUserId(USER_1),
+  displayName = "kd",
+): MemberSummary {
+  return { userId, displayName, email: "kd@example.com", role };
 }
 
 const ROLES: WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
@@ -42,14 +46,18 @@ describe("RoleSelector role coverage", () => {
     render(
       <RoleSelector
         workspaceId={toWorkspaceId(WORKSPACE_ID)}
-        members={[member("owner")]}
+        members={[
+          member("owner", toUserId(USER_1), "Owner"),
+          member("owner", toUserId(USER_2), "Other Owner"),
+        ]}
         currentRole="owner"
         currentUserId={toUserId(USER_1)}
         onChange={() => {}}
       />,
     );
 
-    const options = screen.getByRole("combobox").querySelectorAll("option");
+    const select = screen.getByLabelText("Role for Owner");
+    const options = select.querySelectorAll("option");
     const rendered = [...options].map((o) => o.textContent ?? "");
 
     for (const role of ROLES) expect(rendered).toContain(role);
