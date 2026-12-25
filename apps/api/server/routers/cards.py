@@ -99,6 +99,16 @@ def _as_uuid(value: str | uuid.UUID) -> uuid.UUID:
     return value if isinstance(value, uuid.UUID) else uuid.UUID(value)
 
 
+def _parse_uuid(value: str, field: str) -> uuid.UUID:
+    try:
+        return _as_uuid(value)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid {field}.",
+        ) from exc
+
+
 async def _list_workspace(conn: Conn, list_id: uuid.UUID) -> uuid.UUID | None:
     row = await fetch_row_optional(
         conn,
@@ -254,7 +264,9 @@ async def update_card(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
 
     target_list_id = (
-        _as_uuid(body.list_id) if body.list_id is not None else _as_uuid(existing["list_id"])
+        _as_uuid(existing["list_id"])
+        if body.list_id is None
+        else _parse_uuid(body.list_id, "list_id")
     )
     target_workspace = await _list_workspace(conn, target_list_id)
     if target_workspace is None:
