@@ -370,7 +370,7 @@ insert into workspace_members (workspace_id, user_id, role)
 values ('aaaaaaaa-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', 'owner');
 
 insert into workspace_members (workspace_id, user_id, role)
-values ('aaaaaaaa-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', 'member');
+values ('aaaaaaaa-7777-7777-7777-777777777777', '22222222-2222-2222-2222-222222222222', 'owner');
 
 delete from workspace_members
  where workspace_id = 'aaaaaaaa-7777-7777-7777-777777777777'
