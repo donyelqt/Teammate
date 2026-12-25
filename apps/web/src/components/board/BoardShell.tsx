@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ulid, ulidToUUID } from "ulid";
 import {
+  isBoardId,
   isCardId,
   isWorkspaceId,
   type BoardId,
@@ -35,6 +36,10 @@ import { createCardRepository } from "@/lib/cards/cardRepository";
 import { createBoardRepository } from "@/lib/boards/boardRepository";
 import { createAuthedApiClient } from "@/lib/api/sessionClient";
 import { createOfflineQueue, type QueuedWrite } from "@/lib/cards/offlineQueue";
+import {
+  clearOfflineQueues,
+  offlineQueueScopeKey,
+} from "@/lib/cards/offlineQueueStorage";
 import { createClient } from "@/lib/supabase/client";
 import { resolveJwtUserId } from "@/lib/auth/jwtIdentity";
 import {
@@ -105,6 +110,11 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   );
   const userIdRef = useRef<UserId | null>(null);
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
+  const [loadedBoardId, setLoadedBoardId] = useState<BoardId | null>(null);
+  const queueScope =
+    loadedBoardId === boardId && currentUserId
+      ? offlineQueueScopeKey(currentUserId, boardId)
+      : null;
   const pendingPositionsRef = useRef<Map<ListId, number[]>>(new Map());
   const versionsRef = useRef<Map<CardId, string>>(new Map());
   const offlineQueue = useRef(
@@ -116,7 +126,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         switch (write.kind) {
           case "create": {
             const created = await repo.create({
-              boardId,
+              boardId: boardIdRef.current,
               id: write.cardId,
               listId: write.listId,
               title: write.title,
@@ -170,6 +180,10 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
       },
     }),
   ).current;
+  const boardIdRef = useRef(boardId);
+  boardIdRef.current = boardId;
+  const loadedBoardRef = useRef<BoardId | null>(null);
+  const loadedUserRef = useRef<UserId | null>(null);
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<WorkspaceId | null>(
     null,
@@ -201,24 +215,39 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     repositoryRef.current = cardRepository;
     const boardRepository = createBoardRepository(api);
 
-    const { fresh, stale } = restoreStoredWrites(
-      window.localStorage,
-      Date.now(),
-      STALE_WRITE_MS,
-    );
-    if (fresh.length > 0) offlineQueue.restore(fresh);
-    if (stale.length > 0) setNotice(buildStaleNotice(stale.length));
-    persistQueue(window.localStorage, offlineQueue.snapshot());
-
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData?.session?.access_token;
+    let subscriber = userIdRef.current;
     if (token) {
       const sub = resolveJwtUserId(token);
       if (sub) {
+        subscriber = sub;
         userIdRef.current = sub;
         setCurrentUserId(sub);
         setUserId(sub);
       }
+    }
+
+    if (!subscriber) {
+      offlineQueue.clear();
+      setLoadedBoardId(null);
+    } else {
+      const scope = offlineQueueScopeKey(subscriber, boardId);
+      if (loadedBoardRef.current !== boardId || loadedUserRef.current !== subscriber) {
+        offlineQueue.clear();
+      }
+      loadedBoardRef.current = boardId;
+      loadedUserRef.current = subscriber;
+      const { fresh, stale } = restoreStoredWrites(
+        window.localStorage,
+        scope,
+        Date.now(),
+        STALE_WRITE_MS,
+      );
+      if (fresh.length > 0) offlineQueue.restore(fresh);
+      if (stale.length > 0) setNotice(buildStaleNotice(stale.length));
+      persistQueue(window.localStorage, offlineQueue.snapshot(), scope);
+      setLoadedBoardId(boardId);
     }
 
     const [{ name, workspaceId }, lists, boardCards] = await Promise.all([
@@ -242,7 +271,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
     const cardIds = cards.map((c) => c.id);
     void loadComments(cardIds);
-  }, [boardId, offlineQueue, loadComments, setUserId]);
+  }, [boardId, offlineQueue, loadComments, setUserId, currentUserId]);
 
   useEffect(() => {
     let active = true;
@@ -312,13 +341,18 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
     return () => clearInterval(timer);
   }, [offlineQueue]);
   useEffect(() => {
-    persistQueue(window.localStorage, offlineQueue.snapshot());
-  }, [notice, offlineQueue, cardState]);
+    if (!queueScope) return;
+    persistQueue(window.localStorage, offlineQueue.snapshot(), queueScope);
+  }, [queueScope, offlineQueue, cardState]);
   useEffect(() => {
-    const persist = () => persistQueue(window.localStorage, offlineQueue.snapshot());
+    if (!queueScope) return;
+    const persist = () =>
+      persistQueue(window.localStorage, offlineQueue.snapshot(), queueScope);
     window.addEventListener("pagehide", persist);
-    return () => window.removeEventListener("pagehide", persist);
-  }, [offlineQueue]);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [offlineQueue, queueScope]);
   const {
     presenceByCard,
     startEditing: startPresenceEditing,

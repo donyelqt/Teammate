@@ -234,14 +234,15 @@ describe("offline restore", () => {
       const staleAt = now - 120000;
       const freshAt = now - 1000;
 
-      writeStoredQueue(storage, [updateCard("stale")], staleAt);
+      writeStoredQueue(storage, [updateCard("stale")], staleAt, "test-scope");
       writeStoredQueue(
         storage,
         [updateCard("stale"), createCard(), deleteCard()],
         freshAt,
+        "test-scope",
       );
 
-      const { fresh, stale } = restoreStoredWrites(storage, now, 60000);
+      const { fresh, stale } = restoreStoredWrites(storage, "test-scope", now, 60000);
       expect(stale).toHaveLength(1);
       const onlyStale = stale[0];
       if (!onlyStale) throw new Error("expected a stale write");

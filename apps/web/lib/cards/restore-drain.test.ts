@@ -32,10 +32,10 @@ describe("restore replays a queued write", () => {
     held.enqueue({ kind: "create", cardId: CARD_ID, listId: LIST_ID, title: "t", position: 0, userId: USER_ID });
     held.flush();
     await vi.advanceTimersByTimeAsync(0);
-    writeStoredQueue(storage, held.snapshot(), Date.now());
+    writeStoredQueue(storage, held.snapshot(), Date.now(), "test-scope");
 
     const restored = createOfflineQueue({ run: async () => { attempts++; } });
-    restored.restore(restoreStoredWrites(storage, Date.now(), 24 * 60 * 60 * 1000).fresh);
+    restored.restore(restoreStoredWrites(storage, "test-scope", Date.now(), 24 * 60 * 60 * 1000).fresh);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(restored.size()).toBe(0);

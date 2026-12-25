@@ -29,7 +29,7 @@ describe("restoreStoredWrites", () => {
 
   function storageWith(entries: readonly StoredWriteEntry[]): Storage {
     const data = new Map<string, string>();
-    data.set("offline-card-queue", JSON.stringify(entries));
+    data.set("test-scope", JSON.stringify(entries));
     return {
       getItem: (k: string) => data.get(k) ?? null,
       setItem: (k: string, v: string) => void data.set(k, v),
@@ -46,7 +46,7 @@ describe("restoreStoredWrites", () => {
       entry(STALE_CARD_ID, now - 5000),
     ]);
 
-    const result = restoreStoredWrites(storage, now, staleMs);
+    const result = restoreStoredWrites(storage, "test-scope", now, staleMs);
 
     expect(result.fresh).toHaveLength(1);
     expect(result.stale).toHaveLength(1);
@@ -55,7 +55,7 @@ describe("restoreStoredWrites", () => {
   it("returns both lists empty when nothing is stored", () => {
     const storage = storageWith([]);
 
-    const result = restoreStoredWrites(storage, now, staleMs);
+    const result = restoreStoredWrites(storage, "test-scope", now, staleMs);
 
     expect(result.fresh).toEqual([]);
     expect(result.stale).toEqual([]);
@@ -64,7 +64,7 @@ describe("restoreStoredWrites", () => {
   it("keeps an entry that is exactly at the age limit as fresh", () => {
     const storage = storageWith([entry(CARD_ID, now - staleMs)]);
 
-    const result = restoreStoredWrites(storage, now, staleMs);
+    const result = restoreStoredWrites(storage, "test-scope", now, staleMs);
 
     expect(result.fresh).toHaveLength(1);
     expect(result.stale).toHaveLength(0);
