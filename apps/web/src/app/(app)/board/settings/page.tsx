@@ -98,27 +98,28 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       const repo = createMemberRepository(createAuthedApiClient(supabase));
       await repo.updateRole(wsId, userId, role);
     },
-    onMutate: async ({ userId, role }) => {
+    onMutate: async ({ workspaceId: wsId, userId, role }) => {
+      setRoleError(null);
       // Optimistic update on the cached members list.
-      await queryClient.cancelQueries({ queryKey: queryKeys.members(workspaceId ?? "none") });
+      await queryClient.cancelQueries({ queryKey: queryKeys.members(wsId) });
       const previous = queryClient.getQueryData<MemberSummary[]>(
-        queryKeys.members(workspaceId ?? "none"),
+        queryKeys.members(wsId),
       );
-      queryClient.setQueryData<MemberSummary[]>(queryKeys.members(workspaceId ?? "none"), (old) =>
+      queryClient.setQueryData<MemberSummary[]>(queryKeys.members(wsId), (old) =>
         old?.map((m) => (m.userId === userId ? { ...m, role } : m)),
       );
       return { previous };
     },
-    onError: (err, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(queryKeys.members(workspaceId ?? "none"), context.previous);
+    onError: (err, vars, onMutateResult) => {
+      if (onMutateResult?.previous) {
+        queryClient.setQueryData(queryKeys.members(vars.workspaceId), onMutateResult.previous);
       }
       setRoleError(
         err instanceof Error ? err.message : "Failed to update role",
       );
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.members(workspaceId ?? "none") });
+    onSettled: (_data, _error, vars) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.members(vars.workspaceId) });
     },
   });
 
