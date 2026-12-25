@@ -171,6 +171,82 @@ async def test_update_card_succeeds_for_member(client, seeded) -> None:
     assert response.json()["title"] == "Renamed"
 
 
+async def test_update_card_with_current_base_succeeds(client, seeded) -> None:
+    first = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={"title": "Base"},
+    )
+    assert first.status_code == 200
+    base = first.json()["updated_at"]
+
+    response = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={"title": "Current", "base_updated_at": base},
+    )
+    assert response.status_code == 200
+    assert response.json()["title"] == "Current"
+
+
+# The app fixture runs every request in one transaction, where Postgres
+# now() is frozen, so a second PATCH cannot produce a newer updated_at.
+# This timestamp is unambiguously older than any card the API creates.
+STALE_BASE_UPDATED_AT = "2000-01-01T00:00:00+00:00"
+
+
+async def test_update_card_with_stale_base_returns_conflict(client, seeded) -> None:
+    first = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={"title": "First"},
+    )
+    assert first.status_code == 200
+
+    stale = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={"title": "Stale", "base_updated_at": STALE_BASE_UPDATED_AT},
+    )
+    assert stale.status_code == 409
+
+    listed = await client.get(
+        f"/api/v1/boards/{BOARD_ID}/lists/{seeded['list_id']}/cards",
+        headers=auth_header(MEMBER),
+    )
+    card = next((row for row in listed.json() if row["id"] == seeded["card_id"]), None)
+    assert card is not None
+    assert card["title"] == "First"
+
+
+async def test_move_card_with_stale_base_returns_conflict(client, seeded) -> None:
+    first = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={"list_id": seeded["list_id"], "position": 0},
+    )
+    assert first.status_code == 200
+
+    stale = await client.patch(
+        f"/api/v1/cards/{seeded['card_id']}",
+        headers=auth_header(MEMBER),
+        json={
+            "list_id": seeded["list_id"],
+            "position": 2,
+            "base_updated_at": STALE_BASE_UPDATED_AT,
+        },
+    )
+    assert stale.status_code == 409
+
+    listed = await client.get(
+        f"/api/v1/boards/{BOARD_ID}/lists/{seeded['list_id']}/cards",
+        headers=auth_header(MEMBER),
+    )
+    card = next((row for row in listed.json() if row["id"] == seeded["card_id"]), None)
+    assert card is not None
+    assert card["position"] == 0
+
+
 async def test_update_card_db_error_does_not_leak_internals(client, seeded) -> None:
     # R6: a DB-level error on update (invalid due_at cast) must return a generic
     # 400, not the raw PostgresError text (constraint/cast internals).
