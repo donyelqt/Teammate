@@ -100,6 +100,22 @@ async def create_workspace(
     return str(workspace_id)
 
 
+async def create_user(conn: Conn, email: str) -> uuid.UUID:
+    """Insert a bare auth.users row (no membership) as superuser and return its id."""
+    await conn.execute("RESET ROLE")
+    user_id = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO auth.users"
+        " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
+        " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())",
+        user_id,
+        email,
+        INSTANCE_ID,
+    )
+    await conn.execute("SET ROLE authenticated")
+    return user_id
+
+
 @pytest.fixture
 async def role_seeded(seeded, db_conn):
     """A two-owner workspace with an admin and an ordinary member.
@@ -548,6 +564,81 @@ async def test_owner_can_demote_other_owner(client, role_seeded) -> None:
         headers=auth_header(role_seeded["second_owner_id"]),
     )
     assert response.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Invite (insert) matrix. The endpoint delegates the matrix to RLS policy 010,
+# so these tests pin the API surface against that one source.
+# ---------------------------------------------------------------------------
+
+
+async def test_owner_can_invite_member(client, role_seeded, db_conn) -> None:
+    invitee = await create_user(db_conn, "invitee-owner@example.test")
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(invitee), "role": "member"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 201
+    assert response.json()["role"] == "member"
+
+
+async def test_admin_can_invite_member(client, role_seeded, db_conn) -> None:
+    invitee = await create_user(db_conn, "invitee-admin@example.test")
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(invitee), "role": "member"},
+        headers=auth_header(role_seeded["admin_id"]),
+    )
+    assert response.status_code == 201
+
+
+async def test_admin_cannot_invite_owner(client, role_seeded, db_conn) -> None:
+    invitee = await create_user(db_conn, "invitee-as-owner@example.test")
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(invitee), "role": "owner"},
+        headers=auth_header(role_seeded["admin_id"]),
+    )
+    assert response.status_code == 403
+
+
+async def test_member_cannot_invite(client, role_seeded, db_conn) -> None:
+    invitee = await create_user(db_conn, "invitee-by-member@example.test")
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(invitee), "role": "member"},
+        headers=auth_header(role_seeded["member_id"]),
+    )
+    assert response.status_code == 403
+
+
+async def test_invite_existing_member_returns_conflict(client, role_seeded) -> None:
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(role_seeded["member_id"]), "role": "member"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 409
+
+
+async def test_invite_unknown_user_returns_not_found(client, role_seeded) -> None:
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(uuid.uuid4()), "role": "member"},
+        headers=auth_header(OWNER),
+    )
+    assert response.status_code == 404
+
+
+async def test_non_member_gets_not_found_on_invite(client, role_seeded, db_conn) -> None:
+    invitee = await create_user(db_conn, "invitee-by-outsider@example.test")
+    response = await client.post(
+        f"/api/v1/workspaces/{role_seeded['workspace_id']}/members",
+        json={"user_id": str(invitee), "role": "member"},
+        headers=auth_header(OUTSIDER),
+    )
+    assert response.status_code == 404
 
 
 # ---------------------------------------------------------------------------
