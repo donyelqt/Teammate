@@ -136,7 +136,7 @@ describe("card update", () => {
 
 describe("card move", () => {
   it("PATCHes list_id and position", async () => {
-    const api = fakeApi(() => ({ id: CARD_ID }));
+    const api = fakeApi(() => cardRow({ position: 3 }));
     const repo = createCardRepository(api);
 
     await repo.move(CARD_ID, LIST_ID, 3);
