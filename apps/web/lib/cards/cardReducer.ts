@@ -40,7 +40,13 @@ export function resolveDropPositions(
 ): { draggedPosition: number; targetPosition: number } {
   const target = cards.find((c) => c.id === targetId);
   if (!target) throw new Error(`unknown target ${targetId}`);
-  return { draggedPosition: target.position, targetPosition: target.position + 1 };
+  const targetIndex = cards
+    .filter((c) => c.id !== draggedId)
+    .findIndex((c) => c.id === targetId);
+  if (targetIndex < 0) {
+    throw new Error(`target ${targetId} is the dragged card`);
+  }
+  return { draggedPosition: targetIndex, targetPosition: targetIndex + 1 };
 }
 
 export function createCardState(): CardState {
