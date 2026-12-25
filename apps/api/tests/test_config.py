@@ -107,3 +107,91 @@ def test_settings_read_from_bridged_os_environ(monkeypatch: pytest.MonkeyPatch) 
         assert settings.supabase_url == "https://bridged.supabase.co"
     finally:
         get_settings.cache_clear()
+
+
+def test_request_env_covers_all_declared_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every Settings field must be readable from the Worker request env."""
+    from server.core.config import (
+        get_settings,
+        reset_request_env,
+        set_request_env,
+    )
+
+    process_env = {
+        URL: "https://process.supabase.co",
+        KEY: "process-secret",
+        "TEAMMATE_SUPABASE_JWT_ISSUER": "https://process-issuer.example",
+        "TEAMMATE_SUPABASE_JWT_AUDIENCE": "process-audience",
+        "TEAMMATE_ALLOW_HS256": "0",
+        "TEAMMATE_LOG_LEVEL": "WARNING",
+    }
+    for key, value in process_env.items():
+        monkeypatch.setenv(key, value)
+
+    worker_env = {
+        URL: "https://worker.supabase.co",
+        KEY: "worker-secret",
+        "TEAMMATE_SUPABASE_JWT_ISSUER": "https://worker-issuer.example",
+        "TEAMMATE_SUPABASE_JWT_AUDIENCE": "authenticated",
+        "TEAMMATE_ALLOW_HS256": "1",
+        "TEAMMATE_LOG_LEVEL": "DEBUG",
+    }
+    get_settings.cache_clear()
+    token = set_request_env(worker_env)
+    try:
+        settings = get_settings()
+        assert settings.supabase_url == worker_env[URL]
+        assert settings.supabase_jwt_secret == worker_env[KEY]
+        assert settings.supabase_jwt_issuer == worker_env["TEAMMATE_SUPABASE_JWT_ISSUER"]
+        assert settings.supabase_jwt_audience == worker_env["TEAMMATE_SUPABASE_JWT_AUDIENCE"]
+        assert settings.allow_hs256 is True
+        assert settings.log_level == "DEBUG"
+    finally:
+        reset_request_env(token)
+        get_settings.cache_clear()
+
+
+def test_request_env_attribute_wrapper_covers_all_declared_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Worker env wrappers without items() must expose every declared setting."""
+    from server.core.config import (
+        get_settings,
+        reset_request_env,
+        set_request_env,
+    )
+
+    class _EnvWrapper:
+        pass
+
+    wrapper = _EnvWrapper()
+    for key, value in {
+        URL: "https://wrapper.supabase.co",
+        KEY: "wrapper-secret",
+        "TEAMMATE_SUPABASE_JWT_ISSUER": "https://wrapper-issuer.example",
+        "TEAMMATE_SUPABASE_JWT_AUDIENCE": "authenticated",
+        "TEAMMATE_ALLOW_HS256": "1",
+        "TEAMMATE_LOG_LEVEL": "DEBUG",
+    }.items():
+        setattr(wrapper, key, value)
+
+    monkeypatch.setenv(URL, "https://process.supabase.co")
+    monkeypatch.setenv(KEY, "process-secret")
+    monkeypatch.setenv("TEAMMATE_SUPABASE_JWT_ISSUER", "https://process-issuer.example")
+    monkeypatch.setenv("TEAMMATE_SUPABASE_JWT_AUDIENCE", "process-audience")
+    monkeypatch.setenv("TEAMMATE_ALLOW_HS256", "0")
+    monkeypatch.setenv("TEAMMATE_LOG_LEVEL", "WARNING")
+
+    get_settings.cache_clear()
+    token = set_request_env(wrapper)
+    try:
+        settings = get_settings()
+        assert settings.supabase_url == "https://wrapper.supabase.co"
+        assert settings.supabase_jwt_secret == "wrapper-secret"
+        assert settings.supabase_jwt_issuer == "https://wrapper-issuer.example"
+        assert settings.supabase_jwt_audience == "authenticated"
+        assert settings.allow_hs256 is True
+        assert settings.log_level == "DEBUG"
+    finally:
+        reset_request_env(token)
+        get_settings.cache_clear()
