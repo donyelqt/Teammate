@@ -35,6 +35,8 @@ os.environ["TEAMMATE_DATABASE_URL"] = DB_URL
 
 OWNER = uuid.UUID("531eadaa-47b5-4b1e-9d77-30568165b879")
 OUTSIDER = uuid.UUID("33333333-3333-3333-3333-333333333333")
+ISOLATION_MEMBER = uuid.UUID("88888888-8888-4888-8888-888888888888")
+ISOLATION_OUTSIDER = uuid.UUID("99999999-9999-4999-9999-999999999999")
 INSTANCE_ID = uuid.UUID("00000000-0000-0000-0000-000000000000")
 
 
@@ -69,6 +71,18 @@ async def _connect() -> Conn:
 async def close_pool() -> None:
     """No-op: the adapter opens per-request connections, so there is no
     process-wide pool to close. Kept as a seam for callers."""
+
+
+async def _ensure_user(conn: Conn, user_id: uuid.UUID, email: str) -> None:
+    await conn.execute(
+        "INSERT INTO auth.users"
+        " (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)"
+        " VALUES ($1, $2, $3, 'authenticated', 'authenticated', 'x', now(), now())"
+        " ON CONFLICT (id) DO NOTHING",
+        user_id,
+        email,
+        INSTANCE_ID,
+    )
 
 
 async def _discard_pool() -> None:
@@ -280,5 +294,151 @@ async def test_cross_workspace_move_and_assignee_validation() -> None:
             await conn.execute("DELETE FROM workspaces WHERE id = $1", str(second_ws))
         finally:
             await conn.execute("RESET session_replication_role")
+            await conn.close()
+        await _destroy(seeded)
+
+
+async def test_create_card_validates_assignees() -> None:
+    """Create must validate assignees against the target workspace, not just updates."""
+    seeded = await _seed()
+    headers = {"Authorization": f"Bearer {_token(OWNER)}"}
+    transport = httpx.ASGITransport(app=app)
+    created_id: str | None = None
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            invalid = await client.post(
+                f"/api/v1/boards/{seeded['board_id']}/lists/{seeded['list_id']}/cards",
+                headers=headers,
+                json={"title": "Bad assignee", "assignee_ids": [str(OUTSIDER)]},
+            )
+            assert invalid.status_code == 400, invalid.text
+
+            valid = await client.post(
+                f"/api/v1/boards/{seeded['board_id']}/lists/{seeded['list_id']}/cards",
+                headers=headers,
+                json={"title": "Good assignee", "assignee_ids": [str(OWNER)]},
+            )
+            assert valid.status_code == 201, valid.text
+            created_id = valid.json()["id"]
+            assert valid.json()["assignee_ids"] == [str(OWNER)]
+    finally:
+        conn = open_conn(DB_URL, autocommit=True)
+        try:
+            if created_id is not None:
+                await conn.execute("DELETE FROM cards WHERE id = $1", created_id)
+        finally:
+            await conn.close()
+        await _destroy(seeded)
+
+
+async def test_member_of_one_workspace_cannot_see_or_write_another() -> None:
+    """Membership in A must not expose B, and B members must not be assignable
+    into A."""
+    seeded = await _seed()
+    conn = await _connect()
+    await _ensure_user(conn, ISOLATION_MEMBER, "isolation-member@example.test")
+    await _ensure_user(conn, ISOLATION_OUTSIDER, "isolation-outsider@example.test")
+
+    await conn.execute(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')",
+        seeded["workspace_id"],
+        ISOLATION_MEMBER,
+    )
+
+    second_ws = uuid.uuid4()
+    second_board = uuid.uuid4()
+    second_list = uuid.uuid4()
+    second_card = uuid.uuid4()
+    await conn.execute(
+        "INSERT INTO workspaces (id, name, slug, created_by) VALUES ($1, $2, $3, $4)",
+        second_ws,
+        "Isolation Workspace",
+        f"iso-{second_ws.hex[:12]}",
+        str(OWNER),
+    )
+    await conn.execute(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) "
+        "VALUES ($1, $2, 'owner'), ($1, $3, 'member')",
+        second_ws,
+        OWNER,
+        ISOLATION_OUTSIDER,
+    )
+    await conn.execute(
+        "INSERT INTO boards (id, workspace_id, name, created_by) VALUES ($1, $2, $3, $4)",
+        second_board,
+        second_ws,
+        "Isolation Board",
+        str(OWNER),
+    )
+    await conn.execute(
+        "INSERT INTO lists (id, board_id, name) VALUES ($1, $2, $3)",
+        second_list,
+        second_board,
+        "Backlog",
+    )
+    await conn.execute(
+        "INSERT INTO cards (id, list_id, title, created_by) VALUES ($1, $2, $3, $4)",
+        second_card,
+        second_list,
+        "Foreign card",
+        str(OWNER),
+    )
+    await conn.close()
+
+    member_headers = {"Authorization": f"Bearer {_token(ISOLATION_MEMBER)}"}
+    outsider_headers = {"Authorization": f"Bearer {_token(ISOLATION_OUTSIDER)}"}
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            member_boards = await client.get("/api/v1/boards", headers=member_headers)
+            assert member_boards.status_code == 200
+            member_board_ids = {board["id"] for board in member_boards.json()}
+            assert seeded["board_id"] in member_board_ids
+            assert str(second_board) not in member_board_ids
+
+            hidden = await client.get(
+                f"/api/v1/boards/{second_board}", headers=member_headers
+            )
+            assert hidden.status_code == 404
+
+            cross_create = await client.post(
+                f"/api/v1/boards/{second_board}/lists/{second_list}/cards",
+                headers=member_headers,
+                json={"title": "Cross-workspace create"},
+            )
+            assert cross_create.status_code in (403, 404)
+
+            bad_assignee = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}",
+                headers=member_headers,
+                json={"assignee_ids": [str(ISOLATION_OUTSIDER)]},
+            )
+            assert bad_assignee.status_code == 400, bad_assignee.text
+
+            outsider_boards = await client.get("/api/v1/boards", headers=outsider_headers)
+            assert outsider_boards.status_code == 200
+            outsider_board_ids = {board["id"] for board in outsider_boards.json()}
+            assert str(second_board) in outsider_board_ids
+            assert seeded["board_id"] not in outsider_board_ids
+
+            cross_patch = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}",
+                headers=outsider_headers,
+                json={"title": "Cross-workspace patch"},
+            )
+            assert cross_patch.status_code in (403, 404)
+    finally:
+        conn = open_conn(DB_URL, autocommit=True)
+        try:
+            await conn.execute("SET session_replication_role = replica")
+            await conn.execute("DELETE FROM cards WHERE id = $1", second_card)
+            await conn.execute("DELETE FROM lists WHERE id = $1", second_list)
+            await conn.execute("DELETE FROM boards WHERE id = $1", second_board)
+            await conn.execute(
+                "DELETE FROM workspace_members WHERE workspace_id = $1", str(second_ws)
+            )
+            await conn.execute("DELETE FROM workspaces WHERE id = $1", str(second_ws))
+            await conn.execute("RESET session_replication_role")
+        finally:
             await conn.close()
         await _destroy(seeded)
