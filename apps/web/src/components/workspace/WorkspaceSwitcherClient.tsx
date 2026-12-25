@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
- import Link from "next/link";
- import { usePathname } from "next/navigation";
- import { useQueryClient } from "@tanstack/react-query";
- 
- import type { WorkspaceId } from "@teammate/shared";
- 
- import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
- import { ThemeToggle } from "@/components/theme/ThemeToggle";
- import { useBoards, useWorkspaces } from "@/lib/query/queries";
- import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
- import { createAuthedApiClient } from "@/lib/api/sessionClient";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+
+import type { WorkspaceId } from "@teammate/shared";
+
+import { WorkspaceSwitcher } from "@/components/workspace/Switcher";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { useBoards, useWorkspaces } from "@/lib/query/queries";
+import { clearOfflineQueues } from "@/lib/cards/offlineQueueStorage";
+import { createWorkspaceRepository } from "@/lib/workspaces/workspaceRepository";
+import { createAuthedApiClient } from "@/lib/api/sessionClient";
  import { createClient } from "@/lib/supabase/client";
 
 function initialsFromEmail(email: string): string {
@@ -87,6 +88,7 @@ export default function WorkspaceSwitcherClient() {
 
   async function handleSignOut() {
     setSigningOut(true);
+    clearOfflineQueues(window.localStorage);
     await createClient().auth.signOut();
     window.location.assign("/sign-in");
   }
