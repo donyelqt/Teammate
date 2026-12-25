@@ -430,6 +430,48 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- 5c. A workspace must keep at least one owner.
+-- ---------------------------------------------------------------------------
+
+select tests.as_user('11111111-1111-1111-1111-111111111111');
+insert into workspaces (id, name, slug, created_by)
+values ('f0000000-0000-0000-0000-00000000000f', 'Owner Guard Workspace', 'owner-guard-workspace', '11111111-1111-1111-1111-111111111111');
+
+insert into workspace_members (workspace_id, user_id, role)
+values ('f0000000-0000-0000-0000-00000000000f', '11111111-1111-1111-1111-111111111111', 'owner');
+
+insert into workspace_members (workspace_id, user_id, role)
+values ('f0000000-0000-0000-0000-00000000000f', '22222222-2222-2222-2222-222222222222', 'admin');
+
+insert into workspace_members (workspace_id, user_id, role)
+values ('f0000000-0000-0000-0000-00000000000f', '33333333-3333-3333-3333-333333333333', 'member');
+
+do $$
+begin
+  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+  delete from workspace_members
+   where workspace_id = 'f0000000-0000-0000-0000-00000000000f'
+     and user_id = '11111111-1111-1111-1111-111111111111';
+  raise exception 'POLICY TEST FAILED: admin deleted the last owner';
+exception
+  when check_violation then null;
+end;
+$$;
+
+do $$
+begin
+  perform tests.as_user('22222222-2222-2222-2222-222222222222');
+  update workspace_members
+     set role = 'member'
+   where workspace_id = 'f0000000-0000-0000-0000-00000000000f'
+     and user_id = '11111111-1111-1111-1111-111111111111';
+  raise exception 'POLICY TEST FAILED: admin demoted the last owner';
+exception
+  when check_violation then null;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- 6. Positions stay contiguous per parent after insert, delete, and move.
 --
 -- Three separate blocks, because the trigger's compaction has three entry
