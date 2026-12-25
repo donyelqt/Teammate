@@ -21,7 +21,7 @@ describe("commentBelongsToBoard", () => {
     expect(commentBelongsToBoard([CARD_A], CARD_B)).toBe(false);
   });
 
-  it("accepts any card before the board card list is known", () => {
-    expect(commentBelongsToBoard([], CARD_B)).toBe(true);
+  it("rejects comments until the board card list is known", () => {
+    expect(commentBelongsToBoard([], CARD_B)).toBe(false);
   });
 });
