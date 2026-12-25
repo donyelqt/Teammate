@@ -202,3 +202,83 @@ async def test_card_routes_serve_uuid_arrays() -> None:
         app.dependency_overrides.clear()
         await close_pool()
         await _destroy(seeded)
+
+
+async def test_cross_workspace_move_and_assignee_validation() -> None:
+    seeded = await _seed()
+    conn = await _connect()
+    second_ws = uuid.uuid4()
+    second_board = uuid.uuid4()
+    second_list = uuid.uuid4()
+    try:
+        await conn.execute(
+            "INSERT INTO workspaces (id, name, slug, created_by) "
+            "VALUES ($1, $2, $3, $4)",
+            second_ws,
+            "Second Workspace",
+            f"regr2-{second_ws.hex[:12]}",
+            str(OWNER),
+        )
+        await conn.execute(
+            "INSERT INTO workspace_members (workspace_id, user_id, role) "
+            "VALUES ($1, $2, $3)",
+            second_ws,
+            OWNER,
+            "owner",
+        )
+        await conn.execute(
+            "INSERT INTO boards (id, workspace_id, name, created_by) "
+            "VALUES ($1, $2, $3, $4)",
+            second_board,
+            second_ws,
+            "Second Board",
+            str(OWNER),
+        )
+        await conn.execute(
+            "INSERT INTO lists (id, board_id, name) VALUES ($1, $2, $3)",
+            second_list,
+            second_board,
+            "Second List",
+        )
+    finally:
+        await conn.close()
+
+    headers = {"Authorization": f"Bearer {_token(OWNER)}"}
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            moved = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}",
+                headers=headers,
+                json={"list_id": str(second_list)},
+            )
+            assert moved.status_code == 409, moved.text
+
+            bad_assignee = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}",
+                headers=headers,
+                json={"assignee_ids": [str(OUTSIDER)]},
+            )
+            assert bad_assignee.status_code == 400, bad_assignee.text
+
+            good_assignee = await client.patch(
+                f"/api/v1/cards/{seeded['card_id']}",
+                headers=headers,
+                json={"assignee_ids": [str(OWNER)]},
+            )
+            assert good_assignee.status_code == 200, good_assignee.text
+            assert good_assignee.json()["assignee_ids"] == [str(OWNER)]
+    finally:
+        conn = open_conn(DB_URL, autocommit=True)
+        try:
+            await conn.execute("SET session_replication_role = replica")
+            await conn.execute("DELETE FROM lists WHERE id = $1", str(second_list))
+            await conn.execute("DELETE FROM boards WHERE id = $1", str(second_board))
+            await conn.execute(
+                "DELETE FROM workspace_members WHERE workspace_id = $1", str(second_ws)
+            )
+            await conn.execute("DELETE FROM workspaces WHERE id = $1", str(second_ws))
+        finally:
+            await conn.execute("RESET session_replication_role")
+            await conn.close()
+        await _destroy(seeded)
