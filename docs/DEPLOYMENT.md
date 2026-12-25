@@ -124,23 +124,29 @@ without counting workers pushes you over the budget and makes things worse.
 
 Supabase hosts PostgreSQL. Migrations live in `supabase/migrations/`:
 
-- `001_init.sql` — schema, RLS policies, triggers
+- `001_init.sql` — base schema, initial policies, triggers
 - `002_realtime_publication.sql` — the `realtime` publication that streams WAL changes to subscribed clients
+- `003`–`014` — presence keys, member directory, membership insert scope, last-owner/role guards, insert locks, same-workspace move triggers, and private helper functions
 
 **How to apply**:
 
-```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/001_init.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/002_realtime_publication.sql
-```
-
-Or use the Supabase CLI:
+Apply every migration in order, or let the CLI do it. Never apply `001_init.sql` alone.
 
 ```bash
 supabase db push --link
 ```
 
-**RLS policies** live in `supabase/migrations/001_init.sql`. They are the authorization boundary: the API has no app-level fallback for a request Postgres rejects. The policy test suite in `supabase/tests/policies.sql` is a required CI gate — it asserts an outsider reads zero rows on every table, a member reads all, and a viewer cannot write.
+Or:
+
+```bash
+for f in supabase/migrations/*.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+done
+```
+
+`001_init.sql` contains the original permissive membership-insert and presence-write policies. Migrations `006`–`012` replace them. A database built from `001` alone is not the secured schema.
+
+**RLS policies and guards** are accumulated across `supabase/migrations/001_init.sql` through `014_private_helpers.sql`. They are the authorization boundary: the API has no app-level fallback for a request Postgres rejects. The policy test suite in `supabase/tests/policies.sql` is a required CI gate — it asserts an outsider reads zero rows on every table, a member reads all, and a viewer cannot write.
 
 ## Observability
 
