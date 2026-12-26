@@ -50,8 +50,6 @@ async def list_activity(
     conn: DbDep,
 ) -> list[ActivityEventResponse]:
     board_uuid = uuid_or_404(board_id)
-    # O3: reject non-members with 404 rather than returning an empty 200.
-    # The boards select is RLS-scoped, so a non-member sees no row.
     if await fetch_row_optional(conn, "SELECT 1 FROM boards WHERE id = $1", board_uuid) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
