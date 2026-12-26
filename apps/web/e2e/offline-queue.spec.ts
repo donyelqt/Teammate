@@ -17,12 +17,7 @@ test("held offline write replays and clears the saving state", async ({ page, co
   await page.getByPlaceholder("Enter a card title…").fill(title);
   await page.getByRole("button", { name: /^add$/i }).click();
 
-  // While offline the card should appear optimistically with a saving state,
-  // and the queue must hold the write rather than drop it. Tick through many
-  // backoff cycles so a queue that drops after repeated failures would drop it.
   await expect(page.getByText(title)).toBeVisible({ timeout: 5000 });
-  // Hold offline long enough that a queue dropping after repeated failures
-  // would clear the queue (length 0). The fixed queue keeps it at 1.
   for (let i = 0; i < 25; i++) {
     await page.waitForTimeout(1000);
     const queued = await page.evaluate(() => {
@@ -32,7 +27,6 @@ test("held offline write replays and clears the saving state", async ({ page, co
     expect(queued, `still queued at tick ${i}`).toBe(1);
   }
 
-  // Return online; the queued write must replay and the header must clear.
   await context.setOffline(false);
   await expect(page.getByText("Synced", { exact: false })).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(title)).toBeVisible({ timeout: 10000 });
