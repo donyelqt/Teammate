@@ -60,13 +60,6 @@ export function firstBoardPath(rows: readonly unknown[]): string | null {
   return isBoardId(first.id) ? `/board/${first.id}` : null;
 }
 
-/* A signed-in visitor asking for / goes to their first board instead of
-   the landing page: the app is the product to them now. Everyone else
-   passes through untouched, and a member with no board yet still lands
-   on the landing page (from where they can start one). The board query
-   runs only for a valid session at /, never for anonymous traffic. RLS
-   limits the rows to boards in workspaces the user belongs to. The claims
-   come from updateSession so the token is verified once per request. */
 export async function redirectHomeToFirstBoard(
   request: NextRequest,
   supabase: SupabaseClient,
