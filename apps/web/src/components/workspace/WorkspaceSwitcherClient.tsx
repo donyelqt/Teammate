@@ -37,8 +37,6 @@ export default function WorkspaceSwitcherClient() {
   const [signingOut, setSigningOut] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  // Adopt the first workspace once the list loads, so the switcher has an
-  // active workspace on first render. Explicit choices are never overwritten.
   useEffect(() => {
     if (currentWorkspaceId === null && workspaces.length > 0) {
       setCurrentWorkspaceId(workspaces[0]?.id ?? null);
@@ -74,8 +72,6 @@ export default function WorkspaceSwitcherClient() {
     createWorkspaceRepository(createAuthedApiClient(createClient()))
       .create(name, slug)
       .then((created) => {
-        // Invalidate the shared workspace list so every consumer (switcher,
-        // settings) sees the new workspace without a second fetch race.
         void queryClient.invalidateQueries({ queryKey: ["workspaces"] });
         setCurrentWorkspaceId(created.id);
       })
