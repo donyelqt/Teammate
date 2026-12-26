@@ -38,20 +38,15 @@ async def handle(
         writer.close()
         return
 
-    # Round-robin pick (asyncio single loop; the increment is atomic enough).
     idx = counter[0] % len(upstreams)
     counter[0] += 1
     upstream = upstreams[idx]
 
-    # Forward the client's request head verbatim: the client speaks origin-form
-    # (/path), which the upstream understands, and re-serializing headers risked
-    # a malformed block. Round-robin only chooses the upstream.
     try:
         host, _, port = upstream.rpartition(":")
         ureader, uwriter = await asyncio.open_connection(host, int(port))
         uwriter.write(head)
 
-        # Piping request body after headers: read remaining client bytes.
         async def forward_rest() -> None:
             try:
                 while data := await reader.read(65536):
@@ -65,7 +60,6 @@ async def handle(
         rest.cancel()
         uwriter.close()
     except (OSError, ConnectionError):
-        # Upstream down: return a 502 rather than hang the client.
         writer.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
         writer.close()
 
