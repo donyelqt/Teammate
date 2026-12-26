@@ -29,11 +29,6 @@ function toSummary(row: { id: string; name: string; slug: string; role: string }
   return { id: row.id, name: row.name, slug: row.slug, role: row.role };
 }
 
-/**
- * Workspace list/create over the FastAPI backend. `GET /workspaces` returns
- * the caller's memberships joined with their workspaces; `POST /workspaces`
- * creates a workspace and makes the creator its owner.
- */
 export function createWorkspaceRepository(api: ApiClient): WorkspaceRepository {
   return {
     async list(): Promise<WorkspaceSummary[]> {
