@@ -36,10 +36,6 @@ interface PresenceRepository {
   delete(cardId: CardId, editorSession: string): Promise<void>;
 }
 
-/**
- * Presence writes over the FastAPI backend. Live updates still arrive via the
- * Supabase Realtime channel (the backend writes the same `card_presence` rows).
- */
 export function createPresenceRepository(api: ApiClient): PresenceRepository {
   return {
     async upsert(cardId: CardId, editorSession: string): Promise<void> {
