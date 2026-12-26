@@ -12,7 +12,7 @@ const noPublicSecretRule = {
 
     return {
       Program() {
-        const pattern = /NEXT_PUBLIC_[A-Z0-9_]*(SERVICE_ROLE|SECRET|PRIVATE)[A-Z0-9_]*/g;
+        const pattern = /NEXT_PUBLIC_[A-Z0-9_]*(SERVICE_ROLE|SECRET|PRIVATE|PASSWORD|DEMO_EMAIL)[A-Z0-9_]*/g;
 
         for (const match of source.getText().matchAll(pattern)) {
           const start = match.index ?? 0;
@@ -72,7 +72,7 @@ const config = [
   },
 
   {
-    files: ["src/lib/env.ts"],
+    files: ["src/lib/env.ts", "src/lib/auth/demoCredentials.ts"],
     rules: {
       "no-restricted-properties": "off",
     },

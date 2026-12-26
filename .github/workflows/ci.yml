@@ -503,8 +503,10 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "NEXT_PUBLIC_API_URL=http://localhost:8787"
+            echo "SUPABASE_DEMO_EMAIL=developer@teammate.local"
+            echo "SUPABASE_DEMO_PASSWORD=local-dev-password"
           } > apps/web/.env.local
-          cat apps/web/.env.local | sed 's/ANON_KEY=.*/ANON_KEY=<set>/'
+          cat apps/web/.env.local | sed -E 's/^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_DEMO_EMAIL|SUPABASE_DEMO_PASSWORD)=.*/\1=<set>/'
 
       - name: Install browser
         run: pnpm --filter @teammate/web exec playwright install --with-deps chromium
