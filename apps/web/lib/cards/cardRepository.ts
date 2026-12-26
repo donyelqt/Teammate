@@ -57,19 +57,12 @@ async function fetchBoardCards(
     .map(toCard);
 }
 
-/**
- * Card persistence over the FastAPI backend. The backend enforces RLS against
- * the caller's Supabase-verified JWT, so the web sends only the access token
- * and never touches Supabase directly for data.
- */
 export function createCardRepository(api: ApiClient): CardRepository {
   return {
     async listAll(boardId: string): Promise<Card[]> {
       return fetchBoardCards(api, boardId);
     },
     async list(boardId: string, listIds: readonly ListId[]): Promise<Card[]> {
-      // No allowed lists means there is nothing to show; short-circuit so a
-      // board with no lists still costs zero requests.
       if (listIds.length === 0) return [];
       const allowed = new Set<ListId>(listIds);
       const cards = await fetchBoardCards(api, boardId);
