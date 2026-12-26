@@ -55,7 +55,7 @@ class CardResponse(BaseModel):
 
 
 class CreateCardRequest(BaseModel):
-    id: str | None = None  # optional client-supplied id for optimistic round-trip
+    id: str | None = None
     title: str = Field(..., min_length=1, max_length=300)
     description: str = Field(default="")
     position: int = Field(default=0)
@@ -72,15 +72,10 @@ class UpdateCardRequest(BaseModel):
     due_at: str | None = None
     labels: list[str] | None = None
     list_id: str | None = None
-    # Optimistic-concurrency token. When present, the update only applies if
-    # the card still carries this exact updated_at; otherwise the server
-    # returns 409 so the client can surface a conflict instead of silently
-    # overwriting a newer write (ADR-0006). Omitted for older callers.
     base_updated_at: str | None = None
 
 
 async def _get_card(conn: Conn, card_id: str) -> dict | None:
-    # Malformed uuid / no such row -> None (treated as not found by callers).
     return await fetch_row_optional(conn, f"SELECT {CardCols} FROM cards WHERE id = $1", card_id)
 
 
@@ -329,8 +324,6 @@ async def update_card(
     if row is None:
         if body.base_updated_at is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
-        # The guarded update matched no row: the card is gone, or another
-        # write moved it past the base the client sent.
         current = await _get_card(conn, card_id)
         if current is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
@@ -357,8 +350,6 @@ async def delete_card(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to delete this card.",
         ) from exc
-    # RLS lets the statement succeed but match zero rows for a non-owner.
-    # asyncpg returns "DELETE 0" in that case.
     if result is None or result.endswith("DELETE 0"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
