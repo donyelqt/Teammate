@@ -1,18 +1,3 @@
--- Membership inserts must not let a member join a workspace they do not belong to.
---
--- The previous policy allowed any authenticated user to insert a row for
--- themselves into any workspace with any role. That is a privilege escalation:
--- a member of one workspace could become an owner of another. Replace it with
--- the real boundary:
---   * an owner or admin of the target workspace may add members;
---   * the creator of a brand-new workspace may insert themselves as owner,
---     which is the only self-insert the application needs (create_workspace).
---
--- The creator has no membership yet, so the normal select policies cannot see
--- the workspace row or the existing member count. The helpers below are
--- security definer and return booleans only. They keep the creator check and
--- the "no other members" check inside the policy without leaking workspace
--- metadata to a direct function call.
 
 create or replace function is_workspace_creator(target uuid)
 returns boolean
@@ -62,11 +47,6 @@ create policy workspace_members_insert on workspace_members
     )
   );
 
--- A creator must not be able to re-enter as owner after leaving. The insert
--- above only allows the creator when no other member exists. Prevent the last
--- member from leaving so the workspace cannot be drained to zero memberships,
--- which would otherwise reopen that path. Cascade deletes from workspaces are
--- allowed: the parent row is gone by then.
 create or replace function workspace_members_keep_one()
 returns trigger
 language plpgsql
