@@ -28,16 +28,9 @@ from .config import get_settings
 
 log = logging.getLogger("teammate.auth")
 
-# The Workers runtime provides a global ``fetch``. _fetch_jwks calls it by
-# name; that name is resolved at call time (present in the Worker, absent in
-# CPython where this path isn't reached because the JWK client is patched).
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
-# JWKS is fetched with the Workers ``fetch`` API (PyJWT's PyJWKClient uses
-# urllib, which fails in the Workers runtime) and cached per process. Keys are
-# selected by the token's ``kid``. The fetch is async (it returns a Promise)
-# and is awaited in the async request path; the result is cached.
 _jwks_url: str | None = None
 _jwks_data: dict[str, Any] | None = None
 _jwks_lock: asyncio.Lock | None = None
@@ -186,14 +179,7 @@ def _token_alg(token: str) -> str | None:
 
 async def _decode_token(token: str) -> dict:
     settings = get_settings()
-    # Supabase access tokens carry iss = <url>/auth/v1. Accept either the bare
-    # project URL or the /auth/v1 form so a missing/extra path never rejects a
-    # valid token. An explicit TEAMMATE_SUPABASE_JWT_ISSUER wins as-is.
     expected_issuer = settings.supabase_jwt_issuer or (settings.supabase_url or "").rstrip("/")
-    # HS256 fallback: only when HS256 is explicitly opted in (local dev) OR
-    # there is no JWKS configured at all (pure local). Without the opt-in, an
-    # HS256 token is not verified against the shared secret, so an asymmetric
-    # (JWKS) deployment rejects it and cannot be confused (R4).
     hs256_enabled = (settings.allow_hs256 or not settings.supabase_url) and bool(
         settings.supabase_jwt_secret
     )
@@ -206,10 +192,6 @@ async def _decode_token(token: str) -> dict:
             expected_issuer,
         )
 
-    # Asymmetric path: resolve the key by kid from the project JWKS and verify
-    # with the algorithm the key implies. The adapter awaits the JWKS fetch
-    # (the Workers fetch is a Promise) and caches it. _get_jwk_client is the
-    # seam the tests patch.
     signing_key = await _get_jwk_client().get_signing_key_from_jwt(token)
     return _decode_and_check_aud(
         token,
@@ -227,11 +209,6 @@ def _decode_and_check_aud(
     expected_audience: str,
     expected_issuer: str = "",
 ) -> dict:
-    # Decode without PyJWT's audience enforcement, then enforce the audience
-    # ourselves only when the token actually carries one. Supabase access
-    # tokens have aud="authenticated"; checking it rejects a token minted for a
-    # different audience. Tokens with no aud claim (e.g. older/local test
-    # tokens) are not rejected for that reason.
     payload = jwt.decode(
         token,
         key,
@@ -241,10 +218,6 @@ def _decode_and_check_aud(
     aud = payload.get("aud")
     if expected_audience and aud is not None and aud != expected_audience:
         raise jwt.InvalidAudienceError(f"Invalid audience: {aud!r}")
-    # O4: enforce the issuer. Accept the bare project URL or the /auth/v1 form,
-    # so a valid token is never rejected for a path difference. A foreign
-    # issuer is still rejected so a token minted by another authority can't
-    # be accepted.
     if expected_issuer:
         iss = payload.get("iss")
         variants = {expected_issuer, expected_issuer.rstrip("/") + "/auth/v1"}
@@ -254,7 +227,6 @@ def _decode_and_check_aud(
 
 
 async def _verify_token(token: str) -> uuid.UUID:
-    # Caller must have awaited _ensure_jwks() so the cache is populated.
     try:
         payload = await _decode_token(token)
     except jwt.ExpiredSignatureError:
@@ -263,18 +235,12 @@ async def _verify_token(token: str) -> uuid.UUID:
             detail="Token expired.",
         ) from None
     except jwt.PyJWTError:
-        # Malformed/expired/invalid signature/audience/kid. Generic detail so
-        # exception internals are not leaked (R6); log the real cause server-side.
         log.warning("JWT verification failed", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token.",
         ) from None
     except Exception as exc:
-        # No JWKS URL configured, the JWKS endpoint is unreachable, or it
-        # returned a malformed body. Treat as unverifiable -> 401 rather than
-        # a 500 that leaks internals (R5/R6). A real deployment error is logged
-        # and will 401 consistently until fixed.
         log.warning("JWT verification unavailable: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
