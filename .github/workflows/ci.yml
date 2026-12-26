@@ -4,15 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Manual re-run, so a green-on-main check can be re-triggered without a
-  # no-op commit (e.g. to confirm the web-e2e retry helper + canary).
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Do not cancel an in-progress run: a manual dispatch or a rapid follow-up
-  # must not cancel the automatic push run that is mid-flight (that produced
-  # the spurious "cancelled" checks on main). Queuing is cheap here.
   cancel-in-progress: false
 
 env:
@@ -113,13 +108,6 @@ jobs:
         with:
           version: 3.5.0
 
-      # Supabase's default host ports (54320-54329) sit inside Linux's
-      # ephemeral range (32768-60999). An outbound socket can take 54322
-      # while `supabase start` pulls images, and docker-proxy's bind then
-      # fails with "address already in use". Reserving the range stops the
-      # kernel from handing it out; `ss -K` reclaims a socket that was
-      # established before this step ran. Clearing stale containers also
-      # keeps the step idempotent after a cancelled run.
       - name: Reserve Supabase host ports
         run: |
           sudo sysctl -qw net.ipv4.ip_local_reserved_ports=54320-54329
@@ -133,8 +121,6 @@ jobs:
           done
           docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
 
-      # Tests only read Postgres. Skipping the rest avoids the GitHub
-      # registry pull rate limit and the 54324 host port binding.
       - name: Start local Supabase
         run: |
           for attempt in 1 2 3; do
@@ -160,10 +146,6 @@ jobs:
         run: uv run mypy server tests
 
   api-perf:
-    # Non-blocking perf signal for the direct uvicorn deployment. Runs the load
-    # harness against a seeded database and reports p95/throughput; it does not
-    # fail the build, because timings on shared runners drift and a hard gate
-    # would be flaky. The numbers are a trend signal, reviewed manually.
     name: Perf (non-blocking)
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -207,8 +189,6 @@ jobs:
           done
           exit 1
 
-      # k6 drives the harness load. Install from the upstream release asset so
-      # the version is explicit and not dependent on a package mirror.
       - name: Install k6
         run: |
           curl -sL https://github.com/grafana/k6/releases/download/v0.55.0/k6-v0.55.0-linux-amd64.tar.gz -o /tmp/k6.tar.gz
@@ -244,9 +224,6 @@ jobs:
             --json-out "$RUNNER_TEMP/perf.json" \
             2>&1 | tee "$RUNNER_TEMP/perf-harness.log"
 
-      # Record the run as a trend artifact and surface a table in the step
-      # summary. The JSON is the machine-readable trend point; the summary
-      # makes it visible without downloading the artifact.
       - name: Record perf trend
         if: always()
         run: |
@@ -299,13 +276,6 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
-      # Supabase's default host ports (54320-54329) sit inside Linux's
-      # ephemeral range (32768-60999). An outbound socket can take 54322
-      # while `supabase start` pulls images, and docker-proxy's bind then
-      # fails with "address already in use". Reserving the range stops the
-      # kernel from handing it out; `ss -K` reclaims a socket that was
-      # established before this step ran. Clearing stale containers also
-      # keeps the step idempotent after a cancelled run.
       - name: Reserve Supabase host ports
         run: |
           sudo sysctl -qw net.ipv4.ip_local_reserved_ports=54320-54329
@@ -319,8 +289,6 @@ jobs:
           done
           docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
 
-      # Migrations reference the auth schema, which only exists inside Supabase.
-      # Applying them against a plain Postgres fails on the first foreign key.
       - name: Start local Supabase
         run: |
           for attempt in 1 2 3; do
@@ -334,11 +302,6 @@ jobs:
             docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
           done
           exit 1
-      # `supabase db reset` drops the local database and rebuilds it from the
-      # migrations directory, which is exactly the deploy path this job exists to
-      # verify. It takes no --db-url; it reads the config written by `supabase
-      # start`. It also clears the reused volume, which is what makes a rerun
-      # idempotent instead of failing on "relation already exists".
       - name: Apply migrations against a clean database
         run: supabase db reset --debug
 
@@ -360,13 +323,6 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
-      # Supabase's default host ports (54320-54329) sit inside Linux's
-      # ephemeral range (32768-60999). An outbound socket can take 54322
-      # while `supabase start` pulls images, and docker-proxy's bind then
-      # fails with "address already in use". Reserving the range stops the
-      # kernel from handing it out; `ss -K` reclaims a socket that was
-      # established before this step ran. Clearing stale containers also
-      # keeps the step idempotent after a cancelled run.
       - name: Reserve Supabase host ports
         run: |
           sudo sysctl -qw net.ipv4.ip_local_reserved_ports=54320-54329
@@ -380,8 +336,6 @@ jobs:
           done
           docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
 
-      # mailpit is the only excluded service. It binds host port 54324, which
-      # is what collided on the runner, and no contract in this repo reads it.
       - name: Start local Supabase
         run: |
           for attempt in 1 2 3; do
@@ -396,9 +350,6 @@ jobs:
           done
           exit 1
       - name: Apply migrations
-        # policies.sql asserts the shipped schema (e.g. migration 006's presence
-        # write policy), so ensure the local DB is on the latest migrations
-        # before running it.
         run: supabase db push --local --include-all
 
       - name: Assert hardened security objects
@@ -419,11 +370,6 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/policies.sql
-      # The workspace switcher embeds `workspaces` into its `workspace_members`
-      # query. PostgREST resolves that embed through the foreign key, so this
-      # asserts the relationship the UI depends on actually exists, which the
-      # string-matching unit guard cannot prove. The malformed spelling must
-      # 400 with PGRST200 while the correct one returns 200.
       - name: Assert workspace embed resolves through the foreign key
         run: |
           eval "$(supabase status -o env | grep -E '^(ANON_KEY|API_URL)=')"
@@ -441,8 +387,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # A shallow clone of depth 2 is enough to diff the PR head against
-          # its base, and avoids the action's default full-history behavior.
           fetch-depth: 2
 
       - name: Install gitleaks
@@ -451,9 +395,6 @@ jobs:
           curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" | tar -xz -C /usr/local/bin gitleaks
           gitleaks version
 
-      # Called directly rather than through the gitleaks action, which treats
-      # gitleaks exit code 2 as an action error. Exit 2 means "invalid commit
-      # range", and it fires on any PR whose base commit has no parent.
       - name: Gitleaks
         run: |
           gitleaks detect --redact -v --exit-code 1 --log-opts=--no-merges --report-path results.sarif --report-format sarif 2>&1 | tee gitleaks.log
@@ -463,8 +404,6 @@ jobs:
             exit 1
           fi
 
-  # Catches the class of defect that only a real deploy surfaces: a config
-  # file naming an entrypoint or path that does not exist in the tree.
   deploy-path-check:
     name: Deploy path check
     runs-on: ubuntu-latest
@@ -512,11 +451,6 @@ jobs:
       - name: Verify documented paths exist
         run: python3 scripts/check_doc_refs.py
 
-  # Browser e2e for the offline queue. This needs the full local Supabase
-  # stack (auth + realtime + Postgres) because the web client talks to it
-  # directly and the demo board is a seeded row. It is deliberately a
-  # separate job: it is the slowest and the only one that boots Docker
-  # images beyond what the API tests need.
   web-e2e:
     name: E2E (web, offline queue)
     runs-on: ubuntu-latest
@@ -542,9 +476,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Supabase host ports collide with Linux's ephemeral range, exactly as
-      # in the API jobs. Reserve it and reclaim before start so the run is
-      # idempotent after a cancelled attempt.
       - name: Reserve Supabase host ports
         run: |
           sudo sysctl -qw net.ipv4.ip_local_reserved_ports=54320-54329
@@ -558,24 +489,13 @@ jobs:
           done
           docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
 
-      # mailpit is excluded: it binds 54324, the port that collided on the
-      # runner, and the web client does not read it. The demo sign-in is a
-      # seeded shortcut, not a magic link, so no mail service is needed.
       - name: Start local Supabase
-        # Retry the (image-pulling) start through the shared helper, which
-        # backs off with jitter and reclaims stale containers between tries,
-        # so a throttled registry pull does not fail the job on the first try.
         run: |
           bash scripts/web-e2e-retry.sh 6 '
             for port in $(seq 54320 54329); do sudo ss -K "sport = :$port" 2>/dev/null || true; done
             docker ps -aq --filter "name=supabase_" | xargs -r docker rm -f
           ' 'supabase start --exclude mailpit'
 
-      # Point the web app at the local Supabase and the local API. .env.local
-      # is gitignored, so it is generated here from the running stack. Since
-      # the web was rewired to route data through the FastAPI backend, the e2e
-      # must also run the API on localhost:8787 (NEXT_PUBLIC_API_URL) or the
-      # board cannot load and the "Synced" state never appears.
       - name: Point web at local Supabase
         run: |
           eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
@@ -589,36 +509,9 @@ jobs:
       - name: Install browser
         run: pnpm --filter @teammate/web exec playwright install --with-deps chromium
 
-      # Start the dev server and run the suite in one step so the background
-      # server and the tests share a guaranteed-lived shell. Waiting on a
-      # readiness probe (not a sleep) keeps startup fast without flake. This
-      # avoids Playwright managing the port, whose "already used" probe is
-      # unreliable on warm runners.
-      # Retries absorb cold-start flake; these specs assert queue and realtime
-      # behavior, not timing, so a retry is safe. The drop gate is proven by
-      # the unit test, not here, because the watcher does not tick the drop
-      # path offline. The collaborative smoke uses the seeded demo shortcut,
-      # so no mail catcher or OTP is needed.
-      # The dev server and the suite run in one step so the background server
-      # and the tests share a guaranteed-lived shell, and the server is waited
-      # on by a readiness probe rather than a sleep.
-      #
-      # Outer retry: a Docker registry rate limit can also bite mid-pipeline
-      # (e.g. a pull the start step did not cover, or a transient registry
-      # 5xx). If the step fails, reclaim the stack and try once more, so a
-      # throttled registry does not fail the job. The specs assert queue and
-      # realtime behavior, not timing, so re-running them is safe; the drop
-      # gate remains proven by the unit test, not here.
-      # Canary: prove the shared retry helper recovers from a real HTTP 429 in
-      # the runner, so the retry logic cannot silently regress (e.g. backoff
-      # removed) and make web-e2e flaky again. Runs scripts/canary-retry.sh,
-      # which drives the helper against a throwaway 429-then-200 registry.
       - name: Canary - retry recovers under real 429
         run: bash scripts/canary-retry.sh
 
-      # Start the FastAPI backend on :8787 against the local Supabase (the same
-      # stack the api-test job uses). The web now routes data through it, so it
-      # must be up and healthy before the e2e drives the board.
       - name: Start local API on :8787
         working-directory: apps/api
         env:
@@ -628,12 +521,7 @@ jobs:
           TEAMMATE_ALLOW_HS256: "1"
         run: |
           uv sync --frozen
-          # Install uvicorn into the venv and launch it directly, not through
-          # `uv run`: the long-lived background process must not hold the uv
-          # cache lock, or the setup-uv post-job cache prune times out.
           uv pip install --python .venv/bin/python uvicorn
-          # Keep the API alive for the whole job (the web e2e step drives the
-          # board through it). No trap-kill: it must outlive this step.
           setsid nohup .venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port 8787 > /tmp/api-e2e.log 2>&1 < /dev/null &
           for i in $(seq 1 60); do
             if curl -sf -o /dev/null http://127.0.0.1:8787/health; then
@@ -645,9 +533,6 @@ jobs:
           echo "::error::api did not become ready"; tail -50 /tmp/api-e2e.log; exit 1
 
       - name: Run web e2e
-        # Retry the whole run (dev server + both specs) through the shared
-        # helper, reclaiming the stack between attempts, so a registry rate
-        # limit or transient failure mid-pipeline does not fail the job.
         run: |
           bash scripts/web-e2e-retry.sh 3 '
             for port in $(seq 54320 54329); do sudo ss -K "sport = :$port" 2>/dev/null || true; done
@@ -655,7 +540,6 @@ jobs:
           ' '
             pnpm --filter @teammate/web exec next dev -p 3000 > /tmp/web-e2e.log 2>&1 &
             SERVER_PID=$!
-            # shellcheck disable=SC2064
             trap "kill $SERVER_PID 2>/dev/null || true" EXIT
             for i in $(seq 1 90); do
               if curl -sf -o /dev/null http://localhost:3000/sign-in; then
@@ -675,20 +559,12 @@ jobs:
             trap - EXIT
             exit $status
           '
-  # Deploy the API Worker to Cloudflare on main (not on PRs). Uses pywrango,
-  # which vendors the pinned Python deps (including workers-runtime-sdk, the
-  # package that provides the `workers.asgi` entrypoint) into the Pyodide
-  # build, so the deployed bundle cannot ship an incomplete `workers`.
-  # Requires repo secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
-  # TEAMMATE_SUPABASE_URL, TEAMMATE_DATABASE_URL.
   deploy-worker:
     name: Deploy (api worker)
     runs-on: ubuntu-latest
     if: |
       github.event_name == 'push' && github.ref == 'refs/heads/main' ||
       github.event_name == 'workflow_dispatch'
-    # Job-level so pywrango's internal `wrangler` (in the deploy step and any
-    # subprocess) inherits the Cloudflare credentials.
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -707,9 +583,6 @@ jobs:
         working-directory: apps/api
         run: uv sync --frozen
 
-      # The Worker needs a real Hyperdrive config. Until one is created and its
-      # ID is written into wrangler.jsonc, skip the deploy so main stays green;
-      # the job announces why.
       - name: Check Hyperdrive configured
         id: hyperdrive
         working-directory: apps/api
@@ -721,8 +594,6 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Set/refresh the Worker secrets from repo secrets so a fresh deploy is
-      # reproducible. The Worker reads TEAMMATE_* (see apps/api config prefix).
       - name: Set Worker secrets
         if: steps.hyperdrive.outputs.configured == 'true'
         working-directory: apps/api
@@ -745,10 +616,6 @@ jobs:
         run: |
           set -euo pipefail
           uv run pywrangler sync
-          # Wrango bundles the whole app dir, dragging in the .venv/ and
-          # .venv-workers build venvs (tens of MB) alongside the real deps in
-          # python_modules/. Strip them so the bundle stays under the size
-          # limit; pywrango already installed the deps into python_modules/.
           rm -rf .venv .venv-workers
           npx --yes wrangler deploy
 
@@ -764,7 +631,6 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
-          # Fail the job if the config is not terraform-fmt clean.
           terraform_wrapper: false
 
       - name: terraform fmt
@@ -774,6 +640,4 @@ jobs:
         run: terraform init -backend=false
 
       - name: terraform validate
-        # No credentials needed: validate checks provider schema and internal
-        # consistency, not the live account.
         run: terraform validate -no-color
