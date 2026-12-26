@@ -8,11 +8,7 @@ export interface Call {
 
 export type FakeApi = ApiClient & { calls: Call[] };
 
-/**
- * A minimal fake ApiClient that records calls and returns canned responses,
- * so repository tests assert the HTTP contract (path, method, body) without
- * a live backend.
- */
+
 export function fakeApi(handler: (call: Call) => unknown): FakeApi {
   const calls: Call[] = [];
   const record = (method: string, path: string, body?: unknown): Promise<unknown> => {
