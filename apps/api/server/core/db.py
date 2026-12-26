@@ -46,8 +46,6 @@ from fastapi import Request
 
 from .config import get_settings
 
-# asyncpg positional placeholders ($1, $2, ...) are used verbatim; pg8000 is
-# switched to numeric paramstyle so they bind by number, like asyncpg.
 
 
 def _dicts(description: Any, rows: Iterable[tuple]) -> list[dict[str, Any]]:
@@ -68,14 +66,10 @@ def _is_write(query: str) -> bool:
     stripped = query.lstrip()
     if not stripped:
         return False
-    # Walk past a leading WITH and any CTE definitions (name AS (...)) to the
-    # main statement keyword, tracking balanced parentheses so we stop at the
-    # main statement rather than inside a CTE body.
     kw = stripped
     if kw.split(None, 1)[0].upper() == "WITH":
         is_write, kw = _skip_with_ctes(stripped)
         if is_write:
-            # A data-modifying CTE (INSERT/UPDATE/DELETE inside WITH) writes.
             return True
     first = kw.split(None, 1)[0].upper() if kw.split() else ""
     return first in _WRITE_KEYWORDS
@@ -91,19 +85,15 @@ def _skip_with_ctes(query: str) -> tuple[bool, str]:
     rest = query.strip()
     if not rest.upper().startswith("WITH"):
         return False, query
-    rest = rest[4:]  # drop WITH
-    # Skip CTE definitions: [RECURSIVE ]name [(cols)] AS ( ... ), repeatedly.
+    rest = rest[4:]
     while True:
         rest = rest.lstrip()
         if rest.upper().startswith("RECURSIVE"):
             rest = rest[9:].lstrip()
-        # optional CTE name (and column list)
         m = re.match(r"([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:\([^)]*\))?\s*AS\s*", rest, re.IGNORECASE)
         if not m:
-            # Not a CTE definition; the remainder is the main statement.
             return False, rest
         rest = rest[m.end() :]
-        # Skip the balanced parenthesized body, checking if it modifies data.
         if not rest.startswith("("):
             return False, rest
         depth = 0
@@ -128,7 +118,6 @@ def _skip_with_ctes(query: str) -> tuple[bool, str]:
         return modifies, rest
 
 
-# --- pg8000 error aliases, mirroring the asyncpg names the routers catch ---
 
 
 class DataError(pg8000.DatabaseError):
@@ -155,9 +144,6 @@ class LastOwnerViolationError(PostgresError):
     """Last-owner invariant violated (SQLSTATE 23514); mapped to 409."""
 
 
-# SQLSTATE -> alias. 42501/42502 are privilege denials (RLS / role grants);
-# 22P02/22001 are malformed input (bad uuid / truncation) -> DataError.
-# 23514 is the membership trigger's last-owner invariant.
 _PGERROR_ALIASES: dict[str, type[BaseException]] = {
     "22P02": DataError,
     "22001": DataError,
@@ -322,8 +308,6 @@ async def _connect(request: Request) -> pg8000.Connection:
     env = request.scope.get("env")
     hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
     if hyperdrive is not None:
-        # Cloudflare Hyperdrive supplies pooled connection parameters. The
-        # handshake is synchronous pg8000 I/O, so run it off the event loop.
         conn = await asyncio.to_thread(
             pg8000.connect,
             user=hyperdrive.user,
@@ -334,7 +318,6 @@ async def _connect(request: Request) -> pg8000.Connection:
         )
         _use_numeric(conn)
         return conn
-    # Local/dev: direct connection (no Hyperdrive binding).
     if not settings.database_url:
         raise RuntimeError("database is not configured (no HYPERDRIVE, no TEAMMATE_DATABASE_URL)")
     return await asyncio.to_thread(_parse_direct_url, settings.database_url)
@@ -365,9 +348,6 @@ def _parse_direct_url(url: str) -> pg8000.Connection:
 
     p = urlparse(url)
     host = p.hostname or "127.0.0.1"
-    # O5: enforce TLS with certificate verification for remote hosts by default;
-    # an explicit ?sslmode=disable opts out, and loopback stays plain for local
-    # dev. pg8000 takes an ssl_context (it has no sslmode kwarg).
     from urllib.parse import parse_qs
 
     sslmode = (parse_qs(p.query).get("sslmode") or [""])[0].lower()
@@ -401,16 +381,8 @@ def open_conn(url: str, *, autocommit: bool = False) -> _Conn:
 
 _direct_pool: asyncio.Queue[_Conn] | None = None
 _pool_lock = asyncio.Lock()
-# Per-worker direct-pool size. Keep workers * _POOL_SIZE below Postgres'
-# max_connections (100 here), so the default stays safe for a few worker
-# processes; lower TEAMMATE_DB_POOL_SIZE if you run more workers.
 _POOL_SIZE = max(1, int(os.getenv("TEAMMATE_DB_POOL_SIZE", "24")))
 
-# Caps simultaneous open connections per worker (not just idle retention).
-# Without it, _acquire_direct opened a new connection whenever the idle queue
-# was empty, so a burst could open up to N connections and approach
-# Postgres max_connections (100) across workers. Waiting for a slot keeps
-# simultaneous connections <= _POOL_SIZE; bursts queue briefly instead.
 _connection_slots: asyncio.Semaphore | None = None
 
 
@@ -478,7 +450,6 @@ async def _acquire_direct() -> _Conn:
         conn.reset_writes()
         return conn
     except BaseException:
-        # Failed before producing a usable connection: give the slot back.
         slots.release()
         raise
 
@@ -561,12 +532,6 @@ async def set_user(conn: _Executable, user_id: str) -> None:
     reset before a pooled connection is reused, and Worker connections are
     closed after the request.
     """
-    # Set both the singular and the full-claim forms of the JWT subject so
-    # `auth.uid()` and policies that read `request.jwt.claims` agree. Some
-    # Supabase setups resolve `auth.uid()` from the JSON `claims` GUC rather
-    # than `request.jwt.claim.sub`; setting only the singular form can leave
-    # an INSERT policy like `created_by = auth.uid()` evaluating against a
-    # different/empty value under RLS.
     await conn.execute(
         "SELECT set_config('role', 'authenticated', false),"
         " set_config('request.jwt.claim.sub', $1, false),"
