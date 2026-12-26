@@ -14,6 +14,19 @@ type Phase =
 
 const RED = "#b3261e";
 
+function authErrorMessage(code: string | null): string | null {
+  if (!code) {
+    return null;
+  }
+  if (code === "demo_unavailable") {
+    return "Demo access is not available right now. Use the email link instead.";
+  }
+  if (code === "demo_failed") {
+    return "Demo sign-in did not work. Try again or use the email link.";
+  }
+  return "That sign-in link did not work. Request a new one.";
+}
+
 export default function SignInPage() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") ?? "/";
@@ -23,7 +36,7 @@ export default function SignInPage() {
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState("");
 
-  const linkError = searchParams.get("error");
+  const errorMessage = authErrorMessage(searchParams.get("error"));
 
   async function sendLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,13 +142,13 @@ export default function SignInPage() {
                 We email you a link that signs you in. No password to remember.
               </p>
 
-              {linkError ? (
+              {errorMessage ? (
                 <p
                   role="alert"
                   aria-live="assertive"
                   className="mt-5 border-l-2 border-[var(--color-error)] bg-[#fbf1ef] px-3.5 py-2.5 text-[13px] leading-[1.5] font-medium text-[var(--color-error)]"
                 >
-                  That sign-in link did not work. Request a new one.
+                  {errorMessage}
                 </p>
               ) : null}
 
@@ -175,8 +188,14 @@ export default function SignInPage() {
               </form>
 
               <div className="mt-8 border-t border-[#e6e2da] pt-6">
-                <p className="text-[12.5px] leading-[1.5] text-[#8f8b84]">
-                  Sign in with the email link. Demo access is local-only.
+                <form action="/auth/demo" method="post">
+                  <input type="hidden" name="next" value={nextPath} />
+                  <button type="submit" className={quiet}>
+                    Try the demo board
+                  </button>
+                </form>
+                <p className="mt-3 text-[12.5px] leading-[1.5] text-[#8f8b84]">
+                  Explore the seeded board with sample cards. No account needed.
                 </p>
               </div>
 

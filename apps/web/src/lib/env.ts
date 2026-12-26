@@ -10,7 +10,13 @@ function assertNoPublicSecret(source: Record<string, string | undefined>): void 
     if (!key.startsWith("NEXT_PUBLIC_")) {
       continue;
     }
-    if (key.includes("SERVICE_ROLE") || key.includes("SECRET") || key.includes("PRIVATE")) {
+    if (
+      key.includes("SERVICE_ROLE") ||
+      key.includes("SECRET") ||
+      key.includes("PRIVATE") ||
+      key.includes("PASSWORD") ||
+      key.includes("DEMO_EMAIL")
+    ) {
       throw new Error(
         `Refusing to expose ${key}: a secret must never carry the NEXT_PUBLIC_ prefix. ` +
           `The service-role key bypasses all RLS policies.`,

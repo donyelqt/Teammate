@@ -152,7 +152,7 @@ Authorization is enforced in Postgres RLS, not in application routing. A client-
 
 | Target | Artifact | Notes |
 |---|---|---|
-| Vercel | `apps/web` | Root directory `apps/web`. Env: Supabase URL, anon key, Worker URL |
+| Vercel | `apps/web` | Root directory `apps/web`. Env: Supabase URL, anon key, Worker URL, server-only demo credentials |
 | Cloudflare Workers | `apps/api` | `uv run pywrangler deploy`. `wrangler.jsonc` with `python_workers` flag |
 | Cloudflare | DNS, WAF, cache, rate limits | Terraform, `infra/terraform` |
 | Hyperdrive | pooled Postgres connection | Binds to the Worker as `HYPERDRIVE` |

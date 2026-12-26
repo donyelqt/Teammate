@@ -1,16 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { safeNextPath } from "@/lib/auth/safeNextPath";
 import { createClient } from "@/lib/supabase/server";
-
-function isSafeNextPath(next: string | null): next is string {
-  return next !== null && next.startsWith("/") && !next.startsWith("//");
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const nextParam = searchParams.get("next");
-  const next = isSafeNextPath(nextParam) ? nextParam : "/";
+  const next = safeNextPath(nextParam);
 
   if (!code) {
     return redirectToSignIn(origin, next, "missing_code");
@@ -20,7 +17,7 @@ export async function GET(request: NextRequest) {
   const { error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
-    return redirectToSignIn(origin, next, error.message);
+    return redirectToSignIn(origin, next, "link_failed");
   }
 
   const response = NextResponse.redirect(new URL(next, origin));

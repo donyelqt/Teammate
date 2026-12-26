@@ -27,11 +27,15 @@ describe("sign-in page", () => {
     expect(source).toContain("/auth/callback");
   });
 
-  it("does not ship a demo password or board shortcut", () => {
-    expect(source).not.toContain("Try the demo board");
+  it("posts demo access to the server without shipping credentials", () => {
+    expect(source).toContain('action="/auth/demo"');
+    expect(source).toContain('method="post"');
+    expect(source).toContain("Try the demo board");
     expect(source).not.toContain("signInWithPassword");
     expect(source).not.toContain("developer@teammate.local");
-    expect(source).toContain("Demo access is local-only");
+    expect(source).not.toContain("local-dev-password");
+    expect(source).not.toContain("SUPABASE_DEMO_");
+    expect(source).not.toContain("Demo access is local-only");
     expect(source).toContain("Create a workspace after you sign in");
   });
 
