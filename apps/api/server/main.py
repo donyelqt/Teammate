@@ -57,10 +57,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(RequestEnvMiddleware)
-# Stamp a request id onto every log record for the request.
 app.add_middleware(RequestIDMiddleware)
-# Outermost: answer browser preflights before request env/db work, and add CORS
-# headers to every response (including errors) for allowed origins.
 app.add_middleware(CORSMiddleware)
 
 app.include_router(boards.router, prefix="/api/v1", tags=["boards"])
