@@ -29,8 +29,6 @@ DB_URL = os.environ.get(
     "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
 )
 
-# These tests drive the app's own pool rather than overriding the dependency,
-# so the settings the app reads must resolve to the same database.
 os.environ["TEAMMATE_DATABASE_URL"] = DB_URL
 
 OWNER = uuid.UUID("531eadaa-47b5-4b1e-9d77-30568165b879")
@@ -207,8 +205,6 @@ async def test_card_routes_serve_uuid_arrays() -> None:
             assert empty.status_code == 200, empty.text
             assert empty.json()["assignee_ids"] == [str(OWNER)]
 
-            # The claim must not leak between requests, or a different
-            # principal would see this owner's boards.
             outsider = await client.get("/api/v1/boards", headers=headers)
             assert outsider.status_code == 200, outsider.text
             assert outsider.json() == []
