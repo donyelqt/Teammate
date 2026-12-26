@@ -94,8 +94,6 @@ export function usePresence(
           filter: "board_id=eq." + boardId,
         },
         (payload: unknown) => {
-          // In-flight deliveries still land after cleanup removes the
-          // channel, so the flag is what actually stops the state update.
           if (!active) return;
           const event = payload as {
             eventType?: string;
@@ -129,8 +127,6 @@ export function usePresence(
   useEffect(() => {
     let active = true;
     const prune = () => {
-      // The interval can fire after unmount, and the state update would land
-      // on an unmounted component.
       if (!active) return;
       const cutoff = Date.now() - ttlMs;
       setPresenceByCard((prev) => prunePresence(prev, cutoff));
@@ -142,8 +138,6 @@ export function usePresence(
     };
   }, [ttlMs]);
 
-  // Keep the latest card list in a ref so the interval stays stable on
-  // intervalMs but still prunes against the current cards on every tick.
   const cardIdsRef = useRef(cardIds);
   cardIdsRef.current = cardIds;
 
@@ -186,8 +180,6 @@ export function usePresence(
     if (repo && session) {
       void repo.delete(cardId, session).catch(() => {});
     }
-    // Remove only this session's row. Another editor on the same card keeps
-    // editing, and its presence must stay on screen.
     if (userId && session) {
       setPresenceByCard((prev) =>
         removePresence(prev, cardId, userId, session),
@@ -195,7 +187,6 @@ export function usePresence(
     }
   };
 
-  // Cleanup on unmount: delete our session's rows, unsubscribe
   useEffect(() => {
     const editing = editingRef.current;
     return () => {
