@@ -1,5 +1,3 @@
--- Supabase tracks applied migrations, but the CI service container can outlive
--- a run, so this stays re-runnable. Postgres has no `create type if not exists`.
 do $$
 begin
   if not exists (
@@ -128,9 +126,6 @@ create trigger cards_set_updated_at
 before update on cards
 for each row execute function set_updated_at();
 
--- Bound only to the cards table. Writing branches for tables this function
--- is never attached to does not compile, because `new` has no fields from those
--- rows. Keep this function to the one record shape it is triggered with.
 create or replace function log_activity()
 returns trigger
 language plpgsql
@@ -195,11 +190,6 @@ security definer
 set search_path = public
 as $$
 begin
-  -- Ranks rows by position, breaking ties in favour of the row that triggered
-  -- the compaction, then created_at. A row moved into an occupied slot takes
-  -- that slot rather than sorting behind it, which is the behaviour a drag
-  -- implies. Ranking by created_at alone handed the slot to whichever row was
-  -- older and stranded the card the user moved.
   execute format(
     'with ranked as (
        select id, row_number() over (
@@ -230,8 +220,6 @@ declare
   old_val uuid;
   anchor_id uuid;
 begin
-  -- The compaction UPDATE writes to the same table this trigger fires on, so it
-  -- re-fires this function. Only the outermost invocation does the work.
   if pg_trigger_depth() > 1 then
     if tg_op = 'DELETE' then
       return old;
@@ -239,7 +227,6 @@ begin
     return new;
   end if;
 
-  -- Identify the parent column for this table.
   if tg_table_name = 'boards' then
     parent_col := 'workspace_id';
   elsif tg_table_name = 'lists' then
@@ -248,9 +235,6 @@ begin
     parent_col := 'list_id';
   end if;
 
-  -- `new` is not available on a DELETE trigger, so both parents come from the
-  -- transition variables. Reading only new made the delete path silently compact
-  -- nothing and left gaps behind.
   if tg_op = 'DELETE' then
     if tg_table_name = 'boards' then
       parent_val := old.workspace_id;
@@ -275,17 +259,12 @@ begin
     anchor_id := new.id;
   end if;
 
-  -- Compact the parent the row now belongs to.
   perform compact_positions(tg_table_name, parent_col, parent_val, anchor_id);
 
-  -- Compact the parent the row came from, if it moved. Without this the source
-  -- list keeps a gap where the moved row used to sit.
   if tg_op = 'UPDATE' and old_val is distinct from parent_val then
     perform compact_positions(tg_table_name, parent_col, old_val, anchor_id);
   end if;
 
-  -- A DELETE trigger has no `new` row to return, and PostgreSQL rejects
-  -- `return new` on delete.
   if tg_op = 'DELETE' then
     return old;
   end if;
