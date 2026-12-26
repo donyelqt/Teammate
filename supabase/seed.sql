@@ -1,17 +1,3 @@
--- Local development seed.
---
--- Creates one user with a workspace, so the app has something to sign into and
--- the membership query has a row to find. Applied only by `supabase db reset`
--- against the local stack.
---
--- Ids are deliberately outside the ranges used by `tests/policies.sql`. Both run
--- against the same database after a reset, and sharing a primary key makes the
--- policy suite fail with "duplicate key value violates unique constraint"
--- before it asserts anything.
---
--- The `identities` row is not optional. GoTrue resolves a password login through
--- it, so a seed that inserts only into `auth.users` signs in with a 500 rather
--- than a session. That failure reads as a password bug and is not.
 
 do $$
 declare
@@ -19,18 +5,12 @@ declare
   seed_workspace uuid := 'bbbbbbbb-9999-9999-9999-999999999999';
   existing_user uuid;
 begin
-  -- The address may already be taken, from an earlier reset or from a user
-  -- created through the admin API. Reuse that user rather than failing on the
-  -- partial unique index over email, which is a different constraint from the
-  -- primary key and needs its own lookup.
   select id into existing_user
   from auth.users
   where email = 'developer@teammate.local';
 
   if existing_user is not null then
     seed_user := existing_user;
-    -- Backfill display_name for users created before the seed carried it, so
-    -- the member directory never falls back to a bare uuid in the UI.
     update auth.users
     set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb)
           || '{"display_name":"Developer"}'::jsonb
@@ -53,9 +33,6 @@ begin
       'developer@teammate.local',
       crypt('local-dev-password', gen_salt('bf')),
       now(),
-      -- GoTrue scans these as strings; NULL here makes every password grant
-      -- against the seed user fail with a 500 ("converting NULL to string").
-      -- The auth flow itself writes empty strings, so the seed matches that.
       '', '',
       '', '',
       '', '',
@@ -99,9 +76,6 @@ begin
     'owner'
   ) on conflict (workspace_id, user_id) do nothing;
 
-  -- The demo sign-in lands the visitor straight on this board, so the id is
-  -- fixed and the sign-in page links to it. Ids stay inside the seed's
-  -- reserved pattern; the policy suite uses different ranges.
   insert into boards (id, workspace_id, name, created_by)
   values (
     'eeeeeeee-9999-9999-9999-999999999999',
