@@ -1,29 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-/**
- * Schema-level regression for the realtime presence bug.
- *
- * `card_presence` has no board_id column, but the subscription filters on it.
- * The server rejects a filter on a missing column, so no presence row reaches
- * any client. These tests guard the invariants the fix depends on:
- *
- *   1. board_id exists and equals the board of the row's card, and
- *   2. the repository's upsert repairs board_id on the update branch, because
- *      the repository only writes last_seen on conflict, and
- *   3. a client cannot write a board_id that disagrees with its card, and
- *   4. board_id follows the card when the card moves to another board.
- *
- * Both need the real database. Skipped when SUPABASE_URL is unset.
- *
- * No generated database types are checked in, so the select shapes below are
- * widened by hand rather than asserted against a schema type.
- */
-// Integration test against the local Supabase stack. The URL and key come
-// from the same validated contract the app uses; the demo credentials are
-// test-only and never ship to the browser. These reads are the one place the
-// lint rule is waived, because the rule guards the browser contract and this
-// file has no browser bundle.
 import { readPublicEnvSafe } from "../../src/lib/env";
 
 function readTestEnv(): { supabaseUrl: string; supabaseAnonKey: string } {
@@ -141,9 +118,6 @@ describeDb("card_presence board_id derivation", () => {
       });
     if (insertError) throw insertError;
 
-    // The trigger cannot recover this on insert alone. The repository's upsert
-    // writes only last_seen on conflict, so this is the branch that must be
-    // covered by the trigger's update clause.
     const { error: nullifyError } = await client
       .from("card_presence")
       .update({ board_id: null })
@@ -166,8 +140,6 @@ describeDb("card_presence board_id derivation", () => {
     const { client, cardId, boardId, userId } = await authenticatedClient();
     const editorSession = `test-${Date.now()}`;
 
-    // The card is on its own board. Claim a different one on write. The trigger
-    // must overwrite it with the card's real board.
     const { error: writeError } = await client
       .from("card_presence")
       .upsert(
@@ -194,14 +166,13 @@ describeDb("card_presence board_id derivation", () => {
 
     expect(await readBoardId(client, editorSession)).toBe(boardId);
 
-    // Move the card to another board the demo user can see.
     const { data: other } = await client
       .from("boards")
       .select("id")
       .neq("id", boardId)
       .limit(1)
       .single() as unknown as { data: { id: string } | null; error: unknown };
-    if (!other) return; // single-board workspace: nothing to move to
+    if (!other) return;
 
     const { error: moveError } = await client
       .from("cards")
