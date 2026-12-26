@@ -52,8 +52,6 @@ export function useCommentSync({
       const supabase = createClient();
       const repo = createCommentRepository(createAuthedApiClient(supabase));
       try {
-        // One request for the whole board: the API filters by the board's
-        // cards under RLS, so this replaces the per-card fan-out.
         const comments = await repo.listForBoard(boardId);
         dispatchComments({ type: "hydrate", cardIds, comments });
       } catch {}
@@ -88,8 +86,6 @@ export function useCommentSync({
         } else if (result.status === "permanent") {
           dispatchComments({ type: "remove", cardId, commentId });
         }
-        // transient-exhausted: keep the optimistic comment visible (unconfirmed)
-        // instead of silently deleting a comment the user never confirmed gone.
       });
     },
     [],
