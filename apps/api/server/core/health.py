@@ -45,7 +45,6 @@ async def _probe_realtime() -> str:
     try:
         supabase_url = get_settings().supabase_url
     except RuntimeError:
-        # No Supabase configured; realtime cannot be probed and is not claimed up.
         return "configured"
     if not supabase_url:
         return "configured"
@@ -61,19 +60,16 @@ async def _probe_realtime() -> str:
 async def health(request: Request, response: Response) -> dict:
     checks: dict[str, str] = {}
 
-    # database probe through the same connection path as real requests
     try:
         await ping_db(request)
         checks["database"] = "up"
     except Exception:
         checks["database"] = "down"
 
-    # realtime probe: reflect actual reachability, not a hardcoded "up"
     checks["realtime"] = await _probe_realtime()
 
     overall = "ok" if all(v in ("up", "configured") for v in checks.values()) else "down"
 
-    # docs/DEPLOYMENT.md promises 503 when a check is down.
     response.status_code = (
         status.HTTP_200_OK if overall == "ok" else status.HTTP_503_SERVICE_UNAVAILABLE
     )
