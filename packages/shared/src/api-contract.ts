@@ -1,15 +1,5 @@
 import { z } from "zod";
 
-/**
- * Wire shapes of the FastAPI backend (`apps/api/server/routers/*`), mirrored
- * here as the single source of truth for the web data layer. Every repository
- * validates its API responses against these schemas before mapping to domain
- * types, so the contract and the handlers cannot drift silently.
- *
- * The handlers return exactly these fields (see the `...Response` Pydantic
- * models); zod strips any extras a handler might later add, which keeps the
- * web contract strict about what the web actually consumes.
- */
 
 export const HealthResponseSchema = z.object({
   status: z.string(),
@@ -98,7 +88,6 @@ export const ApiErrorSchema = z.object({
 
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
-/** Generic paginated/list envelopes are arrays; these helpers keep call sites terse. */
 export const boardsResponseSchema = z.array(BoardResponseSchema);
 export const listsResponseSchema = z.array(ListResponseSchema);
 export const cardsResponseSchema = z.array(CardResponseSchema);
