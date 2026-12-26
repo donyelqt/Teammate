@@ -31,8 +31,6 @@ DB_URL = os.environ.get(
     "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
 )
 
-# These tests drive the app's own pool rather than overriding the dependency,
-# so the settings the app reads must resolve to the same database.
 os.environ["TEAMMATE_DATABASE_URL"] = DB_URL
 
 OWNER = uuid.UUID("531eadaa-47b5-4b1e-9d77-30568165b879")
@@ -64,8 +62,6 @@ async def _raw_connect() -> Conn:
 
 
 async def test_discard_pool_closes_direct_pool(monkeypatch) -> None:
-    # O8: _discard_pool must actually close the process-wide direct pool, not
-    # be a no-op. Assert it invokes close_db_pool (which drains _direct_pool).
     from server.core import db as db_module
 
     calls: list[str] = []
@@ -222,9 +218,6 @@ async def test_reset_clears_the_claim_for_the_next_request() -> None:
         await conn.execute("RESET ROLE")
         await conn.execute("SELECT set_config('request.jwt.claim.sub', NULL, false)")
         await conn.execute("SELECT set_config('request.jwt.claims', NULL, false)")
-        # The identity is what must go. The superuser still sees the row
-        # (RLS does not apply to it), which is exactly why the role has to be
-        # dropped rather than only the claim.
         assert await conn.fetchval("SELECT auth.uid()") is None
         assert await conn.fetchval("SELECT current_user") == "postgres"
     finally:
@@ -267,8 +260,6 @@ async def test_pool_keeps_principals_isolated_across_concurrent_requests() -> No
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://api.local"
         ) as client:
-            # Warm the pool before the concurrent burst so requests reuse warm
-            # connections and race for them.
             await call(client, owner_headers, expect=200)
             await call(client, outsider_headers, expect=404)
             await asyncio.gather(
@@ -319,8 +310,8 @@ async def test_direct_pool_caps_concurrent_connections(monkeypatch) -> None:
 
     import server.core.db as db_module
 
-    db_module._direct_pool = asyncio.Queue()  # empty pool
-    db_module._connection_slots = None  # fresh semaphore
+    db_module._direct_pool = asyncio.Queue()
+    db_module._connection_slots = None
 
     state = {"current": 0, "peak": 0}
     guard = threading.Lock()
@@ -341,15 +332,12 @@ async def test_direct_pool_caps_concurrent_connections(monkeypatch) -> None:
             return "OK"
 
     def fake_connect_direct() -> _FakePgConn:
-        # _connect_direct is sync (called via asyncio.to_thread), so the fake
-        # must be sync and return a ready connection object.
         return _FakePgConn()
 
     monkeypatch.setattr(db_module, "_connect_direct", fake_connect_direct)
 
     size = db_module._POOL_SIZE
     try:
-        # Fill the pool to capacity (opens `size` conns, exhausts the semaphore).
         held = await asyncio.gather(
             *(db_module._acquire_direct() for _ in range(size))
         )
@@ -357,15 +345,11 @@ async def test_direct_pool_caps_concurrent_connections(monkeypatch) -> None:
             f"expected {size} open conns when full, got {state['peak']}"
         )
 
-        # Attempt more acquires than there are slots. They must BLOCK (not open
-        # new conns) while the pool is full; the open count must not grow.
         extra = [db_module._acquire_direct() for _ in range(size * 2)]
         await asyncio.sleep(0.5)
         assert state["peak"] == size, (
             f"burst opened beyond cap: peak={state['peak']} size={size}"
         )
-        # Close the still-blocked coroutines (they never opened a conn) and
-        # release the held connections so the pool/semaphore is clean.
         for coro in extra:
             coro.close()
         for c in held:
