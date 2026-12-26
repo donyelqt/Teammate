@@ -60,7 +60,6 @@ def _close_pool_after_test() -> Generator[None]:
     longer runs, which is why pool tests reset the global themselves.
     """
     yield
-    # per-request connections: nothing to reset
 
 
 class _RealtimeStub:
@@ -98,12 +97,9 @@ async def _httpx_realtime_status(url: str) -> int:
 
 @pytest.fixture
 def realtime_stub(monkeypatch: pytest.MonkeyPatch) -> Iterator[_RealtimeStub]:
-    # The host test mocks the Worker js bridge, so exercise the probe with httpx.
     stub = _RealtimeStub()
     monkeypatch.setenv("TEAMMATE_SUPABASE_URL", stub.url)
     monkeypatch.setattr(health_module, "_fetch_realtime_status", _httpx_realtime_status)
-    # The health endpoint probes the real connection path, so point the app at
-    # the same test database the router fixtures use.
     monkeypatch.setenv(
         "TEAMMATE_DATABASE_URL",
         os.environ.get(
