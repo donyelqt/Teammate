@@ -73,9 +73,6 @@ vi.mock("@/lib/api/sessionClient", () => ({
   }),
 }));
 
-// NOTE: do not mock @/lib/cards/presenceRepository -- presencePayloadRow and
-// toCardPresence are pure helpers the hook uses to turn realtime payloads into
-// presence state, and we want them real here.
 
 import { pruneEditing, usePresence } from "./usePresence";
 
@@ -117,8 +114,6 @@ function emit(payload: unknown) {
   for (const handler of channelHandlers) handler(payload);
 }
 
-// The real presence repository calls putVoid(`/api/v1/presence/<cardId>`, body),
-// so extract the card id from the path to assert which cards were ticked.
 function tickedCardIds(): string[] {
   return putVoid.mock.calls.map(([path]) => {
     const match = /\/api\/v1\/presence\/([^/]+)$/.exec(String(path));
@@ -171,7 +166,6 @@ describe("usePresence channel subscription", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // Exactly one channel, named for the board, subscribed.
     expect(channelCalls).toHaveLength(1);
     expect(subscribeCalls).toEqual(["presence:" + BOARD]);
 
@@ -187,8 +181,6 @@ describe("usePresence channel subscription", () => {
       filter: "board_id=eq." + BOARD,
     });
 
-    // The postgres_changes handler is registered and functional (an INSERT
-    // lands in presenceByCard).
     expect(channelHandlers).toHaveLength(1);
   });
 });
@@ -201,7 +193,6 @@ describe("usePresence unmount cleanup", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // Edit a card so the unmount cleanup has a row to delete.
     act(() => {
       result.current.startEditing(A);
     });
@@ -209,10 +200,7 @@ describe("usePresence unmount cleanup", () => {
 
     unmount();
 
-    // The realtime channel is removed.
     expect(removedChannels).toEqual(["presence:" + BOARD]);
-    // The edited card's presence row is deleted on the way out (with whatever
-    // editor session the hook generated for this mount).
     expect(removePresenceRow).toHaveBeenCalledTimes(1);
     const deletedPath = removePresenceRow.mock.calls[0]?.[0];
     expect(String(deletedPath)).toMatch(
@@ -223,9 +211,8 @@ describe("usePresence unmount cleanup", () => {
 
 describe("usePresence presence TTL pruning", () => {
   it("removes entries older than the TTL cutoff while keeping fresh ones", async () => {
-    // Fixed clock so the cutoff is deterministic.
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-    const STALE = new Date(Date.now() - 60_000).toISOString(); // 60s old, ttl is 3s
+    const STALE = new Date(Date.now() - 60_000).toISOString();
 
     const { result, unmount } = setup([A, B], { ttlMs: 3000 });
 
@@ -233,7 +220,6 @@ describe("usePresence presence TTL pruning", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // Seed a stale row for A only.
     await act(async () => {
       emit({
         eventType: "INSERT",
@@ -247,15 +233,11 @@ describe("usePresence presence TTL pruning", () => {
     });
     expect(result.current.presenceByCard.has(A)).toBe(true);
 
-    // Advance past the prune interval (min(ttlMs, 60000) = 3000ms). The prune
-    // cutoff is now-3000ms, so A (60s old) is dropped.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3500);
     });
     expect(result.current.presenceByCard.has(A)).toBe(false);
 
-    // Insert a fresh row for B now (after the clock has advanced). It is within
-    // TTL, so the next prune tick must keep it.
     await act(async () => {
       emit({
         eventType: "INSERT",
@@ -279,18 +261,15 @@ describe("usePresence presence TTL pruning", () => {
   });
 
   it("does not prune before the prune interval elapses", async () => {
-    // Fixed clock so the cutoff is deterministic.
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-    const STALE = new Date(Date.now() - 60_000).toISOString(); // 60s old, ttl is 5s
+    const STALE = new Date(Date.now() - 60_000).toISOString();
 
-    // ttlMs = 5000 -> prune interval min(5000, 60000) = 5000ms.
     const { result, unmount } = setup([A], { ttlMs: 5000 });
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // Seed a stale row for A.
     await act(async () => {
       emit({
         eventType: "INSERT",
@@ -304,16 +283,13 @@ describe("usePresence presence TTL pruning", () => {
     });
     expect(result.current.presenceByCard.has(A)).toBe(true);
 
-    // Advance LESS than the prune interval (2000 < 5000). The prune must not
-    // have fired yet, so the stale row is still present.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(result.current.presenceByCard.has(A)).toBe(true);
 
-    // Advance past the interval; the prune fires and drops the stale row.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000); // total 6000 > 5000
+      await vi.advanceTimersByTimeAsync(4000);
     });
     expect(result.current.presenceByCard.has(A)).toBe(false);
 
@@ -393,7 +369,6 @@ describe("usePresence presence interval", () => {
   it("ticks against the latest card list after cards change without restarting the interval", async () => {
     const { result, rerender } = setup([A, B]);
 
-    // Populate the session/repo refs, then start editing both cards.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -402,11 +377,8 @@ describe("usePresence presence interval", () => {
       result.current.startEditing(B);
     });
 
-    // Clear the pre-change noise so we only assert post-change behavior.
     putVoid.mockClear();
 
-    // A leaves the board; B remains. intervalMs is unchanged, so the interval
-    // must NOT restart -- it must still read the current card list.
     rerender({ cardIds: [B], intervalMs: 1000 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2500);
@@ -414,9 +386,7 @@ describe("usePresence presence interval", () => {
 
     const upserted = tickedCardIds();
     expect(upserted.length).toBeGreaterThan(0);
-    // The remaining card B is tracked...
     expect(upserted).toContain(B);
-    // ...and the removed card A is not re-upserted after the change.
     expect(upserted.every((cardId) => cardId === B)).toBe(true);
   });
 
@@ -431,7 +401,6 @@ describe("usePresence presence interval", () => {
     });
     putVoid.mockClear();
 
-    // Same single card, new array identity, interval unchanged.
     rerender({ cardIds: [A], intervalMs: 1000 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2500);
@@ -443,9 +412,6 @@ describe("usePresence presence interval", () => {
   });
 
   it("restarts the interval when intervalMs changes", async () => {
-    // Start with a 1000ms interval, then switch to 3000ms. The old 1000ms
-    // interval must be cleared so no tick fires in the 1000-3000ms window after
-    // the change; the new 3000ms interval fires once after that.
     const { result, rerender } = setup([A], { intervalMs: 1000 });
 
     await act(async () => {
@@ -456,19 +422,15 @@ describe("usePresence presence interval", () => {
     });
     putVoid.mockClear();
 
-    // Move to the new interval.
     rerender({ cardIds: [A], intervalMs: 3000 });
 
-    // Advance into the gap between the old and new interval: the old 1000ms
-    // interval must be gone, so no tick yet.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(tickedCardIds().length).toBe(0);
 
-    // Advance past the new 3000ms interval: one tick fires.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2500); // total 3500 > 3000
+      await vi.advanceTimersByTimeAsync(2500);
     });
     const upserted = tickedCardIds();
     expect(upserted.length).toBeGreaterThan(0);
