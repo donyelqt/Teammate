@@ -107,7 +107,6 @@ async def test_concurrent_last_owner_demotions_one_wins() -> None:
                 result["error"] = exc
 
         task_a = asyncio.create_task(demote_a())
-        # Let A execute and hold the workspace row lock.
         await asyncio.sleep(0.2)
         assert task_a.done(), "first demotion should complete (lock held, tx open)"
 
