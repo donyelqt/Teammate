@@ -4,15 +4,6 @@ export type CommentCreateFailure =
   | { kind: "transient"; reason: string }
   | { kind: "permanent"; reason: string };
 
-/**
- * Classify a comment-create failure so the caller can decide whether to keep
- * the optimistic comment and retry (transient/ambiguous) or drop it (permanent).
- *
- * Network rejections (fetch TypeError) carry no HTTP status and are ambiguous:
- * the server may have committed, so we treat them as transient and retry rather
- * than silently deleting the user's comment. 5xx/429 are transient; 4xx are
- * permanent (the server will not create it).
- */
 export function classifyCommentCreateFailure(error: unknown): CommentCreateFailure {
   const reason = errorMessage(error);
   if (error instanceof ApiError) {
@@ -22,15 +13,13 @@ export function classifyCommentCreateFailure(error: unknown): CommentCreateFailu
   if (isNetworkError(error)) {
     return { kind: "transient", reason };
   }
-  // Unknown: be conservative and treat as transient (retry, don't silently drop).
   return { kind: "transient", reason };
 }
 
 function isNetworkError(error: unknown): boolean {
   if (error instanceof ApiError) return false;
-  if (error instanceof TypeError) return true; // fetch network rejection
+  if (error instanceof TypeError) return true;
   if (error && typeof error === "object") {
-    // Some wrappers surface a network/abort error without a TypeError.
     const name = (error as { name?: unknown }).name;
     if (name === "TypeError" || name === "AbortError") return true;
   }
@@ -49,9 +38,7 @@ function errorMessage(error: unknown): string {
 
 export interface CommentCreateRetryDeps<T> {
   create: () => Promise<T>;
-  /** Delay before retry attempt `attempt` (0-based). Return ms. */
   delayMs?: (attempt: number) => number;
-  /** Max total attempts (1 = no retry). */
   maxAttempts?: number;
   isTransient?: (error: unknown) => boolean;
 }
@@ -61,15 +48,6 @@ export type CommentCreateWithRetryResult<T> =
   | { status: "permanent"; error: unknown }
   | { status: "transient-exhausted"; error: unknown };
 
-/**
- * Create a comment, retrying transient/ambiguous failures and giving up
- * (without deleting the optimistic comment) after `maxAttempts`.
- *
- * The caller keeps the optimistic comment visible while the result is not
- * "created"; it removes it only on "permanent" or after the caller decides to
- * give up. This is what stops a transient failure from silently deleting a
- * comment the user never confirmed was gone.
- */
 export async function createCommentWithRetry<T>(
   deps: CommentCreateRetryDeps<T>,
 ): Promise<CommentCreateWithRetryResult<T>> {
