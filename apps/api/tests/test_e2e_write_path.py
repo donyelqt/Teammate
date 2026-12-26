@@ -20,7 +20,6 @@ import httpx
 import pg8000
 import pytest
 
-# pg8000 must use numeric placeholders ($1, $2) to match the app's SQL.
 pg8000.paramstyle = "numeric"
 
 os.environ.setdefault(
@@ -107,7 +106,6 @@ def _setup_principal(email: str, password: str) -> tuple[str, str, str, str]:
     ws_id = uuid.uuid4()
     board_id = uuid.uuid4()
     list_id = uuid.uuid4()
-    # Inline literals: no placeholders, so pg8000 paramstyle can't interfere.
     conn = _admin_conn()
     try:
         with conn.cursor() as cur:
@@ -151,7 +149,6 @@ async def test_card_create_list_patch_persists() -> None:
     ) as client:
         headers = {"Authorization": f"Bearer {token}"}
 
-        # create a board through the API (proves the real POST path)
         r = await client.post(
             "/api/v1/boards",
             headers=headers,
@@ -160,7 +157,6 @@ async def test_card_create_list_patch_persists() -> None:
         assert r.status_code == 201, r.text
         board2 = r.json()["id"]
 
-        # create a card through the API (real INSERT ... RETURNING)
         r = await client.post(
             f"/api/v1/boards/{board_id}/lists/{list_id}/cards",
             headers=headers,
@@ -171,12 +167,10 @@ async def test_card_create_list_patch_persists() -> None:
         assert card["title"] == "E2E card via API"
         card_id = card["id"]
 
-        # list cards -> the created card must be present (persisted)
         r = await client.get(f"/api/v1/boards/{board_id}/cards", headers=headers)
         assert r.status_code == 200, r.text
         assert any(c["id"] == card_id for c in r.json()), "card not persisted"
 
-        # patch the card (real UPDATE) and re-read to confirm persistence
         r = await client.patch(
             f"/api/v1/cards/{card_id}",
             headers=headers,
@@ -190,7 +184,6 @@ async def test_card_create_list_patch_persists() -> None:
         updated = next(c for c in r.json() if c["id"] == card_id)
         assert updated["description"] == "patched in e2e"
 
-        # the board created via API is visible too
         r = await client.get("/api/v1/boards", headers=headers)
         assert r.status_code == 200, r.text
         assert board2 in [b["id"] for b in r.json()]
