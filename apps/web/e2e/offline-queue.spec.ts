@@ -1,8 +1,19 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-const DEMO_EMAIL = "developer@teammate.local";
-const DEMO_PASSWORD = "local-dev-password";
-const BOARD_ID = "eeeeeeee-9999-9999-9999-999999999999";
+function countQueuedWrites(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let total = 0;
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key === "offline-card-queue" || key?.startsWith("offline-card-queue:")) {
+        const raw = key ? localStorage.getItem(key) : null;
+        const entries: unknown = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(entries)) total += entries.length;
+      }
+    }
+    return total;
+  });
+}
 
 test("held offline write replays and clears the saving state", async ({ page, context }) => {
   test.setTimeout(120000);
@@ -20,10 +31,7 @@ test("held offline write replays and clears the saving state", async ({ page, co
   await expect(page.getByText(title)).toBeVisible({ timeout: 5000 });
   for (let i = 0; i < 25; i++) {
     await page.waitForTimeout(1000);
-    const queued = await page.evaluate(() => {
-      const raw = localStorage.getItem("offline-card-queue");
-      return raw ? (JSON.parse(raw) as unknown[]).length : 0;
-    });
+    const queued = await countQueuedWrites(page);
     expect(queued, `still queued at tick ${i}`).toBe(1);
   }
 
@@ -31,9 +39,6 @@ test("held offline write replays and clears the saving state", async ({ page, co
   await expect(page.getByText("Synced", { exact: false })).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(title)).toBeVisible({ timeout: 10000 });
 
-  const after = await page.evaluate(() => {
-    const raw = localStorage.getItem("offline-card-queue");
-    return raw ? (JSON.parse(raw) as unknown[]).length : 0;
-  });
+  const after = await countQueuedWrites(page);
   expect(after).toBe(0);
 });
