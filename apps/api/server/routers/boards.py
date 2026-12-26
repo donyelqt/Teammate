@@ -50,7 +50,6 @@ class CreateBoardRequest(BaseModel):
 
 
 async def _get_board(conn: Conn, board_id: str) -> dict | None:
-    # Malformed uuid / no such row -> None (treated as not found by callers).
     return await fetch_row_optional(conn, f"SELECT {Cols} FROM boards WHERE id = $1", board_id)
 
 
@@ -131,7 +130,6 @@ async def delete_board(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only workspace owners and admins may delete boards.",
         ) from exc
-    # RLS lets the statement succeed but match zero rows for a non-owner.
     if result is None or result.endswith("DELETE 0"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
