@@ -82,7 +82,7 @@ def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path, script: 
     results = []
     for i in range(rounds):
         summary = out / f"round_{i}.json"
-        summary.unlink(missing_ok=True)  # never read a stale summary
+        summary.unlink(missing_ok=True)
         proc = subprocess.run(
             [
                 "k6",
@@ -108,7 +108,6 @@ def run_k6(base_url: str, token: str, vus: int, rounds: int, out: Path, script: 
         m = json.loads(summary.read_text())["metrics"]
         fr = m.get("http_req_failed", {})
         rate = fr.get("rate") if isinstance(fr, dict) else (fr or 0)
-        # Reject stale/empty summaries (p95 or reqs must be sane).
         p95 = m.get("http_req_duration", {}).get("p(95)", 0)
         reqs = m.get("http_reqs", {}).get("count", 0)
         if p95 <= 0 or reqs <= 0:
@@ -153,11 +152,8 @@ async def main_async(args: argparse.Namespace) -> int:
     procs: list[subprocess.Popen] = []
     proxy_proc: subprocess.Popen | None = None
     try:
-        # Start N single-worker API instances on distinct ports.
         ports = [free_port() for _ in range(workers)]
         env = {**os.environ, **args.env}
-        # Log worker/proxy output so a non-blocking job can be diagnosed when
-        # the stack fails to come up (silently passing is worse than failing).
         log_path = tmp / "workers.log"
         log_file = open(log_path, "wb")
         for port in ports:
@@ -181,7 +177,6 @@ async def main_async(args: argparse.Namespace) -> int:
                     stderr=subprocess.STDOUT,
                 )
             )
-        # Start the round-robin proxy on a fresh port in front of them.
         proxy_port = free_port()
         upstreams = [f"127.0.0.1:{p}" for p in ports]
         proxy_proc = subprocess.Popen(
@@ -241,14 +236,11 @@ def main() -> int:
         print(f"missing k6 script: {K6_SCRIPT}", file=sys.stderr)
         return 2
 
-    # Run each worker count sequentially, printing a table and collecting
-    # machine-readable rows so the CI job can record a trend artifact.
     print(
         f"{'workers':>7} {'rounds':>6} {'p95_med(ms)':>12} {'reqs':>8} {'fail_max':>9}"
     )
     summary = []
     for w in args.workers:
-        # Run each worker count in a fresh event loop.
         import argparse as _ap
         per_worker = _ap.Namespace(**{**vars(args), "workers": w})
         result = asyncio.run(main_async(per_worker))
