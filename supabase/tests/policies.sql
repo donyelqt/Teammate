@@ -1,22 +1,14 @@
--- RLS policy tests. Run against a local Supabase (postgrest + auth roles exist).
--- Assumes migrations 001_init.sql are applied.
--- Every assertion is a boolean check wrapped in a DO block that raises on failure.
 
 begin;
 
 create schema if not exists tests;
 
--- The suite switches to the authenticated role mid-test, so it needs access to
--- its own helpers and to the tables whose policies it asserts. Without these
--- grants the run fails with "permission denied" instead of an assertion, which
--- would be a false green on the boundary this suite exists to check.
 grant usage on schema public, tests, auth to authenticated;
 grant execute on all functions in schema public, tests, auth to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant select on all tables in schema auth to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
--- Fixture identities, matching what supabase_auth would create.
 insert into auth.users (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)
 values
   ('11111111-1111-1111-1111-111111111111', 'policy-owner@example.test', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'x', now(), now()),
@@ -93,15 +85,12 @@ begin
 
   n := array_length(actual_positions, 1);
 
-  -- Contiguity: the sorted positions must be exactly 0..n-1.
   if actual_positions <> (select array_agg(g) from generate_series(0, n - 1) as g) then
     raise exception
       'POLICY TEST FAILED: list % positions are %, not contiguous 0..%',
       target_list, actual_positions, n - 1;
   end if;
 
-  -- Duplicates are a separate check from contiguity, because the compaction
-  -- trigger rewrites every row and a bug there can produce both.
   select count(*) into duplicates
   from (
     select position from cards where list_id = target_list
@@ -124,9 +113,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Setup: owner creates workspace, adds member, creates board/list/card.
--- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 select tests.check(current_setting('request.jwt.claim.sub') = '11111111-1111-1111-1111-111111111111', 'claim set');
 
@@ -137,9 +123,6 @@ do $$
 declare
   ws uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
 begin
-  -- Ordering invariant: the creator must insert themselves as owner before any
-  -- other member, because only an owner or admin can insert members and the
-  -- creator has no role yet. This is the real product flow.
   insert into workspace_members (workspace_id, user_id, role)
   values (ws, '11111111-1111-1111-1111-111111111111', 'owner');
 
@@ -156,9 +139,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 1. Members can read workspace data.
--- ---------------------------------------------------------------------------
 select tests.as_user('22222222-2222-2222-2222-222222222222');
 do $$
 declare
@@ -175,9 +155,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 2. A non-member reads nothing. This is the boundary that must not regress.
--- ---------------------------------------------------------------------------
 select tests.as_user('33333333-3333-3333-3333-333333333333');
 do $$
 declare
@@ -200,9 +177,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 3. A non-member cannot write.
--- ---------------------------------------------------------------------------
 do $$
 declare
   affected integer;
@@ -210,10 +184,6 @@ begin
   perform tests.as_user('33333333-3333-3333-3333-333333333333');
   perform set_config('role', 'authenticated', true);
 
-  -- A blocked INSERT raises. A blocked UPDATE or DELETE does not: RLS filters
-  -- the visible rows first, so the statement succeeds while matching zero rows.
-  -- Assert on the row count in every case, because that is what a
-  -- misconfigured policy would show either way.
   begin
     insert into boards (workspace_id, name, created_by)
     values ('aaaaaaaa-0000-0000-0000-000000000001', 'Injected', auth.uid());
@@ -234,9 +204,6 @@ begin
     raise exception 'POLICY TEST FAILED: outsider deleted % card(s)', affected;
   end if;
 
-  -- Confirm the card still exists and is unmodified. Read it back as the
-  -- owner: the outsider cannot see the row at all, so their own SELECT would
-  -- return null and prove nothing.
   perform tests.as_user('11111111-1111-1111-1111-111111111111');
   if (select title from cards
       where id = 'dddddddd-0000-0000-0000-000000000001')
@@ -246,9 +213,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 4. A viewer cannot write. Role is honored despite being a member.
--- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspace_members (workspace_id, user_id, role)
 values ('aaaaaaaa-0000-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', 'viewer');
@@ -260,11 +224,9 @@ declare
 begin
   perform tests.as_user('33333333-3333-3333-3333-333333333333');
 
-  -- Can read.
   select count(*) into n from cards;
   if n = 0 then raise exception 'POLICY TEST FAILED: viewer cannot read cards'; end if;
 
-  -- Cannot create.
   begin
     insert into cards (list_id, title, created_by)
     values ('cccccccc-0000-0000-0000-000000000001', 'Viewer tries to add', auth.uid());
@@ -273,14 +235,12 @@ begin
     when insufficient_privilege then null;
   end;
 
-  -- Cannot edit. RLS shows the viewer zero rows, so the UPDATE matches none.
   update cards set title = 'Viewer rewrite';
   get diagnostics affected = row_count;
   if affected <> 0 then
     raise exception 'POLICY TEST FAILED: viewer updated % card(s)', affected;
   end if;
 
-  -- The card count must be unchanged too.
   select count(*) into n from cards;
   if n <> 1 then
     raise exception 'POLICY TEST FAILED: viewer changed the card count to %', n;
@@ -288,9 +248,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 5. A member can write but cannot escalate their own role or delete workspace.
--- ---------------------------------------------------------------------------
 do $$
 declare
   affected integer;
@@ -311,12 +268,7 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 5b. Membership insert boundary.
--- ---------------------------------------------------------------------------
 
--- A member cannot join a foreign workspace as any role, and cannot add
--- another user to it either.
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspaces (id, name, slug, created_by)
 values ('eeeeeeee-5555-5555-5555-555555555555', 'Foreign Workspace', 'foreign-workspace', '11111111-1111-1111-1111-111111111111');
@@ -350,12 +302,10 @@ begin
   end;
 end $$;
 
--- An owner can still add a member.
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspace_members (workspace_id, user_id, role)
 values ('eeeeeeee-5555-5555-5555-555555555555', '33333333-3333-3333-3333-333333333333', 'member');
 
--- The creator can still insert themselves as owner in a brand-new workspace.
 insert into workspaces (id, name, slug, created_by)
 values ('ffffffff-6666-6666-6666-666666666666', 'Creator Workspace', 'creator-workspace', '11111111-1111-1111-1111-111111111111');
 
@@ -363,8 +313,6 @@ select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspace_members (workspace_id, user_id, role)
 values ('ffffffff-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', 'owner');
 
--- A creator cannot re-enter as owner after leaving a workspace that still has
--- another member.
 insert into workspaces (id, name, slug, created_by)
 values ('aaaaaaaa-7777-7777-7777-777777777777', 'Reinsert Workspace', 'reinsert-workspace', '11111111-1111-1111-1111-111111111111');
 
@@ -389,7 +337,6 @@ exception
 end;
 $$;
 
--- The last member cannot leave.
 insert into workspaces (id, name, slug, created_by)
 values ('bbbbbbbb-8888-8888-8888-888888888888', 'Last Member Workspace', 'last-member-workspace', '11111111-1111-1111-1111-111111111111');
 
@@ -408,7 +355,6 @@ exception
 end;
 $$;
 
--- Deleting a workspace cascades its memberships and remains allowed.
 insert into workspaces (id, name, slug, created_by)
 values ('cccccccc-9999-9999-9999-999999999999', 'Cascade Workspace', 'cascade-workspace', '11111111-1111-1111-1111-111111111111');
 
@@ -432,11 +378,6 @@ begin
   end if;
 end $$;
 
--- ---------------------------------------------------------------------------
--- 5c. A workspace must keep at least one owner. Owner last-owner attempts
--- raise 23514; admin attempts on owner rows raise 42501 and are covered in
--- 5d. The owner is the only owner here, so the invariant is isolated.
--- ---------------------------------------------------------------------------
 
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspaces (id, name, slug, created_by)
@@ -476,11 +417,6 @@ exception
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 5d. Only owners may change or delete owner rows (migrations 009/011).
--- The workspace has two owners so a non-last owner can be targeted; an admin
--- attempt raises 42501. Admins keep non-owner changes.
--- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspaces (id, name, slug, created_by)
 values ('f0000000-0000-0000-0000-000000000010', 'Role Guard Workspace', 'role-guard-workspace', '11111111-1111-1111-1111-111111111111');
@@ -572,11 +508,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 5e. Only owners may insert owner rows (migration 010). Admins may insert
--- admin/member/viewer. The fixture is a fresh workspace so the 5c/5d
--- owner-count cases stay isolated.
--- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 insert into workspaces (id, name, slug, created_by)
 values ('f0000000-0000-0000-0000-000000000011', 'Insert Guard Workspace', 'insert-guard-workspace', '11111111-1111-1111-1111-111111111111');
@@ -626,18 +557,7 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 6. Positions stay contiguous per parent after insert, delete, and move.
---
--- Three separate blocks, because the trigger's compaction has three entry
--- points and a single sequential UPDATE exercises only one of them. The delete
--- path was previously untested, and moves arriving concurrently from two
--- sessions were not tested at all, which is the case the design has to survive.
--- ---------------------------------------------------------------------------
 
--- 6a. Insert into a populated list keeps the sequence contiguous. Inserting A
--- at position 0 displaces the fixture card, because a card inserted at an
--- occupied slot takes that slot rather than sorting behind the occupant.
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 do $$
 declare
@@ -655,7 +575,6 @@ begin
 end;
 $$;
 
--- 6b. Deleting from the middle closes the gap.
 do $$
 declare
   positions bigint[];
@@ -670,8 +589,6 @@ begin
 end;
 $$;
 
--- 6c. A move inside the list reorders and compacts. "C" moves to the front,
--- pushing the fixture card and "A" down one each.
 do $$
 declare
   positions bigint[];
@@ -687,13 +604,10 @@ begin
 end;
 $$;
 
--- 6d. A move across lists. Cards change parent, so they compact into the
--- destination and the source re-compacts without them.
 do $$
 declare
   dest_list uuid;
 begin
-  -- Give the board a second list to move into.
   insert into lists (board_id, name, position)
   values ('bbbbbbbb-0000-0000-0000-000000000001', 'In Progress', 1)
   returning id into dest_list;
@@ -714,38 +628,22 @@ begin
 end;
 $$;
 
--- 6e. Concurrent moves. Two sessions interleave their writes without
--- coordination. The outcome must be one of the two submitted orders with no
--- duplicates and no gaps; it must not corrupt the sequence.
---
--- Level deterministic on a single connection, so this does not reproduce a
--- real race. What it does prove is that repeated reorderings of the same rows
--- by different sessions converge to a contiguous sequence rather than drifting
--- into duplicates. Racing two live sessions needs a client harness outside a
--- SQL script and is covered by the reconnect suite in apps/web.
 do $$
 declare
   i integer;
   n bigint;
   baseline bigint;
 begin
-  -- Capture what the earlier sections left in this list, so the count assertion
-  -- below does not depend on their leftovers.
   select count(*) into baseline
   from cards
   where list_id = 'cccccccc-0000-0000-0000-000000000001';
 
-  -- Populate the list with a fresh set, because the earlier sections have
-  -- already moved cards out of it.
   insert into cards (list_id, title, position, created_by) values
     ('cccccccc-0000-0000-0000-000000000001', 'M1', 0, auth.uid()),
     ('cccccccc-0000-0000-0000-000000000001', 'M2', 1, auth.uid()),
     ('cccccccc-0000-0000-0000-000000000001', 'M3', 2, auth.uid()),
     ('cccccccc-0000-0000-0000-000000000001', 'M4', 3, auth.uid());
 
-  -- Alternate two sessions claiming the front of the queue. Each claim uses a
-  -- position the other session may also be claiming, so the compaction runs
-  -- while two writers disagree.
   for i in 1..5 loop
     perform tests.as_user('22222222-2222-2222-2222-222222222222');
     update cards
@@ -757,25 +655,18 @@ begin
        set position = 0
      where list_id = 'cccccccc-0000-0000-0000-000000000001' and title = 'M2';
 
-    -- Contiguity is the invariant. Which of the two landed last is not
-    -- checked here: last-write-wins is the documented policy (ADR-0006), so
-    -- either order is a legitimate outcome of this interleave.
     perform tests.assert_contiguous(
       'cccccccc-0000-0000-0000-000000000001',
       null::text[]
     );
   end loop;
 
-  -- Nothing may be duplicated or dropped by all that reordering. The count is
-  -- the baseline captured before the loop plus the four cards inserted into it,
-  -- so the assertion does not depend on what earlier sections left behind.
   if n <> baseline + 4 then
     raise exception
       'POLICY TEST FAILED: reorder loop left % card(s), expected %',
       n, baseline + 4;
   end if;
 
-  -- Titles must all still be distinct.
   if (select count(distinct title) from cards
       where list_id = 'cccccccc-0000-0000-0000-000000000001')
      <> (select count(*) from cards
@@ -785,9 +676,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 7. Activity rows are visible to members and invisible to outsiders.
--- ---------------------------------------------------------------------------
 select tests.as_user('22222222-2222-2222-2222-222222222222');
 do $$
 declare
@@ -798,11 +686,6 @@ begin
 end;
 $$;
 
--- The outsider was added as a viewer in section 4, so by this point reading
--- the workspace's activity is correct behavior. The genuine non-member case is
--- asserted in section 2, before that promotion, so it is not repeated here.
--- What this block checks instead is that a viewer's visibility is read-only in
--- the activity log as well, and that the log actually has rows.
 select tests.as_user('22222222-2222-2222-2222-222222222222');
 do $$
 declare
@@ -818,7 +701,6 @@ do $$
 declare
   n bigint;
 begin
-  -- A user who never joined the workspace sees nothing.
   select count(*) into n from activity_events;
   if n <> 0 then raise exception 'POLICY TEST FAILED: non-member reads activity'; end if;
 
@@ -830,19 +712,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Member directory: the roster exposes display data from auth.users, which
--- PostgREST cannot read directly. The function must return rows only for a
--- workspace the caller belongs to, and nothing at all otherwise.
---
--- The caller must be a user who is genuinely outside the workspace. The
--- "outsider" fixture above is later granted the viewer role, so it is a
--- member by the time this block runs and would legitimately see the roster.
--- A fourth user, never granted membership, is the real boundary case.
---
--- The fixture is created with the owner role because the suite has already
--- switched to authenticated by this point, and that role cannot insert.
--- ---------------------------------------------------------------------------
 reset role;
 insert into auth.users (id, email, instance_id, aud, role, encrypted_password, created_at, updated_at)
 values ('44444444-4444-4444-4444-444444444444', 'nonmember@example.test',
@@ -877,11 +746,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Member directory email redaction (migration 015): a viewer receives names
--- only; owners and members still receive emails so they can invite and
--- moderate. Assert the actual column, not just the row count.
--- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 do $$
 declare
@@ -924,10 +788,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Card presence: one row per (card, user, session); sessions coexist.
--- Guards the composite key the presence repository upserts on.
--- ---------------------------------------------------------------------------
 select tests.as_user('11111111-1111-1111-1111-111111111111');
 do $$
 declare
@@ -951,11 +811,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Card presence: writes require workspace membership (migration 006).
--- A non-member of the card's workspace must not be able to write presence.
--- ---------------------------------------------------------------------------
--- The tightened policy must be the active one (not the old permissive one).
 do $$
 declare
   pol record;
