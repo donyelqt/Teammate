@@ -1,5 +1,3 @@
--- Member rosters should not leak member emails to viewers. Owners and admins
--- need the email for invitations and moderation; viewers need names only.
 
 drop function if exists public.workspace_member_directory(uuid);
 
