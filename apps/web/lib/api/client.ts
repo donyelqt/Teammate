@@ -1,25 +1,16 @@
 import { readPublicEnvSafe } from "@/lib/env";
 
-/**
- * Minimal parse interface at the HTTP boundary. Decouples the client from any
- * schema library (zod major version, valibot, etc.): anything with a `parse`
- * that turns unknown JSON into a typed value works. This lets the shared
- * package own the contract schemas without pinning a zod version here.
- */
+
 export interface Schema<T> {
   parse(data: unknown): T;
 }
 
 export interface ApiClientOptions {
   baseUrl?: string | undefined;
-  /** Returns the Supabase access token (JWT) to send as a Bearer credential. */
+
   getToken?: (() => Promise<string | null>) | undefined;
 }
 
-// API base URL comes from the validated public env (NEXT_PUBLIC_API_URL),
-// falling back to the local dev server. Kept in one place (src/lib/env.ts).
-// Resolved lazily in the constructor so importing this module never requires
-// env to be present (unit tests, non-browser contexts).
 
 export class ApiError extends Error {
   constructor(
@@ -40,7 +31,6 @@ async function parseError(res: Response): Promise<string> {
       if (typeof d === "string") detail = d;
     }
   } catch {
-    // non-JSON error body; keep statusText
   }
   return detail;
 }
@@ -104,7 +94,6 @@ export class ApiClient {
       method: "PUT",
       body: JSON.stringify(body),
     });
-    // 204 No Content: no body to parse.
     if (res.status !== 204) await res.json().catch(() => undefined);
   }
 }
