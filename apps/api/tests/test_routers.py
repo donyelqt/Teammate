@@ -24,9 +24,6 @@ from .conftest import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Boards
-# ---------------------------------------------------------------------------
 async def test_list_boards_returns_member_boards(client, seeded) -> None:
     response = await client.get("/api/v1/boards", headers=auth_header(OWNER))
     assert response.status_code == 200
@@ -103,9 +100,6 @@ async def test_delete_board_succeeds_for_owner(client, seeded) -> None:
     assert gone.status_code == 404
 
 
-# ---------------------------------------------------------------------------
-# Cards
-# ---------------------------------------------------------------------------
 async def test_list_cards_in_board_succeeds_for_member(client, seeded) -> None:
     response = await client.get(
         f"/api/v1/boards/{BOARD_ID}/cards", headers=auth_header(MEMBER)
@@ -189,9 +183,6 @@ async def test_update_card_with_current_base_succeeds(client, seeded) -> None:
     assert response.json()["title"] == "Current"
 
 
-# The app fixture runs every request in one transaction, where Postgres
-# now() is frozen, so a second PATCH cannot produce a newer updated_at.
-# This timestamp is unambiguously older than any card the API creates.
 STALE_BASE_UPDATED_AT = "2000-01-01T00:00:00+00:00"
 
 
@@ -248,8 +239,6 @@ async def test_move_card_with_stale_base_returns_conflict(client, seeded) -> Non
 
 
 async def test_update_card_db_error_does_not_leak_internals(client, seeded) -> None:
-    # R6: a DB-level error on update (invalid due_at cast) must return a generic
-    # 400, not the raw PostgresError text (constraint/cast internals).
     response = await client.patch(
         f"/api/v1/cards/{seeded['card_id']}",
         json={"due_at": "not-a-date"},
@@ -312,9 +301,6 @@ async def test_delete_card_succeeds_for_member(client, seeded) -> None:
     assert response.status_code == 204
 
 
-# ---------------------------------------------------------------------------
-# Comments
-# ---------------------------------------------------------------------------
 async def test_list_comments_succeeds_for_member(client, seeded) -> None:
     response = await client.get(
         f"/api/v1/cards/{seeded['card_id']}/comments",
@@ -389,9 +375,6 @@ async def test_delete_comment_rejects_non_member(client, seeded) -> None:
     assert response.status_code == 404
 
 
-# ---------------------------------------------------------------------------
-# Activity
-# ---------------------------------------------------------------------------
 async def test_list_activity_succeeds_for_member(client, seeded) -> None:
     response = await client.get(
         f"/api/v1/boards/{BOARD_ID}/activity",
@@ -404,8 +387,6 @@ async def test_list_activity_succeeds_for_member(client, seeded) -> None:
 
 
 async def test_list_activity_non_member_returns_not_found(client, seeded) -> None:
-    # O3: a non-member's activity request is a clean 404 (the board is not
-    # theirs), not a 200 empty list.
     response = await client.get(
         f"/api/v1/boards/{BOARD_ID}/activity",
         headers=auth_header(OUTSIDER),
@@ -413,9 +394,6 @@ async def test_list_activity_non_member_returns_not_found(client, seeded) -> Non
     assert response.status_code == 404
 
 
-# ---------------------------------------------------------------------------
-# Auth
-# ---------------------------------------------------------------------------
 async def test_unauthenticated_request_is_rejected(client, seeded) -> None:
     response = await client.get("/api/v1/boards")
     assert response.status_code == 401
@@ -447,8 +425,5 @@ async def test_get_board_malformed_id_returns_not_found(client, seeded) -> None:
 async def test_malformed_board_id_on_list_routes_returns_not_found(
     client, seeded, path: str
 ) -> None:
-    # A malformed uuid must not reach SQL as an aborted transaction that turns a
-    # clean not-found into a 500. Each of these routes has a follow-up
-    # visibility query after a DataError, so they were 500s before the fix.
     response = await client.get(path, headers=auth_header(MEMBER))
     assert response.status_code == 404
