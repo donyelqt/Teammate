@@ -13,8 +13,6 @@ client = TestClient(app)
 
 
 def test_health_returns_ok(monkeypatch) -> None:
-    # Deterministic: stub the realtime probe so the ok-path test doesn't depend
-    # on a live Supabase Realtime in the test env.
     from server.core import health as health_module
 
     async def _up():
@@ -35,9 +33,6 @@ def test_health_returns_ok(monkeypatch) -> None:
 
 
 def test_health_realtime_is_not_hardcoded(monkeypatch) -> None:
-    # O7: realtime must reflect actual reachability, not a hardcoded "up".
-    # With no supabase_url configured it is "configured" (unverifiable here),
-    # not a false "up".
     from server.core import health as health_module
 
     monkeypatch.setattr(health_module, "ping_db", _fake_up)
@@ -52,8 +47,6 @@ async def _fake_up(request):
 
 
 def test_health_realtime_down_when_probe_fails(monkeypatch) -> None:
-    # O7: a configured-but-unreachable realtime probe must report "down" and
-    # flip the overall status to 503, not a hardcoded "up".
     from server.core import health as health_module
 
     async def _db_up(request):
