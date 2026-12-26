@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Canary: prove the shared retry helper recovers from a real HTTP 429.
-#
-# Starts a throwaway registry that returns 429 for the first N /manifest
-# requests then 200, drives the shared scripts/web-e2e-retry.sh helper
-# against it, and asserts the helper retries and succeeds. Exits non-zero if
-# the retry logic regresses (e.g. backoff removed), which is the failure mode
-# that previously slipped through and made web-e2e fail intermittently.
-#
-# Runs on the developer machine and in CI. No external services. The shim is
-# written to a fixed path next to this script (not /tmp, which is not a
-# shared filesystem path on Windows) and removed on exit.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,9 +16,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Write the shim: 429 for the first RESET_LIMIT /manifest requests, then 200;
-# /healthz returns 200 without consuming the budget so readiness probing does
-# not eat the 429s the assertion relies on.
 cat > "${SHIM_SCRIPT}" <<'PY'
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -73,8 +59,6 @@ PY
 python3 "${SHIM_SCRIPT}" "$PORT" "$RESET_LIMIT" > "${SHIM_LOG}" 2>&1 &
 shim_pid=$!
 
-# Wait for the shim. It binds in well under a second; give it a generous but
-# bounded budget, and do not let `set -e` abort on a failed probe.
 ready=0
 i=0
 while [ "${i}" -lt 200 ]; do
@@ -88,9 +72,6 @@ if [ "${ready}" != 1 ]; then
   exit 1
 fi
 
-# The helper runs its command in a child shell, so pass a self-contained
-# command string (not a shell function) that surfaces the real 429 and
-# succeeds on 200.
 CMD='code=$(curl -s -m 5 -o /dev/null -w "%{http_code}" http://127.0.0.1:'"${PORT}"'/manifest); echo "  flaky: shim HTTP $code"; if [ "$code" = "429" ]; then echo "  error from registry: Rate exceeded" >&2; exit 1; fi; [ "$code" = "200" ] || exit 1'
 
 echo "canary: driving shared retry helper against real 429s (budget=${RESET_LIMIT})"
