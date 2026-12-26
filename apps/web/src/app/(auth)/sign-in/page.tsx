@@ -67,9 +67,6 @@ export default function SignInPage() {
         className="relative flex min-h-[38dvh] flex-col justify-between overflow-hidden p-6 sm:p-8 lg:min-h-0 lg:flex-1 lg:p-10"
         style={{
           backgroundColor: "var(--color-primary)",
-          /* The field's shader reads paper/ink/accent from these tokens at
-             canvas scope: paper = the red ground, ink = white contours,
-             accent = deep ink for the sparse red beats. */
           "--color-background": RED,
           "--color-foreground": "#ffffff",
           "--color-primary": "#3d100c",
