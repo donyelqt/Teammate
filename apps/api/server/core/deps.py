@@ -35,9 +35,6 @@ async def _authed_db(
     yield conn
 
 
-# A request-scoped connection already bound to the caller's role. Handlers that
-# also need the principal's id (e.g. to set created_by) still take ``user:
-# AuthDep``; the connection they receive is guaranteed to be scoped to them.
 DbDep = Annotated[Conn, Depends(_authed_db)]
 
 
