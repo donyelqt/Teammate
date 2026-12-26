@@ -1,14 +1,3 @@
--- The member roster needs display data from auth.users. A direct query of
--- auth.users fails because PostgREST does not expose that schema, and a plain
--- view over it would leak every user's email and display name to any
--- authenticated caller, since a view cannot scope rows per workspace.
---
--- A security definer function solves both. It reads auth.users on the caller's
--- behalf, returns only rows of the target workspace, and returns nothing at all
--- when the caller is not a member of that workspace.
---
--- The function is dropped first because create or replace cannot widen the
--- return type of an existing function.
 drop function if exists public.workspace_member_directory(uuid);
 
 create function public.workspace_member_directory(target_workspace uuid)
