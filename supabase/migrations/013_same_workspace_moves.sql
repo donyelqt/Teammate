@@ -1,7 +1,3 @@
--- Enforce the product rule that a card, list, or board stays in its
--- workspace. A user who is a member of two workspaces must not be able to
--- move a row across the boundary with a direct write. The API has a pre-check,
--- but the database is the boundary that direct Supabase clients also hit.
 
 create or replace function public.cards_keep_workspace()
 returns trigger
