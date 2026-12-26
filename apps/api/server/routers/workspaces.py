@@ -141,12 +141,6 @@ async def create_workspace(
     user: AuthDep,
     conn: DbDep,
 ) -> WorkspaceResponse:
-    # Generate the id in the API so we can add the creator's membership by id
-    # without an RLS-gated SELECT (the workspace SELECT is gated on
-    # `is_workspace_member`, so the row is only visible once the membership
-    # exists, and the membership insert needs the id). `INSERT ... RETURNING`
-    # on `workspaces` under RLS also mis-evaluates the policy, so we insert
-    # plainly and read back by id after the membership is in place.
     workspace_id = uuid.uuid4()
     try:
         await conn.execute(
@@ -162,8 +156,6 @@ async def create_workspace(
             user.id,
         )
     except (DataError, UniqueViolationError) as exc:
-        # DataError for malformed input; UniqueViolationError for the slug
-        # unique index (SQLSTATE 23505). Both surface as a 409 conflict.
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Workspace slug already exists.",
@@ -201,10 +193,6 @@ async def invite_member(
     if not await _require_member(conn, workspace_id, actor.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
     try:
-        # The insert matrix (owner any role, admin non-owner, creator self-owner)
-        # lives in RLS policy 010, the same source create_workspace uses. This
-        # endpoint deliberately does not re-implement it; the denial surfaces as
-        # 42501 and maps to 403 below.
         row = await conn.fetchrow(
             "INSERT INTO workspace_members (workspace_id, user_id, role)"
             " VALUES ($1, $2, $3) RETURNING " + MemberCols,
@@ -275,9 +263,6 @@ async def list_members(
     conn: DbDep,
 ) -> list[MemberResponse]:
     try:
-        # O2: use the security-definer directory so the roster carries each
-        # member's email/display_name from auth.users; it also returns empty
-        # unless the caller is a member of the workspace.
         rows = await conn.fetch(
             "SELECT user_id, email, display_name, role::text AS role "
             "FROM workspace_member_directory($1::uuid)",
@@ -291,9 +276,6 @@ async def list_members(
         MemberResponse(
             user_id=str(r["user_id"]),
             email=r["email"],
-            # Fall back to the email local-part so a member without a
-            # display_name (e.g. a magic-link user whose auth metadata is
-            # empty) still renders a human name instead of a bare uuid.
             display_name=r["display_name"] or (r["email"].split("@")[0] if r["email"] else None),
             role=str(r["role"]),
         )
@@ -316,8 +298,6 @@ async def update_member_role(
     if not await _require_member(conn, workspace_id, actor.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
     try:
-        # Lock the workspace so concurrent role changes serialize before the
-        # owner count is read. The last-owner invariant is a safety property.
         await conn.fetchval(
             "SELECT id FROM workspaces WHERE id = $1 FOR UPDATE",
             workspace_id,
@@ -327,10 +307,6 @@ async def update_member_role(
             workspace_id,
             actor.id,
         )
-        # Non-managers are denied before the target/owner-count reads. The
-        # denial is uniform for any member role that is not owner/admin and
-        # avoids a lookup/count for the common forbidden case. Non-members
-        # still get 404 from _require_member above.
         if str(actor_role) not in ("owner", "admin"):
             log.warning(
                 "update_member_role denied: reason=not-manager "
