@@ -270,3 +270,72 @@ describe("BoardShell save base", () => {
     });
   });
 });
+
+describe("BoardShell offline queue", () => {
+  it("persists a failed create under the user and board scope", async () => {
+    state.handler = (call) => {
+      if (call.path === `/api/v1/boards/${BOARD_ID}`) return boardRow();
+      if (call.path === `/api/v1/boards/${BOARD_ID}/lists`) {
+        return [listRow(LIST_ID, "Todo", 0)];
+      }
+      if (call.method === "POST" && call.path.endsWith("/cards")) {
+        throw new TypeError("Failed to fetch");
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/cards`) {
+        return [];
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/comments`) return [];
+      return [];
+    };
+
+    render(<BoardShell boardId={BOARD_ID} />);
+    await screen.findByText("Todo");
+    fireEvent.click(screen.getByRole("button", { name: /add a card/i }));
+    const input = await screen.findByPlaceholderText("Enter a card title…");
+    fireEvent.change(input, { target: { value: "Offline card" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await screen.findByText("Offline. Card will sync when you're back.");
+    const key = `offline-card-queue:${USER_ID}:${BOARD_ID}`;
+    const stored = JSON.parse(window.localStorage.getItem(key) ?? "[]") as unknown[];
+    expect(stored).toHaveLength(1);
+  });
+
+  it("does not duplicate a persisted pending write when the channel reconnects", async () => {
+    let cardFetches = 0;
+    state.handler = (call) => {
+      if (call.path === `/api/v1/boards/${BOARD_ID}`) return boardRow();
+      if (call.path === `/api/v1/boards/${BOARD_ID}/lists`) {
+        return [listRow(LIST_ID, "Todo", 0)];
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/cards`) {
+        cardFetches += 1;
+        return [];
+      }
+      if (call.method === "POST" && call.path.endsWith("/cards")) {
+        throw new TypeError("Failed to fetch");
+      }
+      if (call.path === `/api/v1/boards/${BOARD_ID}/comments`) return [];
+      return [];
+    };
+
+    const { rerender } = render(<BoardShell boardId={BOARD_ID} />);
+    await screen.findByText("Todo");
+    fireEvent.click(screen.getByRole("button", { name: /add a card/i }));
+    const input = await screen.findByPlaceholderText("Enter a card title…");
+    fireEvent.change(input, { target: { value: "Offline card" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Offline. Card will sync when you're back.");
+    expect(cardFetches).toBe(1);
+
+    state.channelStatus = "error";
+    rerender(<BoardShell boardId={BOARD_ID} />);
+    state.channelStatus = "subscribed";
+    rerender(<BoardShell boardId={BOARD_ID} />);
+
+    await waitFor(() => expect(cardFetches).toBe(2), { timeout: 5000 });
+    const key = `offline-card-queue:${USER_ID}:${BOARD_ID}`;
+    const stored = JSON.parse(window.localStorage.getItem(key) ?? "[]") as unknown[];
+    expect(stored).toHaveLength(1);
+  });
+});

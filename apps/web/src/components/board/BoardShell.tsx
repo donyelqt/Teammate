@@ -182,6 +182,15 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
   boardIdRef.current = boardId;
   const loadedBoardRef = useRef<BoardId | null>(null);
   const loadedUserRef = useRef<UserId | null>(null);
+  const enqueueWrite = useCallback(
+    (write: QueuedWrite) => {
+      offlineQueue.enqueue(write);
+      if (queueScope) {
+        persistQueue(window.localStorage, offlineQueue.snapshot(), queueScope);
+      }
+    },
+    [offlineQueue, queueScope],
+  );
   const [boardName, setBoardName] = useState("Board");
   const [boardWorkspaceId, setBoardWorkspaceId] = useState<WorkspaceId | null>(
     null,
@@ -228,22 +237,26 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
 
     if (!subscriber) {
       offlineQueue.clear();
+      loadedBoardRef.current = null;
+      loadedUserRef.current = null;
       setLoadedBoardId(null);
     } else {
       const scope = offlineQueueScopeKey(subscriber, boardId);
-      if (loadedBoardRef.current !== boardId || loadedUserRef.current !== subscriber) {
+      const sameScope =
+        loadedBoardRef.current === boardId && loadedUserRef.current === subscriber;
+      if (!sameScope) {
         offlineQueue.clear();
+        loadedBoardRef.current = boardId;
+        loadedUserRef.current = subscriber;
+        const { fresh, stale } = restoreStoredWrites(
+          window.localStorage,
+          scope,
+          Date.now(),
+          STALE_WRITE_MS,
+        );
+        if (fresh.length > 0) offlineQueue.restore(fresh);
+        if (stale.length > 0) setNotice(buildStaleNotice(stale.length));
       }
-      loadedBoardRef.current = boardId;
-      loadedUserRef.current = subscriber;
-      const { fresh, stale } = restoreStoredWrites(
-        window.localStorage,
-        scope,
-        Date.now(),
-        STALE_WRITE_MS,
-      );
-      if (fresh.length > 0) offlineQueue.restore(fresh);
-      if (stale.length > 0) setNotice(buildStaleNotice(stale.length));
       persistQueue(window.localStorage, offlineQueue.snapshot(), scope);
       setLoadedBoardId(boardId);
     }
@@ -436,7 +449,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
         retirePendingPosition();
-        offlineQueue.enqueue({
+        enqueueWrite({
           kind: "create",
           cardId,
           listId,
@@ -455,7 +468,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         setAddTitle(trimmed);
       }
     },
-    [boardId, cardState.cards, offlineQueue],
+    [boardId, cardState.cards, enqueueWrite],
   );
 
   const saveCard = useCallback(
@@ -487,7 +500,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         }
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        offlineQueue.enqueue({
+        enqueueWrite({
           kind: "update",
           cardId,
           title: patch.title,
@@ -499,7 +512,7 @@ export function BoardShell({ boardId }: { boardId: BoardId }) {
         setNotice(isNetworkFailure(err) ? "Offline. Edit will sync when you're back." : "Could not save card. Reload to resync.");
       }
     },
-    [offlineQueue],
+    [enqueueWrite],
   );
   const onEditLabels = useCallback(
     (cardId: CardId, labels: string[]) => {
@@ -531,10 +544,10 @@ try {
         versionsRef.current.delete(cardId);
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        offlineQueue.enqueue({ kind: "delete", cardId });
+        enqueueWrite({ kind: "delete", cardId });
         setNotice(isNetworkFailure(err) ? "Offline. Delete will sync when you're back." : "Could not delete card. Reload to resync.");
       }
-  }, [offlineQueue]);
+  }, [enqueueWrite]);
 
   const moveCard = useCallback(
     async (cardId: CardId, listId: ListId, position: number) => {
@@ -557,7 +570,7 @@ try {
         }
         dispatch({ type: "ack", cardId });
       } catch (err: unknown) {
-        offlineQueue.enqueue({
+        enqueueWrite({
           kind: "move",
           cardId,
           listId,
@@ -567,7 +580,7 @@ try {
         setNotice(isNetworkFailure(err) ? "Offline. Move will sync when you're back." : "Could not move card. Reload to resync.");
       }
     },
-    [offlineQueue],
+    [enqueueWrite],
   );
 
 
