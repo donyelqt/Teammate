@@ -70,8 +70,6 @@ def test_settings_read_from_request_env(monkeypatch: pytest.MonkeyPatch) -> None
         set_request_env,
     )
 
-    # Ensure the process env does NOT carry the keys, proving they must come
-    # from the request env.
     monkeypatch.delenv(URL, raising=False)
     monkeypatch.delenv(KEY, raising=False)
     get_settings.cache_clear()
@@ -98,7 +96,6 @@ def test_settings_read_from_bridged_os_environ(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.delenv(URL, raising=False)
     monkeypatch.delenv(KEY, raising=False)
-    # Simulate the middleware bridging the Worker env into os.environ.
     monkeypatch.setenv(URL, "https://bridged.supabase.co")
     monkeypatch.setenv(KEY, "")
     get_settings.cache_clear()
