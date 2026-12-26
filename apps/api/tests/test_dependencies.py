@@ -17,8 +17,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# Modules that exist only inside the Cloudflare Workers Pyodide runtime
-# and must be mocked in a host venv.
 _PYODIDE_MOCKS = ("js", "_pyodide_entrypoint_helper", "_cloudflare_compat_flags")
 
 
@@ -49,7 +47,6 @@ def _import_name(dep: str) -> str:
     """Map a dependency spec (e.g. 'pkg==1.2.3' or 'pkg[extra]') to its
     import name. Version markers/extras are stripped before mapping so a
     pinned specifier isn't mistaken for an import path."""
-    # Strip version specifier, environment marker, and extras.
     name = dep.split(";", 1)[0]
     for sep in ("==", ">=", "<=", "~=", "!=", ">", "<", "["):
         name = name.split(sep, 1)[0]
