@@ -15,8 +15,6 @@ import {
   workspacesResponseSchema,
 } from "./api-contract.js";
 
-// Realistic payloads matching the FastAPI Pydantic response models
-// (apps/api/server/routers/*). These lock the shared contract to the wire.
 
 const board = {
   id: "11111111-1111-4111-8111-111111111111",
