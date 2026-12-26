@@ -90,8 +90,6 @@ async def test_actual_responses_include_cors_header_for_allowed_origin() -> None
 
     assert ok.status_code == 200
     assert ok.headers["access-control-allow-origin"] == WEB_ORIGIN
-    # The browser must be able to read errors so the client surfaces the real
-    # status instead of a generic fetch failure.
     assert unauthorized.status_code == 401
     assert unauthorized.headers["access-control-allow-origin"] == WEB_ORIGIN
 
