@@ -12,9 +12,7 @@ from __future__ import annotations
 
 from server.core import db
 
-# Supabase's default Postgres cap, used by the direct deployment in docs.
 MAX_CONNECTIONS = 100
-# Documented optimum in docs/DEPLOYMENT.md.
 DOCUMENTED_WORKERS = 4
 
 
@@ -38,5 +36,4 @@ def test_documented_recommendation_is_within_budget() -> None:
     """The config the doc recommends (4 workers, default pool) is within budget
     and is the largest worker count that stays under the cap at this pool."""
     assert db._POOL_SIZE * DOCUMENTED_WORKERS < MAX_CONNECTIONS
-    # One more worker would cross the cap, so 4 is the practical max here.
     assert db._POOL_SIZE * (DOCUMENTED_WORKERS + 1) > MAX_CONNECTIONS
