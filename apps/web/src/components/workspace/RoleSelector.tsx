@@ -25,11 +25,6 @@ interface RoleSelectorProps {
 const ALL_ROLES: readonly WorkspaceRole[] = ["owner", "admin", "member", "viewer"];
 const ADMIN_ROLES: readonly WorkspaceRole[] = ["admin", "member", "viewer"];
 
-/**
- * A member's human-facing name. Falls back to the email local-part, then a
- * generic label, so the roster and the role control never expose a bare uuid
- * when display_name is missing (e.g. a seeded account without metadata).
- */
 function memberLabel(member: MemberSummary): string {
   if (member.displayName) return member.displayName;
   if (member.email) {
@@ -87,9 +82,6 @@ export function RoleSelector({
             {members.map((member) => {
               const isSelf = member.userId === currentUserId;
               const isOwnerRow = member.role === "owner";
-              // Owners can change their own role once another owner exists.
-              // Admins cannot touch owner rows or their own row; those render
-              // read-only instead of offering a forbidden transition.
               const readOnly =
                 (isAdmin && (isSelf || isOwnerRow)) ||
                 (isOwner && isSelf && isOwnerRow && ownerCount <= 1);
