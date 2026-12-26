@@ -20,13 +20,6 @@ interface MemberRepository {
   ): Promise<void>;
 }
 
-/**
- * Member roster and role updates over the FastAPI backend. `GET
- * /workspaces/{id}/members` replaces the former `workspace_member_directory`
- * RPC; `PATCH /workspaces/{id}/members/{user_id}` replaces the direct RLS
- * update. (The former `regenerateSlug` RPC does not exist and was dead code;
- * it is gone.)
- */
 export function createMemberRepository(api: ApiClient): MemberRepository {
   return {
     async list(workspaceId: WorkspaceId): Promise<MemberSummary[]> {
