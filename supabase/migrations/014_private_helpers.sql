@@ -1,7 +1,3 @@
--- Move generic DML helpers out of the exposed public schema. These functions
--- take a table name and parent id and run dynamic SQL. They are implemented by
--- triggers, not by clients. Keeping them in public with EXECUTE to anon and
--- authenticated made any API caller able to invoke unguarded table updates.
 
 create schema if not exists private;
 
@@ -19,9 +15,6 @@ revoke execute on function private.log_activity()
 revoke execute on function private.prune_stale_presence()
   from public, anon, authenticated;
 
--- The reorder trigger calls compact_positions by name. After the move it must
--- schema-qualify the private function or every insert/update that touches
--- position fails with 42883.
 create or replace function public.reorder_positions()
 returns trigger
 language plpgsql
