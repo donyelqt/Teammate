@@ -50,7 +50,7 @@ class CommentResponse(BaseModel):
 
 
 class CreateCommentRequest(BaseModel):
-    id: str | None = None  # optional client-supplied id for optimistic round-trip
+    id: str | None = None
     body: str = Field(..., min_length=1, max_length=5000)
 
 
@@ -165,7 +165,6 @@ async def delete_comment(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the author or a workspace admin may delete this comment.",
         ) from exc
-    # RLS lets the statement succeed but match zero rows for a non-author.
     if result is None or result.endswith("DELETE 0"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
