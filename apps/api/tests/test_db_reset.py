@@ -35,7 +35,6 @@ async def test_reset_is_a_single_statement() -> None:
     assert len(conn.calls) == 1, f"expected 1 execute, got {len(conn.calls)}"
 
 
-# --- O6: _is_write must recognize writes behind a leading WITH (CTE) ---
 
 from server.core.db import _is_write  # noqa: E402
 
@@ -67,7 +66,6 @@ def test_is_write_cte_delete() -> None:
     assert _is_write(query) is True
 
 
-# --- O5: direct connections should enforce verified TLS for remote hosts ---
 
 import ssl as _ssl  # noqa: E402
 
@@ -76,7 +74,6 @@ from server.core.db import _parse_direct_url  # noqa: E402
 
 def _is_verified_ssl_context(conn) -> bool:
     ctx = getattr(conn, "_ssl", None) or getattr(conn, "ssl", None)
-    # pg8000 exposes the ssl context; detect verification by its verify mode.
     ctx = getattr(conn, "ssl_context", None) or ctx
     if ctx is None:
         return False
@@ -85,8 +82,6 @@ def _is_verified_ssl_context(conn) -> bool:
 
 
 def test_direct_url_remote_uses_verified_tls(monkeypatch) -> None:
-    # O5: a remote Postgres host should get a certificate-verifying TLS context
-    # by default, not an unverified/plain connection.
     captured = {}
 
     def _fake_connect(**kwargs):
@@ -101,7 +96,6 @@ def test_direct_url_remote_uses_verified_tls(monkeypatch) -> None:
 
 
 def test_direct_url_localhost_can_be_plain(monkeypatch) -> None:
-    # Local dev (loopback) shouldn't force TLS.
     captured = {}
 
     def _fake_connect(**kwargs):
@@ -110,7 +104,6 @@ def test_direct_url_localhost_can_be_plain(monkeypatch) -> None:
 
     monkeypatch.setattr("server.core.db.pg8000.connect", _fake_connect)
     _parse_direct_url("postgresql://u:p@127.0.0.1:5432/postgres")
-    # Either no ssl_context (plain local) or an unverified one is acceptable.
     ctx = captured.get("ssl_context")
     assert ctx is None or ctx.verify_mode == _ssl.CERT_NONE
 
