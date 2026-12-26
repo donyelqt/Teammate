@@ -43,13 +43,10 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
   const [roleError, setRoleError] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<UserId | null>(null);
 
-  // The workspace's slug/role come from the shared workspace list, so settings
-  // no longer fetches the full list just to find one entry.
   const workspace = workspaces.find((item) => item.id === workspaceId) ?? null;
   const slug = workspace?.slug ?? "";
   const currentRole = workspace?.role ?? "viewer";
 
-  // Resolve the current user's id from the session once.
   useEffect(() => {
     let cancelled = false;
     void createClient()
@@ -100,7 +97,6 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
     },
     onMutate: async ({ workspaceId: wsId, userId, role }) => {
       setRoleError(null);
-      // Optimistic update on the cached members list.
       await queryClient.cancelQueries({ queryKey: queryKeys.members(wsId) });
       const previous = queryClient.getQueryData<MemberSummary[]>(
         queryKeys.members(wsId),
