@@ -18,18 +18,11 @@ export interface BoardSummary {
 }
 
 export interface BoardRepository {
-  /** The board's name and workspace id (for the header). */
   get(boardId: BoardId): Promise<{ name: string; workspaceId: string | null }>;
-  /** The board's lists, ordered by position. */
   list(boardId: BoardId): Promise<BoardList[]>;
-  /** Every board the caller can see, for the workspace switcher. */
   listAll(): Promise<BoardSummary[]>;
 }
 
-/**
- * Board metadata over the FastAPI backend. The backend enforces RLS against the
- * caller's Supabase-verified JWT, so the web sends only the access token.
- */
 export function createBoardRepository(api: ApiClient): BoardRepository {
   return {
     async get(boardId: BoardId) {
