@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# Shared retry-with-backoff helper for the web-e2e CI job.
-#
-# The web-e2e job is flaky when a Docker registry throttles anonymous image
-# pulls (HTTP 429) on shared runners. Every fragile, environment dependent
-# step is run through one retry loop with exponential backoff and jitter, and
-# a hook to reclaim stale state between attempts.
-#
-# Usage (as a script):
-#   web-e2e-retry.sh MAX_ATTEMPTS RECLAIM_SNIPPET COMMAND_STRING
-#
-#   MAX_ATTEMPTS   positive integer; attempts before giving up
-#   RECLAIM_SNIPPET shell snippet run between attempts (empty string = none)
-#   COMMAND_STRING shell command to retry
-#
-# Exit: 0 if any attempt succeeded, 1 if all attempts failed.
-#
-# Backoff: base grows quadratically, capped at 30s, plus up to +5s jitter, so
-# parallel jobs do not retry in lockstep. Jitter keeps a registry that is
-# pushing back from seeing a synchronized retry stampede.
 set -u
 
 retry_until_success() {
@@ -43,7 +24,6 @@ retry_until_success() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  # CLI: web-e2e-retry.sh MAX_ATTEMPTS RECLAIM_SNIPPET COMMAND_STRING
   if [ "$#" -lt 3 ]; then
     echo "usage: $0 MAX_ATTEMPTS RECLAIM_SNIPPET COMMAND_STRING" >&2
     exit 2
