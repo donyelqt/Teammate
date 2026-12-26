@@ -227,7 +227,6 @@ describe("BoardShell load", () => {
     await waitFor(() => expect(screen.getByText("Ship it")).toBeTruthy());
     expect(cardFetches).toBe(1);
 
-    // Channel errors, then reconnects: the client should resync (refetch).
     state.channelStatus = "error";
     rerender(<BoardShell boardId={BOARD_ID} />);
     state.channelStatus = "subscribed";
