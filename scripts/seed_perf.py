@@ -30,7 +30,6 @@ JWT_SECRET = os.environ.get(
 )
 INSTANCE_ID = "00000000-0000-0000-0000-000000000000"
 
-# A fixed member and board so runs are comparable across attempts.
 MEMBER = uuid.UUID("07299273-9c7c-48ce-9455-d05507f48a8c")
 OWNER = uuid.UUID("531eadaa-47b5-4b1e-9d77-30568165b879")
 PERF_WORKSPACE = uuid.UUID("c0ffee00-0000-4000-8000-000000000001")
@@ -53,7 +52,6 @@ def main() -> int:
     conn = connect()
     try:
         with conn.cursor() as cur:
-            # Clean any prior perf run for these fixed IDs.
             cur.execute(
                 "DELETE FROM cards WHERE list_id IN (SELECT id FROM lists WHERE board_id = %s)",
                 (PERF_BOARD,),
