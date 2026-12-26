@@ -25,10 +25,6 @@ export interface CommentRepository {
   delete(commentId: CommentId): Promise<void>;
 }
 
-/**
- * Comment persistence over the FastAPI backend (single-card list; the caller
- * merges per card). RLS is enforced against the caller's JWT server-side.
- */
 export function createCommentRepository(api: ApiClient): CommentRepository {
   return {
     async list(cardId: CardId): Promise<CardComment[]> {
