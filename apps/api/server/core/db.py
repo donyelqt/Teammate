@@ -47,7 +47,6 @@ from fastapi import Request
 from .config import get_settings
 
 
-
 def _dicts(description: Any, rows: Iterable[tuple]) -> list[dict[str, Any]]:
     cols = [d[0] for d in description] if description else []
     return [dict(zip(cols, row, strict=True)) for row in rows]
