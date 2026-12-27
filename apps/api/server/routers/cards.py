@@ -135,7 +135,7 @@ async def _validate_assignees(
         uuids,
     )
     seen = {str(row["user_id"]) for row in rows}
-    missing = [value for value, uu in zip(assignee_ids, uuids) if str(uu) not in seen]
+    missing = [value for value, uu in zip(assignee_ids, uuids, strict=True) if str(uu) not in seen]
     if missing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
