@@ -1,5 +1,4 @@
 import os
-from collections.abc import Mapping
 from contextvars import ContextVar, Token
 from functools import lru_cache
 from typing import Any
@@ -7,10 +6,10 @@ from typing import Any
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_request_env: ContextVar[Mapping[str, Any] | None] = ContextVar("request_env", default=None)
+_request_env: ContextVar[object | None] = ContextVar("request_env", default=None)
 
 
-def set_request_env(env: Mapping[str, Any] | None) -> Token[Any]:
+def set_request_env(env: object | None) -> Token[Any]:
     """Bind the current request's env mapping (Worker secrets) for the request."""
     return _request_env.set(env or None)
 
@@ -85,8 +84,7 @@ def _settings_from_mapping(mapping: Any) -> Settings:
 @lru_cache
 def get_settings() -> Settings:
     mapping = _request_env.get()
-    source: Mapping[str, Any] = mapping if mapping is not None else os.environ
-    settings = _settings_from_mapping(source)
+    settings = _settings_from_mapping(mapping if mapping is not None else os.environ)
     if not settings.supabase_url and not settings.supabase_jwt_secret:
         raise RuntimeError(
             "TEAMMATE_SUPABASE_URL (and/or TEAMMATE_SUPABASE_JWT_SECRET) "
